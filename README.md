@@ -45,6 +45,13 @@ From a checkout: `uv run compostskills scan`.
   is refused and nothing changes.
 - `compostskills lineage <name>` lists each section of a remix as unchanged or edited (from the
   skill), yours, removed from your remix, or no longer in your remix (a heading you renamed).
+- `compostskills status` checks every source's upstream. For each section a remix took that
+  changed upstream since the version you brought in, it shows an update card: upstream's change,
+  whether you edited that section, and "Adds or changes code" naming any file that can run.
+  Other changed files are listed once under "Changes that feed nothing of yours". A local folder
+  shows "no upstream to watch". It records the version it compared against, for rulings later,
+  and moves nothing on by itself. An upstream it can't read takes one line, the rest still show,
+  and it exits 2. compostskills never runs a file it fetched.
 
 Everything compostskills keeps lives in `~/.compostskills`, or in the folder `COMPOSTSKILLS_HOME`
 names: snapshots in `snapshots/`, downloaded repos in `cache/upstream/`, remixes in `remixes/`,

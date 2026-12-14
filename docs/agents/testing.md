@@ -43,7 +43,7 @@ plain `uv run` has pytest, ruff and pyright.
 Smoke command: `scripts/smoke`. It runs `compostskills scan` against a throwaway home holding one
 skill, then `compostskills add --path` on that skills folder, then `compostskills add acme/skills` against a
 local repo standing in for GitHub, then `compostskills remix` and `compostskills lineage` on the
-local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, and exits non-zero when a skill isn't listed, no snapshot is kept, or lineage doesn't
+local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, and exits non-zero when a skill isn't listed, no snapshot is kept, or lineage doesn't
 show an unchanged and an added section. Later slices extend it as commands land.
 
 | Feature | How to reach it | Expected result |
@@ -52,6 +52,7 @@ show an unchanged and an added section. Later slices extend it as commands land.
 | add | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills add --path <folder>` | each skill listed with its snapshot id; `pile.toml` records the source |
 | add from GitHub | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add owner/repo` | each skill listed; the source records its version and license |
 | add --from | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add --path <edited copy> --from owner/repo/<path to skill>`, then `uv run compostskills lineage <folder name>` | the upstream skill listed with its snapshot id; a remix named for the folder, matching sections unchanged, the rest edited or yours |
+| status | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills status`, after a new version upstream | one update card per changed section a remix took, edited or not and any code named; other changes under "Changes that feed nothing of yours"; a local source as "no upstream to watch"; exit 2 when an upstream can't be read |
 | remix and lineage | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills remix <skill> --as <name>`, edit `<tmp>/remixes/<name>/SKILL.md`, then `uv run compostskills lineage <name>` | each section listed as unchanged, edited, yours, removed from your remix, or no longer in your remix |
 
 ## Coverage

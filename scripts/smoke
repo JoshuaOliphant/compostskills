@@ -46,4 +46,11 @@ out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet comp
 echo "$out"
 grep -q "  Steps: from smoke-remote, unchanged" <<<"$out" || { echo "smoke: the linked remix did not follow Steps" >&2; exit 1; }
 grep -q "  Extra: yours" <<<"$out" || { echo "smoke: the linked remix did not show the added section" >&2; exit 1; }
+# change the upstream's Steps and see one update card for the linked remix
+printf -- 'Do it upstream.\n' >> "$upstream/skills/smoke-remote/SKILL.md"
+git -C "$upstream" -c user.name=smoke -c user.email=smoke@example.com commit --quiet -am smoke
+out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" COMPOSTSKILLS_GITHUB_BASE="file://$home/upstreams" uv run --quiet compostskills status 2>&1)
+echo "$out"
+grep -q "  smoke-remote, Steps: changed upstream" <<<"$out" || { echo "smoke: status did not show a card for Steps" >&2; exit 1; }
+grep -q "^skills: no upstream to watch" <<<"$out" || { echo "smoke: status did not show the local source" >&2; exit 1; }
 echo "smoke: ok"

@@ -2,7 +2,6 @@
 
 import argparse
 import shutil
-from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from compostskills import license, manifest, remixes, sections, skills, snapshots, sources, upstream
@@ -38,34 +37,14 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     parser.set_defaults(func=run)
 
 
-@dataclass(frozen=True)
-class _Found:
-    name: str
-    folder: Path
-    path: str  # where the skill sits inside the source, POSIX, "." for the source itself
+def _skills(tree: Path, root_name: str) -> list[skills.Found]:
+    try:
+        return skills.named(tree, root_name)
+    except skills.DuplicateSkill as duplicate:
+        raise Refusal(f"{duplicate.message} Nothing was added.") from None
 
 
-def _skills(tree: Path, root_name: str) -> list[_Found]:
-    found = [
-        _Found(
-            root_name if folder == tree else folder.name,
-            folder,
-            "." if folder == tree else folder.relative_to(tree).as_posix(),
-        )
-        for folder in skills.find(tree)
-    ]
-    seen: dict[str, str] = {}
-    for f in found:
-        if f.name in seen:
-            raise Refusal(
-                f"Two skills are both named '{f.name}' ({seen[f.name]} and {f.path}). "
-                "Nothing was added."
-            )
-        seen[f.name] = f.path
-    return found
-
-
-def _local(args: argparse.Namespace) -> tuple[sources.Source, list[_Found], str]:
+def _local(args: argparse.Namespace) -> tuple[sources.Source, list[skills.Found], str]:
     folder = args.path.resolve()
     if not folder.is_dir():
         raise Refusal(f"No folder at {folder}.")
@@ -103,7 +82,9 @@ def _fetch(args: argparse.Namespace, ctx: Context, repo: str) -> tuple[sources.S
     return source, tree, f"from {repo} at version {version[:12]}, license {name}"
 
 
-def _github(args: argparse.Namespace, ctx: Context) -> tuple[sources.Source, list[_Found], str]:
+def _github(
+    args: argparse.Namespace, ctx: Context
+) -> tuple[sources.Source, list[skills.Found], str]:
     repo = upstream.parse_repo(args.repo)
     source, tree, origin = _fetch(args, ctx, repo)
     found = _skills(tree, repo.partition("/")[2])
