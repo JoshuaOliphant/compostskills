@@ -1,0 +1,219 @@
+"""The content store: snapshot ids, safe paths, and checking snapshots on every read."""
+
+import hashlib
+import os
+import shutil
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from compostskills import store as store_module
+from compostskills.errors import Refusal
+from compostskills.store import (
+    DamagedSnapshot,
+    SnapshotId,
+    Store,
+    UnsafePath,
+    check_relpath,
+    check_tree,
+    snapshot_id,
+)
+from tests.conftest import make_skill
+
+
+@pytest.fixture
+def skill(tmp_path: Path) -> Path:
+    folder = make_skill(tmp_path / "repo-a", "tidy", body="Keep it tidy.\n")
+    (folder / "scripts").mkdir()
+    (folder / "scripts" / "run.sh").write_text("echo hi\n")
+    (folder / "scripts" / "run.sh").chmod(0o755)
+    return folder
+
+
+def _copy(folder: Path, dest: Path) -> Path:
+    shutil.copytree(folder, dest)
+    return dest
+
+
+def _change_a_byte(f: Path) -> None:
+    (f / "SKILL.md").write_bytes((f / "SKILL.md").read_bytes().replace(b"tidy.", b"tidy!"))
+
+
+def _rename_a_file(f: Path) -> None:
+    (f / "scripts" / "run.sh").rename(f / "scripts" / "go.sh")
+
+
+def _add_ds_store(f: Path) -> None:
+    (f / ".DS_Store").write_bytes(b"\x00\x01finder")
+    (f / "scripts" / ".DS_Store").write_bytes(b"more")
+
+
+def _add_dot_git(f: Path) -> None:
+    (f / ".git").mkdir()
+    (f / ".git" / "HEAD").write_text("ref: x\n")
+
+
+def _unchanged(f: Path) -> None:
+    pass
+
+
+def _drop_execute_bit(f: Path) -> None:
+    (f / "scripts" / "run.sh").chmod(0o644)
+
+
+@pytest.mark.parametrize(
+    ("change", "same"),
+    [
+        (_unchanged, True),
+        (_change_a_byte, False),
+        (_rename_a_file, False),
+        (_add_ds_store, True),
+        (_add_dot_git, True),
+        (_drop_execute_bit, False),
+    ],
+    ids=[
+        "byte-identical-copy-from-another-repo",
+        "one-byte-changed",
+        "one-file-renamed",
+        "plus-ds-store",
+        "plus-dot-git",
+        "execute-bit-dropped",
+    ],
+)
+def test_snapshot_ids_follow_content_only(
+    skill: Path, tmp_path: Path, change: Callable[[Path], None], same: bool
+) -> None:  # AC-8
+    other = _copy(skill, tmp_path / "repo-b" / "tidy")
+    change(other)
+
+    assert (snapshot_id(skill) == snapshot_id(other)) is same
+
+
+def test_the_listing_format_is_fixed(tmp_path: Path) -> None:  # AC-8: ids can never change
+    folder = tmp_path / "s"
+    (folder / "b").mkdir(parents=True)
+    (folder / "a.md").write_bytes(b"A")
+    (folder / "b" / "x.sh").write_bytes(b"X")
+    (folder / "b" / "x.sh").chmod(0o700)
+    sha = lambda data: hashlib.sha256(data).hexdigest()  # noqa: E731
+    listing = f"a.md\0-\0{sha(b'A')}\nb/x.sh\0x\0{sha(b'X')}\n".encode()
+
+    assert snapshot_id(folder) == "sha256:" + sha(listing)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["../x", "a/../../x", "/etc/passwd", "a\\..\\b"],
+    ids=["parent", "nested-parent", "absolute", "backslash"],
+)
+def test_paths_that_step_out_are_refused(path: str) -> None:  # AC-11
+    with pytest.raises(UnsafePath, match=r"Refused: .* is not a plain path inside the skill"):
+        check_relpath(path)
+
+
+def test_plain_relative_paths_pass(tmp_path: Path) -> None:
+    check_relpath("scripts/run.sh")
+    check_relpath("a..b/c")  # dots inside a name are not a step up
+
+
+@pytest.mark.parametrize(
+    ("make", "why"),
+    [
+        (lambda f, out: (f / "leak").symlink_to(out / "secret"), "points outside the skill folder"),
+        (lambda f, out: (f / "up").symlink_to(".."), "points outside the skill folder"),
+        (lambda f, out: (f / "loop").symlink_to(f / "scripts"), "is a link to a folder"),
+        (lambda f, out: (f / "dangling").symlink_to(f / "missing"), "is not a regular file"),
+        (lambda f, out: os.mkfifo(f / "pipe"), "is not a regular file"),
+    ],
+    ids=["link-outside", "link-to-parent", "link-to-inside-folder", "dangling-link", "fifo"],
+)
+def test_unsafe_trees_are_refused_naming_the_path(
+    skill: Path, tmp_path: Path, make: Callable[[Path, Path], object], why: str
+) -> None:  # AC-11
+    (tmp_path / "secret").write_text("private")
+    make(skill, tmp_path)
+
+    with pytest.raises(UnsafePath, match=why) as refused:
+        check_tree(skill)
+    assert refused.value.path in {"leak", "up", "loop", "dangling", "pipe"}
+
+
+def test_a_link_to_a_file_inside_is_stored_as_that_file(skill: Path, tmp_path: Path) -> None:
+    (skill / "alias.md").symlink_to(skill / "SKILL.md")
+    plain = _copy(skill, tmp_path / "plain")
+    (plain / "alias.md").unlink()
+    shutil.copy(plain / "SKILL.md", plain / "alias.md")
+
+    assert snapshot_id(skill) == snapshot_id(plain)
+
+
+def test_put_stores_an_exact_copy_once_and_get_returns_it(skill: Path, tmp_path: Path) -> None:
+    store = Store(tmp_path / "home")
+
+    sid = store.put(skill)
+    again = store.put(_copy(skill, tmp_path / "copy"))
+
+    assert again == sid
+    stored = store.get(sid)
+    assert stored == tmp_path / "home" / "snapshots" / sid.removeprefix("sha256:")
+    assert snapshot_id(stored) == sid
+    assert os.access(stored / "scripts" / "run.sh", os.X_OK)
+    assert [p.name for p in (tmp_path / "home" / "snapshots").iterdir()] == [stored.name]
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda s: (s / "SKILL.md").write_text("changed by hand"),
+        lambda s: (s / "extra.md").write_text("added by hand"),
+        lambda s: (s / "scripts" / "run.sh").unlink(),
+        lambda s: (s / "scripts" / "run.sh").chmod(0o644),
+        lambda s: (s / "leak").symlink_to("/etc/hostname"),
+    ],
+    ids=["file-edited", "file-added", "file-deleted", "execute-bit-dropped", "link-added"],
+)
+def test_a_damaged_snapshot_is_caught_on_every_read(
+    skill: Path, tmp_path: Path, damage: Callable[[Path], object]
+) -> None:  # AC-12
+    store = Store(tmp_path / "home")
+    sid = store.put(skill)
+    damage(store.get(sid))
+
+    with pytest.raises(DamagedSnapshot) as caught:
+        store.get(sid, "tidy")
+    assert str(caught.value) == (
+        f"Snapshot {sid} of skill 'tidy' is damaged: its files no longer match what was stored. "
+        "It will not be used."
+    )
+    with pytest.raises(DamagedSnapshot):
+        store.put(skill, "tidy")  # storing the same skill again does not paper over the damage
+
+
+def test_a_missing_snapshot_is_caught_and_storing_the_skill_again_restores_it(
+    skill: Path, tmp_path: Path
+) -> None:  # AC-12
+    store = Store(tmp_path / "home")
+    sid = store.put(skill)
+    shutil.rmtree(store.get(sid))
+
+    with pytest.raises(DamagedSnapshot, match=f"Snapshot {sid} of skill 'tidy' is damaged"):
+        store.get(sid, "tidy")
+    assert store.put(skill) == sid  # same content, same id: nothing else changes
+    assert store.get(sid).joinpath("SKILL.md").read_bytes() == (skill / "SKILL.md").read_bytes()
+
+
+def test_a_folder_that_changes_while_it_is_stored_is_refused(
+    skill: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = store_module.snapshot_id
+    monkeypatch.setattr(
+        store_module,
+        "snapshot_id",
+        lambda f: real(f) if f == skill else SnapshotId("sha256:" + "0" * 64),
+    )
+    store = Store(tmp_path / "home")
+
+    with pytest.raises(Refusal, match="changed while it was being stored"):
+        store.put(skill)
+    assert list((tmp_path / "home" / "snapshots").iterdir()) == []

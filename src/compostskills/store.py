@@ -1,0 +1,153 @@
+"""The content store: exact, checked snapshots of skill folders.
+
+A snapshot id is `sha256:` followed by the hex SHA-256 of the folder's listing. The listing has
+one line per file, sorted by the file's relative path (POSIX separators, compared as Python
+strings), each line the UTF-8 bytes of
+
+    <relative path> NUL <"x" if any execute bit is set, else "-"> NUL <hex SHA-256 of the bytes> LF
+
+Files named `.DS_Store` and anything under a `.git` folder are left out; file bytes are never
+normalized. Ids are stored in manifests, so this format can never change.
+
+Snapshots live under `<home>/snapshots/<hex>/` and are checked against their id every time they
+are read, so a file changed by hand after the snapshot was taken is caught, never used.
+"""
+
+import hashlib
+import os
+import shutil
+import stat
+import tempfile
+from pathlib import Path, PurePosixPath
+from typing import NewType
+
+from compostskills.errors import Refusal
+
+SnapshotId = NewType("SnapshotId", str)
+PREFIX = "sha256:"
+IGNORED_FILES = frozenset({".DS_Store"})
+IGNORED_FOLDERS = frozenset({".git"})
+
+
+class UnsafePath(Refusal):
+    """A path in a skill folder that could reach outside it."""
+
+    def __init__(
+        self, path: str, why: str = "points outside the skill folder", skill: str | None = None
+    ) -> None:
+        where = f" in skill '{skill}'" if skill else ""
+        super().__init__(f"Refused: {path}{where} {why}. Nothing was added.")
+        self.path = path
+        self.why = why
+
+    def in_skill(self, skill: str) -> "UnsafePath":
+        """The same refusal, naming the skill the path is in."""
+        return UnsafePath(self.path, self.why, skill)
+
+
+class DamagedSnapshot(Refusal):
+    """A stored snapshot whose files no longer match its id."""
+
+    def __init__(self, sid: SnapshotId, skill: str | None = None) -> None:
+        whose = f" of skill '{skill}'" if skill else ""
+        super().__init__(
+            f"Snapshot {sid}{whose} is damaged: its files no longer match what was stored. "
+            "It will not be used."
+        )
+        self.sid = sid
+        self.skill = skill
+
+
+def check_relpath(path: str) -> None:
+    """Refuse a relative path that is absolute or steps up with `..`."""
+    pure = PurePosixPath(path)
+    if pure.is_absolute() or ".." in pure.parts or "\\" in path:
+        raise UnsafePath(path, "is not a plain path inside the skill folder")
+
+
+def _files(folder: Path) -> list[tuple[str, Path]]:
+    """`(relative path, path)` for every file to snapshot, sorted, after checking the tree."""
+    root = folder.resolve()
+    found: list[tuple[str, Path]] = []
+    for dirpath, dirnames, filenames in os.walk(folder):
+        here = Path(dirpath)
+        dirnames[:] = sorted(d for d in dirnames if d not in IGNORED_FOLDERS)
+        for name in [*dirnames, *filenames]:
+            path = here / name
+            rel = path.relative_to(folder).as_posix()
+            check_relpath(rel)
+            if path.is_symlink():
+                target = path.resolve()
+                if not target.is_relative_to(root):
+                    raise UnsafePath(rel)
+                if target.is_dir():
+                    raise UnsafePath(rel, "is a link to a folder")
+        for name in filenames:
+            path = here / name
+            rel = path.relative_to(folder).as_posix()
+            if name in IGNORED_FILES or name in IGNORED_FOLDERS:
+                continue
+            if not path.resolve().is_file():
+                raise UnsafePath(rel, "is not a regular file")
+            found.append((rel, path))
+    return sorted(found)
+
+
+def check_tree(folder: Path) -> None:
+    """Refuse a skill folder holding a link that leads outside it, or anything not a plain file."""
+    _files(folder)
+
+
+def _executable(path: Path) -> bool:
+    return bool(path.stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
+
+
+def snapshot_id(folder: Path) -> SnapshotId:
+    listing = hashlib.sha256()
+    for rel, path in _files(folder):
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        flag = "x" if _executable(path) else "-"
+        listing.update(f"{rel}\0{flag}\0{digest}\n".encode())
+    return SnapshotId(PREFIX + listing.hexdigest())
+
+
+class Store:
+    def __init__(self, home: Path) -> None:
+        self.root = home / "snapshots"
+
+    def _path(self, sid: SnapshotId) -> Path:
+        return self.root / sid.removeprefix(PREFIX)
+
+    def put(self, folder: Path, skill: str | None = None) -> SnapshotId:
+        """Store `folder` and return its id; storing the same content again changes nothing."""
+        sid = snapshot_id(folder)
+        if self._path(sid).exists():
+            self.get(sid, skill)
+            return sid
+        self.root.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=self.root))
+        try:
+            for rel, path in _files(folder):
+                dest = staging / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(path.read_bytes())
+                dest.chmod(0o755 if _executable(path) else 0o644)
+            if snapshot_id(staging) != sid:  # the folder changed while it was being copied
+                raise Refusal(f"{folder} changed while it was being stored. Nothing was added.")
+            staging.rename(self._path(sid))
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+        return sid
+
+    def get(self, sid: SnapshotId, skill: str | None = None) -> Path:
+        """The stored folder for `sid`, after checking its files still match the id."""
+        path = self._path(sid)
+        if not path.is_dir():
+            raise DamagedSnapshot(sid, skill)
+        try:
+            matches = snapshot_id(path) == sid
+        except UnsafePath:
+            matches = False
+        if not matches:
+            raise DamagedSnapshot(sid, skill)
+        return path
