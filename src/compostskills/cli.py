@@ -1,0 +1,52 @@
+"""The thin front end: parse arguments, find the command, map refusals to exit codes.
+
+Every module in `compostskills.commands` registers itself; adding a command never edits this.
+"""
+
+import argparse
+import contextlib
+import importlib
+import os
+import pkgutil
+import sys
+from collections.abc import Mapping
+from typing import TextIO
+
+from compostskills import commands
+from compostskills.context import Context
+from compostskills.errors import OK, REFUSED, Refusal
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="compostskills",
+        description="Bring in agent skills, remix them, install your versions, see what changed.",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True, metavar="command")
+    for module_info in sorted(pkgutil.iter_modules(commands.__path__), key=lambda m: m.name):
+        module = importlib.import_module(f"{commands.__name__}.{module_info.name}")
+        module.register(subparsers)
+    return parser
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    stdout: TextIO | None = None,
+    stderr: TextIO | None = None,
+) -> int:
+    out = stdout if stdout is not None else sys.stdout
+    err = stderr if stderr is not None else sys.stderr
+    parser = build_parser()
+    try:  # argparse prints help and usage errors to sys.stdout/sys.stderr: send them to ours
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            args = parser.parse_args(argv)
+    except SystemExit as exit_:  # --help exits 0; a usage error is a user error, exit 1
+        return OK if exit_.code in (0, None) else REFUSED
+    ctx = Context.from_env(env if env is not None else os.environ, out, err)
+    try:
+        return args.func(args, ctx)
+    except Refusal as refusal:
+        print(refusal.message, file=err)
+        return REFUSED

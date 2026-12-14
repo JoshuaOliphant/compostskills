@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Boot compostskills against a throwaway home with one skill and check scan finds it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+home=$(mktemp -d)
+trap 'rm -rf "$home"' EXIT
+mkdir -p "$home/.claude/skills/smoke-skill"
+printf -- '---\nname: smoke-skill\ndescription: smoke\n---\n# Steps\n' > "$home/.claude/skills/smoke-skill/SKILL.md"
+out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet compostskills scan)
+echo "$out"
+grep -q "smoke-skill  \[Claude Code, personal\]" <<<"$out" || { echo "smoke: scan did not list smoke-skill" >&2; exit 1; }
+echo "smoke: ok"

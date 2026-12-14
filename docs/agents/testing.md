@@ -2,11 +2,12 @@
 
 ## Test convention
 
-pytest, by stack default: the repo has no code yet, and the spec (OLI parent issue for the core
-library and CLI) records Python 3.12+ with uv as an assumption the person can overturn. If it is
-overturned, rerun `compost:setup` before the first slice is built.
+pytest with uv (Python 3.12+), as approved on OLI-434 (Q1). The dev group is the default, so a
+plain `uv run` has pytest, ruff and pyright.
 
-- Tests live in `tests/`, shared fixtures in `tests/conftest.py`.
+- Tests live in `tests/`, shared fixtures in `tests/conftest.py`: `run_cli` calls `cli.main`
+  in-process with a temporary `HOME` and captured output; `user_home` is that home;
+  `make_skill` writes a skill folder.
 - Sample skills, plugins and upstream repos used as input live in `tests/fixtures/`.
 - Each acceptance criterion AC-N maps to a test node id or parametrize id, recorded in the
   issue's AC table.
@@ -16,29 +17,28 @@ overturned, rerun `compost:setup` before the first slice is built.
 
 ## Gates
 
-`compost:verify` runs these in order and stops at the first failure. They become real gates with
-the first slice, which adds `pyproject.toml` and CI.
+`compost:verify` runs these in order and stops at the first failure. CI
+(`.github/workflows/ci.yml`) runs the same list, then the smoke command.
 
-| Gate | Command | Status |
-|---|---|---|
-| Tests and coverage | `uv run --group dev pytest` | not yet runnable (no code) |
-| Lint | `uv run --group dev ruff check .` | not yet runnable (no code) |
-| Format | `uv run --group dev ruff format --check .` | not yet runnable (no code) |
-| Types | `uv run --group dev pyright` | not yet runnable (no code) |
+| Gate | Command |
+|---|---|
+| Tests and coverage | `uv run pytest` (coverage options and `fail_under = 100` are in `pyproject.toml`) |
+| Lint | `uv run ruff check .` |
+| Format | `uv run ruff format --check .` |
+| Types | `uv run pyright` |
 
 ## Run
 
-Smoke command: none yet, because there is no CLI. The first slice adds `scripts/smoke`, which
-runs `compostskills scan` against a fixture home and `compostskills status` against a fixture
-upstream, and exits non-zero on failure.
+Smoke command: `scripts/smoke`. It runs `compostskills scan` against a throwaway home holding one
+skill and exits non-zero when the skill isn't listed. Later slices extend it as commands land.
 
 | Feature | How to reach it | Expected result |
 |---|---|---|
-| (filled in by the first slice) | | |
+| scan | `HOME=<tmp> uv run compostskills scan` | each skill listed with its place and origin |
 
 ## Coverage
 
-Threshold: 100% line coverage, enforced by `fail_under = 100` once `pyproject.toml` exists. It is
+Threshold: 100% line and branch coverage, enforced by `fail_under = 100` in `pyproject.toml`. It is
 a gate, not a target to pad: when reaching it would take tests that prove nothing, bring the
 uncovered lines to the person with a proposed exclusion.
 
