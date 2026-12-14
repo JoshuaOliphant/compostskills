@@ -33,7 +33,7 @@ def pile_py_loads(pile_py: Path, pile_toml: Path) -> list[str]:
 
 def test_the_fixtures_are_composts_own_files_at_one_version() -> None:
     assert len(COMPOST_FIXTURE_VERSION) == 40
-    assert int(COMPOST_FIXTURE_VERSION, 16) >= 0
+    assert set(COMPOST_FIXTURE_VERSION) <= set("0123456789abcdef")
     assert {p.name for p in COMPOST_FIXTURE_DIR.iterdir()} >= {
         "pile.toml",
         "pile.py",
@@ -110,57 +110,130 @@ def test_compost_sources_that_are_not_a_list_are_refused(tmp_path: Path) -> None
         Manifest.load(path).compost_sources()
 
 
+OLD_SOURCE = '[[compostskills.source]]\nname = "old"\nkind = "local"\n'
+
+
 @pytest.mark.parametrize(
-    "text",
+    ("text", "kept"),
     [
-        pytest.param("a = 1", id="no-final-newline"),
-        pytest.param("# note\na = 1\n\n# last words\n", id="comments-at-the-end"),
+        pytest.param("a = 1", "a = 1\n\n", id="no-final-newline"),
         pytest.param(
-            "[x]\nb = 2\n\n[[compostskills.source]]\nname = 'old'\nkind = 'local'\n\n[y]\nc = 3\n",
-            id="ours-between-compost-tables",
+            "# note\na = 1\n\n# last words\n",
+            "# note\na = 1\n\n# last words\n\n",
+            id="comments-at-the-end",
         ),
+        pytest.param(
+            f"[x]\nb = 2\n\n{OLD_SOURCE}\n# about y\n[y]\nc = 3\n",
+            "[x]\nb = 2\n\n\n# about y\n[y]\nc = 3\n\n",
+            id="comment-above-a-later-compost-table",
+        ),
+        pytest.param(
+            f"{OLD_SOURCE}# trailing note\n",
+            "# trailing note\n\n",
+            id="comment-after-ours-at-the-end",
+        ),
+        pytest.param(
+            '[[compostskills.source]]\n# ours\nname = "old"\nkind = "local"\n[y]\nc = 3\n',
+            "[y]\nc = 3\n\n",
+            id="comment-inside-ours",
+        ),
+        pytest.param("# note\r\na = 1\r\n", "# note\r\na = 1\r\n\r\n", id="crlf"),
     ],
 )
-def test_saving_keeps_every_line_outside_compostskills(tmp_path: Path, text: str) -> None:
+def test_saving_keeps_every_line_outside_compostskills(
+    tmp_path: Path, text: str, kept: str
+) -> None:
     path = tmp_path / "pile.toml"
-    path.write_text(text)
+    path.write_bytes(text.encode())
     m = Manifest.load(path)
 
     sources.add(m, sources.Source("new", "local", None, None, "unknown", None))
     m.save()
 
-    saved = path.read_text()
-    assert manifest._outside(saved) == manifest._outside(text)
+    saved = path.read_bytes().decode()
+    assert saved.startswith(kept)
+    assert saved[len(kept) :].startswith("[[compostskills.source]]")
     assert "new" in [s.name for s in sources.all(Manifest.load(path))]
+    if "\r\n" in text:
+        assert "\n" not in saved.replace("\r\n", "")
 
 
-def test_a_save_that_would_change_composts_part_is_refused(compost_pile_toml: Path) -> None:
-    original = compost_pile_toml.read_text()
+def test_saving_again_changes_nothing(compost_pile_toml: Path) -> None:
     m = Manifest.load(compost_pile_toml)
     sources.add(m, sources.Source("new", "local", None, None, "unknown", None))
-    m._doc["replaces"]["plugins"].append("someone@else")  # type: ignore[index, union-attr]
+    m.save()
+    first = compost_pile_toml.read_bytes()
 
-    with pytest.raises(Refusal, match="would change parts of .* that compostskills does not own"):
-        m.save()
-    assert compost_pile_toml.read_text() == original
+    Manifest.load(compost_pile_toml).save()
+    m.save()
+
+    assert compost_pile_toml.read_bytes() == first
+
+
+def test_a_manifest_with_nothing_of_ours_is_written_back_unchanged(
+    compost_pile_toml: Path,
+) -> None:
+    original = compost_pile_toml.read_bytes()
+    Manifest.load(compost_pile_toml).save()
+    assert compost_pile_toml.read_bytes() == original
 
 
 @pytest.mark.parametrize(
-    ("text", "outside"),
+    "text",
     [
-        pytest.param("a = 1\n", ["a = 1"], id="plain"),
-        pytest.param("[compostskills]\nx = 1\n[y]\nz = 2\n", ["[y]", "z = 2"], id="table"),
-        pytest.param("[[ compostskills.source ]]\nx = 1\n", [], id="spaced-header"),
         pytest.param(
-            "[compostskills_extra]\nx = 1\n", ["[compostskills_extra]", "x = 1"], id="lookalike"
+            'notes = """\n[[compostskills.source]]\nname = "x"\n"""\n',
+            id="lookalike-header-in-a-string-breaks-the-file",
         ),
         pytest.param(
-            "[y.compostskills]\nx = 1\n", ["[y.compostskills]", "x = 1"], id="nested-name"
+            "notes = '''\n[[compostskills.x]]\n# '''\n",
+            id="lookalike-header-in-a-string-changes-compost",
+        ),
+        pytest.param(
+            '[["compostskills".source]]\nname = "old"\nkind = "local"\n',
+            id="quoted-header-would-repeat-ours",
         ),
     ],
 )
-def test_lines_outside_compostskills(text: str, outside: list[str]) -> None:
-    assert manifest._outside(text) == outside
+def test_a_save_that_would_change_composts_part_is_refused(tmp_path: Path, text: str) -> None:
+    path = tmp_path / "pile.toml"
+    path.write_text(text)
+    m = Manifest.load(path)
+    sources.add(m, sources.Source("new", "local", None, None, "unknown", None))
+
+    with pytest.raises(Refusal, match="would change parts of .* that compostskills does not own"):
+        m.save()
+    assert path.read_text() == text
+    assert [p.name for p in tmp_path.iterdir()] == ["pile.toml"]
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        pytest.param("a = 1\n", "a = 1\n", id="plain"),
+        pytest.param("[compostskills]\nx = 1\n[y]\nz = 2\n", "[y]\nz = 2\n", id="table"),
+        pytest.param("[[ compostskills.source ]]\nx = 1\n", "", id="spaced-header"),
+        pytest.param(
+            "[compostskills_extra]\nx = 1\n", "[compostskills_extra]\nx = 1\n", id="lookalike"
+        ),
+        pytest.param("[y.compostskills]\nx = 1\n", "[y.compostskills]\nx = 1\n", id="nested"),
+    ],
+)
+def test_cutting_out_compostskills_tables(text: str, kept: str) -> None:
+    assert manifest._without_ours(text) == kept
+
+
+def test_compost_sources_written_inline_are_read_too(tmp_path: Path) -> None:
+    path = tmp_path / "pile.toml"
+    path.write_text('source = [{ name = "a", repo = "o/r" }]\n')
+    assert Manifest.load(path).compost_sources() == [{"name": "a", "repo": "o/r"}]
+
+
+def test_compost_sources_that_are_not_tables_are_refused(tmp_path: Path) -> None:
+    path = tmp_path / "pile.toml"
+    path.write_text("source = [1, 2]\n")
+    with pytest.raises(Refusal, match="'source' entries that are not tables"):
+        Manifest.load(path).compost_sources()
 
 
 def test_manifest_option_names_the_file_to_use(tmp_path: Path) -> None:
@@ -191,3 +264,22 @@ def test_a_manifest_option_naming_no_file_is_refused(run_cli: RunCli, tmp_path: 
     assert result.err.strip() == f"The manifest {missing} does not exist."
     assert not missing.exists()
     assert not home.exists()
+
+
+def test_a_manifest_option_naming_a_folder_is_refused(run_cli: RunCli, tmp_path: Path) -> None:
+    skill = make_skill(tmp_path, "alpha")
+    folder = tmp_path / "a-folder"
+    folder.mkdir()
+
+    result = run_cli(
+        "--manifest",
+        str(folder),
+        "add",
+        "--path",
+        str(skill),
+        env={"COMPOSTSKILLS_HOME": str(tmp_path / "cs-home")},
+    )
+
+    assert result.code == REFUSED
+    assert result.err.strip() == f"The manifest {folder} is not a file."
+    assert list(folder.iterdir()) == []
