@@ -305,15 +305,9 @@ def test_a_copied_home_installs_the_same_on_another_computer(  # AC-32
     assert everything(there) == everything(personal / "myx")
 
 
-@pytest.mark.parametrize(
-    ("setup", "message"),
-    [
-        pytest.param(lambda r: None, "No remix named 'nope'.", id="unknown-remix"),
-    ],
-)
-def test_an_unknown_remix_is_refused(run: RunCli, remix: Path, setup, message: str) -> None:
+def test_an_unknown_remix_is_refused(run: RunCli, remix: Path) -> None:
     result = run("install", "nope", "--tool", "claude-code")
-    assert (result.code, result.err) == (REFUSED, message + "\n")
+    assert (result.code, result.err) == (REFUSED, "No remix named 'nope'.\n")
 
 
 def gone(remix: Path) -> None:
