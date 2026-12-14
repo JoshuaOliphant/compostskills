@@ -5,7 +5,9 @@ Each input source's upstream is mirrored locally from GitHub at two fixed versio
 `tests/fixtures/compost/versions.toml`: the past one is written over the source's pin, and the
 later one is what the mirror shows as newest. compostskills reads the mirrors through
 `COMPOSTSKILLS_GITHUB_BASE`; `pile.py`, run unedited, reaches them through a git address
-rewrite. Building the mirrors needs the network, so this is marked `integration`.
+rewrite, with this computer's own git settings kept out. Building the mirrors needs the network,
+so that test is marked `integration`; the check that the fixed versions cover every input source
+runs offline with the rest.
 """
 
 import os
@@ -18,8 +20,6 @@ import tomlkit
 
 from tests.conftest import RunCli
 from tests.fixtures.compost_reference import COMPOST_FIXTURE_DIR, load_pile_py
-
-pytestmark = pytest.mark.integration
 
 VERSIONS = tomllib.loads((COMPOST_FIXTURE_DIR / "versions.toml").read_text())
 
@@ -93,6 +93,7 @@ def test_the_fixed_versions_cover_every_input_source() -> None:
     assert sorted(VERSIONS) == sorted(s["name"] for s in input_sources())
 
 
+@pytest.mark.integration
 def test_same_changes_as_pile_py_on_composts_real_pile_toml(
     run: RunCli,
     mirrors: Path,
@@ -102,6 +103,9 @@ def test_same_changes_as_pile_py_on_composts_real_pile_toml(
 ) -> None:  # AC-13
     pile = load_pile_py()
     monkeypatch.setattr(pile, "CLONES", tmp_path / "pile-clones")
+    # Both sides read only the local mirrors, so neither needs this computer's own git settings.
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
     monkeypatch.setenv("GIT_CONFIG_KEY_0", f"url.file://{mirrors}/.insteadOf")
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", "https://github.com/")

@@ -234,6 +234,19 @@ def test_versions_that_cannot_be_compared_take_one_line(
         pytest.param(
             {"role": "input", "repo": "acme/skills"}, "(unnamed) with no 'name'", id="no-name"
         ),
+        *(
+            pytest.param(
+                {"name": "acme", "role": "input", "repo": bad, "pin": "a" * 40},
+                "(acme) whose 'repo' is not owner/repo",
+                id=f"repo-{label}",
+            )
+            for bad, label in [
+                ("acme", "one-part"),
+                ("acme/skills/", "trailing-slash"),
+                ("acme/..", "dot-dot"),
+                ("https://github.com/acme/skills", "an-address"),
+            ]
+        ),
         pytest.param(
             {"name": "acme", "role": "input", "repo": "acme/skills", "pin": "a" * 40, "feeds": "x"},
             "(acme) whose 'feeds' is not a table of lists of targets",

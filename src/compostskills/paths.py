@@ -12,7 +12,7 @@ from typing import Any
 from compostskills.context import Context
 from compostskills.errors import Refusal
 from compostskills.manifest import Manifest
-from compostskills.upstream import github_adapter
+from compostskills.upstream import github_adapter, is_repo
 
 # pile.py's `status` checks input sources unless asked for more; so does this.
 ROLE = "input"
@@ -81,6 +81,10 @@ def report(ctx: Context, m: Manifest, entry: dict[str, Any]) -> PathReport:
     """What changed upstream of one compost source since its pin. Raises UpstreamUnreachable."""
     name = _text(m, entry, "name")
     repo = _text(m, entry, "repo")
+    if not is_repo(repo):
+        raise Refusal(
+            f"The manifest {m.path} has a compost source ({name}) whose 'repo' is not owner/repo."
+        )
     pin = _text(m, entry, "pin")
     feeds = _feeds(m, entry, name)
     adapter = github_adapter(ctx)

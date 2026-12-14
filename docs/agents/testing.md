@@ -14,8 +14,9 @@ plain `uv run` has pytest, ruff and pyright.
   `file://<root>/owner/repo.git`; point `COMPOSTSKILLS_GITHUB_BASE` at `file://<root>`.
 - `tests/fixtures/compost/` holds compost's own `pile.toml`, `pile.py` (with `claude_config.py`,
   which it imports) and MIT LICENSE, copied unedited from the compost version in its `VERSION`.
-  `tests/fixtures/compost_reference.py` names the folder and version; the `compost_pile_toml`
-  (a temporary copy) and `compost_pile_py` fixtures hand them to tests. ruff and pyright skip
+  `tests/fixtures/compost_reference.py` names the folder and version, and its `load_pile_py()`
+  imports that `pile.py` unedited, for tests that check compostskills against it; the
+  `compost_pile_toml` (a temporary copy) and `compost_pile_py` fixtures hand the files to tests. ruff and pyright skip
   the folder. To move to a newer compost, copy the files again and update `VERSION`.
 - `tests/fixtures/licenses/` holds the GPL-3, LGPL-2.1 and Apache-2.0 texts, copied verbatim
   (as they allow), so license detection is tested against the real wording.
@@ -29,6 +30,7 @@ plain `uv run` has pytest, ruff and pyright.
   upstreams from GitHub and checks `status --manifest <pile.toml> --paths` against `pile.py` on
   them (AC-13). It pins each source to a fixed past version and compares up to a fixed later one,
   both in `tests/fixtures/compost/versions.toml`, so the answer doesn't move with upstream. The
+  comparison itself reads only the local mirrors, with this computer's git settings kept out. The
   mirrors are whole bare clones: a blobless mirror can't serve the blobless clone `pile.py` makes.
 - BDD feature files: no.
 

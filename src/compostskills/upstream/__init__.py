@@ -34,14 +34,18 @@ class UpstreamAdapter(Protocol):
         ...
 
 
+def is_repo(text: str) -> bool:
+    """Whether `text` is exactly `owner/repo`, with no `.` or `..` as the repo's name."""
+    return bool(_REPO.match(text)) and text.partition("/")[2] not in (".", "..")
+
+
 def parse_repo(text: str) -> str:
     """`owner/repo` from what a person typed: `owner/repo`, or a GitHub address."""
     from compostskills.tools.claude_plugins import github_repo
 
     repo = github_repo(text) or text.strip()
     repo = repo.removesuffix(".git")
-    name = repo.partition("/")[2]
-    if not _REPO.match(repo) or name in (".", ".."):
+    if not is_repo(repo):
         raise Refusal(f"'{text}' is not a GitHub repo. Give it as owner/repo, or use --path.")
     return repo
 
