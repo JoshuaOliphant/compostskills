@@ -18,7 +18,7 @@ from typing import Literal, get_args
 
 from compostskills import drift, lineage, pending, remixes, sections, snapshots, sources
 from compostskills.context import Context
-from compostskills.drift import CardKind, UpdateCard, describe, label
+from compostskills.drift import CardKind, UpdateCard, describe, headline, label
 from compostskills.errors import Refusal
 from compostskills.manifest import Manifest, field
 from compostskills.remixes import Remix, SectionOrigin
@@ -143,7 +143,7 @@ def rule(
         )
     if not waiting:
         left = [c for c in mine if ruling_for(found, c) is None]
-        listed = "".join(f"\n  {describe(c)}" for c in left) or " none."
+        listed = "".join(f"\n  {headline(c)}" for c in left) or " none."
         raise Refusal(f"No update card for '{section}' in remix '{remix}'. Its open cards:{listed}")
     card = waiting[0]  # keys are unique in a snapshot, and a key beats a file's label
     record = RulingRecord(
@@ -255,9 +255,12 @@ def _adopt(store: Store, r: Remix, card: UpdateCard) -> Undo:
 
 
 def _place(r: Remix, card: UpdateCard, order: list[str], keys: list[str]) -> int:
-    """Where a section upstream added goes: after the one before it upstream, else at the end."""
+    """Where a section upstream added goes: first if it is first upstream, else after the one
+    before it upstream, else at the end."""
     before = [_remix_key(r, card, k) for k in order[: order.index(card.section)]]
-    return keys.index(before[-1]) + 1 if before and before[-1] in keys else len(keys)
+    if not before:
+        return 0
+    return keys.index(before[-1]) + 1 if before[-1] in keys else len(keys)
 
 
 def advance(ctx: Context, m: Manifest, store: Store, source: str) -> None:
@@ -276,7 +279,7 @@ def advance(ctx: Context, m: Manifest, store: Store, source: str) -> None:
     found = all(m)
     waiting = [c for c in cards if ruling_for(found, c) is None]
     if waiting:
-        listed = "".join(f"\n  {describe(c)}" for c in waiting)
+        listed = "".join(f"\n  {headline(c)}" for c in waiting)
         raise Refusal(
             f"Source '{source}' still has {len(waiting)} update card"
             f"{'' if len(waiting) == 1 else 's'} with no ruling:{listed}\n"
@@ -284,10 +287,10 @@ def advance(ctx: Context, m: Manifest, store: Store, source: str) -> None:
             '--note "<why>"\'. Nothing was changed.'
         )
     records = snapshots.for_source(m, source)
-    known = {r.id for r in records}
+    latest = {r.skill: r.id for r in records}  # records are in the order they were made
     paths = {r.skill: r.path for r in records}
     for skill, sid in p.snapshots.items():
-        if sid not in known:
+        if latest.get(skill) != sid:  # recorded again when upstream went back to it
             snapshots.record(
                 m, snapshots.SnapshotRecord(sid, source, skill, paths[skill], p.version)
             )

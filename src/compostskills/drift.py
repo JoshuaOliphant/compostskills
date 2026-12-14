@@ -75,6 +75,12 @@ def describe(card: UpdateCard) -> str:
     return f"{card.remix}, {label(card.section)}: {HEADERS[card.kind]}"
 
 
+def headline(card: UpdateCard) -> str:
+    """`describe`, and the code files the card adds or changes, for a list of cards (Q4)."""
+    code = f". Adds or changes code: {', '.join(card.code_files)}" if card.code_files else ""
+    return describe(card) + code
+
+
 CODE_NOTE = " It adds or changes code."
 
 
@@ -333,24 +339,25 @@ def compare_pending(
     snapshot in `p`. Also returns the repo paths of the skills that feed a remix. Nothing is
     fetched: cards are worked out again from what is stored, whenever they are needed.
     """
-    records = {r.id: r for r in snapshots.for_source(m, p.source)}
+    # Keyed by skill too: two skills with the same files share a snapshot id.
+    records = {(r.id, r.skill): r for r in snapshots.for_source(m, p.source)}
     kept = {
         r.path: (r.skill, p.snapshots[r.skill]) for r in records.values() if r.skill in p.snapshots
     }
     cards: list[UpdateCard] = []
     notes: list[str] = []
-    carded: dict[tuple[SnapshotId, str], set[str]] = {}
+    carded: dict[tuple[SnapshotId, str, str], set[str]] = {}
     for r in remixes.all(m, ctx.home):
         if r.source != p.source:
             continue
-        for old_sid in dict.fromkeys(o.snapshot for o in r.origins):
-            record = records.get(old_sid)
+        for old_sid, skill in dict.fromkeys((o.snapshot, o.skill) for o in r.origins):
+            record = records.get((old_sid, skill))
             if record is None:
                 raise Refusal(
                     f"Remix '{r.name}' came from snapshot {old_sid}, which the manifest "
                     f"{m.path} does not record for source '{p.source}'."
                 )
-            shown = carded.setdefault((old_sid, record.path), set())
+            shown = carded.setdefault((old_sid, record.skill, record.path), set())
             if record.path not in kept:
                 notes.append(
                     f"{record.skill}, which remix '{r.name}' came from, is no longer at "
@@ -370,9 +377,9 @@ def compare_pending(
             )
             cards += made
             shown.update(c.section for c in made)
-    for (old_sid, path), shown in carded.items():
+    for (old_sid, skill, path), shown in carded.items():
         if path in kept:  # an unchanged skill has nothing uncovered
             name, new_sid = kept[path]
-            old = store.get(old_sid, records[old_sid].skill)
+            old = store.get(old_sid, skill)
             notes += _uncovered(name, old, store.get(new_sid, name), shown)
-    return cards, notes, {path for _, path in carded}
+    return cards, notes, {path for _, _, path in carded}
