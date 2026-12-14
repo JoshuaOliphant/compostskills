@@ -1,0 +1,39 @@
+# compostskills
+
+compostskills lets people bring in AI agent skills from anywhere, remix them, use their versions
+in any tool, and see what changed upstream since they last looked. This repo holds the open core:
+a Python library and the `compostskills` CLI that wraps it. It grows out of compost's `pile.toml`
+and `turn` (https://github.com/JoshuaOliphant/compost).
+
+## Agent skills
+
+Code work here goes through the compost skills: setup, spec, slice, build or implement, verify,
+review, finish, then retro. Pull requests open as drafts; agents merge their own once reviewed
+and tested, and ask the person first only about something particularly important. Specs go to
+the person for review before slicing.
+
+### Issue tracker
+
+Linear, team OLI, project compostskills. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single context: `CONTEXT.md` and `docs/adr/` at the root. See `docs/agents/domain.md`.
+
+### Core docs
+
+See `docs/agents/docs.md`.
+
+### Tests and gates
+
+pytest with uv; gates and the smoke command in `docs/agents/testing.md`.
+
+### Observability
+
+None (local CLI). See `docs/agents/observability.md`.
+
+## Conventions
+
+- When you mention a Linear issue or PR number, add a few words on what it is for.
+- Any UI (a web page, the editor, a dashboard) is built with the `impeccable:impeccable` skill.
+- The product uses no git words (commit, branch, merge) in anything a user reads.
