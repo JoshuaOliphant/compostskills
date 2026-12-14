@@ -2,10 +2,11 @@
 
 import argparse
 
-from compostskills import drift, manifest, pending, sections, sources
+from compostskills import drift, manifest, paths, pending, sections, sources
 from compostskills.context import Context
 from compostskills.errors import OK, PARTIAL
 from compostskills.store import Store
+from compostskills.upstream import UpstreamUnreachable
 
 HEADERS: dict[drift.CardKind, str] = {
     "changed": "changed upstream",
@@ -16,6 +17,12 @@ HEADERS: dict[drift.CardKind, str] = {
 
 def register(subparsers: argparse._SubParsersAction) -> None:
     parser = subparsers.add_parser("status", help="show what changed upstream of your remixes")
+    parser.add_argument(
+        "--paths",
+        action="store_true",
+        help="for compost's own sources in the manifest: the files changed upstream since each "
+        "version, by what they feed in compost",
+    )
     parser.set_defaults(func=run)
 
 
@@ -58,8 +65,43 @@ def _show(report: drift.SourceReport, ctx: Context) -> None:
             print(f"    {path}", file=out)
 
 
+def _show_paths(found: paths.PathReport, ctx: Context) -> None:
+    out = ctx.out
+    if not found.by_target and not found.unmapped:
+        print(f"{found.source} ({found.repo}): up to date at version {found.old[:12]}", file=out)
+        return
+    print(f"{found.source} ({found.repo}): version {found.old[:12]} to {found.new[:12]}", file=out)
+    for target in sorted(found.by_target):
+        print(f"  Feeds {target}:", file=out)
+        for path in found.by_target[target]:
+            print(f"    {path}", file=out)
+    if found.unmapped:
+        print("  Feeds nothing in compost:", file=out)
+        for path in found.unmapped:
+            print(f"    {path}", file=out)
+
+
+def run_paths(m: manifest.Manifest, ctx: Context) -> int:
+    sources = paths.inputs(m)
+    if not sources:
+        print(f"No compost input sources in {m.path}.", file=ctx.out)
+        return OK
+    unreachable = False
+    for source in sources:
+        try:
+            found = paths.report(ctx, source)
+        except UpstreamUnreachable as error:
+            print(f"{source.name}: {error.message}", file=ctx.err)
+            unreachable = True
+            continue
+        _show_paths(found, ctx)
+    return PARTIAL if unreachable else OK
+
+
 def run(args: argparse.Namespace, ctx: Context) -> int:
     m = manifest.open(ctx)
+    if args.paths:
+        return run_paths(m, ctx)
     found = sources.all(m)
     if not found:
         print("No sources yet. Bring skills in with 'compostskills add'.", file=ctx.out)
