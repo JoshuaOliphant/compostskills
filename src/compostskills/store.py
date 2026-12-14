@@ -147,6 +147,11 @@ def _files(folder: Path) -> list[tuple[str, Path]]:
     return sorted(found)
 
 
+def files(folder: Path) -> list[tuple[str, Path]]:
+    """Every file a snapshot of `folder` would hold, as `(relative path, path)`, sorted."""
+    return _files(folder)
+
+
 def check_tree(folder: Path) -> None:
     """Refuse a skill folder holding a link that leads outside it, or anything not a plain file."""
     _files(folder)

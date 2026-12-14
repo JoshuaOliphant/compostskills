@@ -1,0 +1,115 @@
+"""Sections: the parts of a skill that lineage follows.
+
+A skill's SKILL.md splits into its frontmatter, the text before the first heading (the intro),
+and each heading with the text up to the next heading of any level. Headings are flat, not
+nested, but each is known by its heading path: its parent headings and its own, joined with
+" > ", and numbered " #2", " #3" when a path repeats. Only ATX headings (`#` to `######`)
+outside fenced code blocks count; setext headings are text. Every other file in the skill is one
+section of its own, known as `file:<relative path>`.
+"""
+
+import hashlib
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from compostskills import store
+
+SKILL_FILE = "SKILL.md"
+FRONTMATTER = "frontmatter"
+INTRO = "intro"
+FILE_PREFIX = "file:"
+
+_LINE = re.compile(r"[^\n]*\n|[^\n]+$")
+_FENCE_OPEN = re.compile(r" {0,3}(`{3,}|~{3,})")
+_HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]+(.*))?$")
+_CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
+
+
+@dataclass(frozen=True)
+class Section:
+    key: str
+    text: str
+
+
+def is_heading(key: str) -> bool:
+    return key not in (FRONTMATTER, INTRO) and not key.startswith(FILE_PREFIX)
+
+
+def text_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def _read(path: Path) -> str:
+    # Any bytes round-trip: text that is not UTF-8 is kept as it is, not refused.
+    return path.read_bytes().decode("utf-8", "surrogateescape")
+
+
+def _frontmatter(lines: list[str]) -> int:
+    """How many lines the frontmatter takes, `---` to `---`; 0 when there is none."""
+    if not lines or lines[0].rstrip("\r\n") != "---":
+        return 0
+    for i, line in enumerate(lines[1:], start=1):
+        if line.rstrip("\r\n") == "---":
+            return i + 1
+    return 0  # never closed: it is text, not frontmatter
+
+
+def _heading(line: str) -> tuple[int, str] | None:
+    """`(level, title)` when `line` is an ATX heading."""
+    found = _HEADING.fullmatch(line.rstrip("\r\n"))
+    if found is None:
+        return None
+    title = _CLOSING_HASHES.sub("", found.group(2) or "").strip()
+    return len(found.group(1)), title
+
+
+def split_text(text: str) -> list[Section]:
+    """The sections of one SKILL.md text, in order; joined, they are `text` again."""
+    lines = _LINE.findall(text)
+    taken = _frontmatter(lines)
+    found: list[tuple[str, list[str]]] = []
+    if taken:
+        found.append((FRONTMATTER, lines[:taken]))
+    current: tuple[str, list[str]] = (INTRO, [])
+    found.append(current)
+    path: list[tuple[int, str]] = []
+    seen: dict[str, int] = {}
+    fence: str | None = None
+    for line in lines[taken:]:
+        bare = line.rstrip("\r\n")
+        if fence is not None:
+            if re.fullmatch(rf" {{0,3}}{re.escape(fence[0])}{{{len(fence)},}}[ \t]*", bare):
+                fence = None
+        elif opened := _FENCE_OPEN.match(bare):
+            fence = opened.group(1)
+        elif heading := _heading(line):
+            level, title = heading
+            while path and path[-1][0] >= level:
+                path.pop()
+            path.append(heading)
+            key = " > ".join(t for _, t in path)
+            seen[key] = seen.get(key, 0) + 1
+            if seen[key] > 1:
+                key = f"{key} #{seen[key]}"
+            current = (key, [])
+            found.append(current)
+        current[1].append(line)
+    return [Section(key, "".join(part)) for key, part in found if part]
+
+
+def split(folder: Path) -> list[Section]:
+    """Every section of the skill in `folder`: SKILL.md's in order, then each file by path."""
+    result: list[Section] = []
+    others: list[Section] = []
+    for rel, path in store.files(folder):
+        if rel == SKILL_FILE:
+            result = split_text(_read(path))
+        else:
+            others.append(Section(FILE_PREFIX + rel, _read(path)))
+    return result + others
+
+
+def join(sections: list[Section]) -> str:
+    """The SKILL.md text the sections make: `join(split(folder))` is SKILL.md as it was."""
+    return "".join(s.text for s in sections if not s.key.startswith(FILE_PREFIX))
