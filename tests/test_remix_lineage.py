@@ -290,8 +290,8 @@ def test_a_gone_file_is_removed_even_with_a_heading_of_yours_beside_it(
     edit(mine, "Then.\n", "Then.\n# Extra\n")
 
     assert shown(run)[-2:] == [
-        "  file:scripts/run.sh: from x, removed from your remix",
         "  Extra: yours",
+        "  file:scripts/run.sh: from x, removed from your remix",
     ]
 
 
@@ -332,7 +332,7 @@ def test_save_replaces_the_record_of_the_same_name(run: RunCli, mine: Path, home
     [
         pytest.param(
             lambda r: r["lineage"][0].__setitem__("snapshot", "nope"),
-            "a remix section record with a bad snapshot id 'nope'",
+            "a lineage record with a bad snapshot id 'nope'",
             id="bad-snapshot-id",
         ),
         pytest.param(
@@ -399,6 +399,38 @@ def test_lineage_refuses_a_remix_holding_a_link_out_of_it(
     assert "Nothing was added" not in result.err
 
 
+def test_lineage_refuses_a_remix_whose_folder_is_a_link(
+    run: RunCli, mine: Path, tmp_path: Path
+) -> None:
+    folder = mine.parent
+    moved = tmp_path / "elsewhere"
+    folder.rename(moved)
+    folder.symlink_to(moved, target_is_directory=True)
+
+    result = run("lineage", "mine")
+
+    assert result.code == REFUSED
+    assert f"Can't read remix 'mine': its folder {folder} is a link to a folder." in result.err
+
+
+def test_lineage_refuses_a_file_it_cannot_read(
+    run: RunCli, mine: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = Path.read_bytes
+
+    def read_bytes(self: Path) -> bytes:  # what a file with no read permission gives
+        if self.name == "run.sh":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+
+    result = run("lineage", "mine")
+
+    assert result.code == REFUSED
+    assert f"scripts/run.sh in {mine.parent} could not be read" in result.err
+
+
 def test_the_record_keeps_lineage_under_the_remix(run: RunCli, mine: Path, home: Path) -> None:
     text = (home / "pile.toml").read_text()
 
@@ -424,6 +456,6 @@ def test_a_rename_at_the_very_end_is_found(run: RunCli, mine: Path) -> None:
 
     assert shown(run)[-3:] == [
         "  Next moves: from x, no longer in your remix",
-        "  file:scripts/run.sh: from x, removed from your remix",
         "  Later: yours",
+        "  file:scripts/run.sh: from x, removed from your remix",
     ]

@@ -46,9 +46,7 @@ def _origin(m: Manifest, item: dict) -> SectionOrigin:
     table = f"{TABLE}.lineage"
     sid = field(m, table, item, "snapshot")
     if not is_snapshot_id(sid):
-        raise Refusal(
-            f"The manifest {m.path} has a remix section record with a bad snapshot id '{sid}'."
-        )
+        raise Refusal(f"The manifest {m.path} has a lineage record with a bad snapshot id '{sid}'.")
     return SectionOrigin(
         key=field(m, table, item, "key"),
         snapshot=SnapshotId(sid),

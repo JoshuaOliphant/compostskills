@@ -24,16 +24,17 @@ def classify(r: Remix) -> list[Entry]:
     A gone origin is "no_longer" when it was a heading and a heading of the person's own now
     sits between its nearest surviving neighbours (a rename, so its upstream changes still
     matter), otherwise "removed". Each gone origin is listed after its nearest surviving
-    predecessor, or first when it has none.
+    predecessor of its own kind (SKILL.md section or file), or first among its kind when it has
+    none, so SKILL.md's sections still come before the files.
     """
     if not r.folder.is_dir():
         raise Refusal(f"The folder of remix '{r.name}' is missing: nothing is at {r.folder}.")
     try:
         current = sections.split(r.folder)
     except UnsafePath as unsafe:
+        what = f"its folder {r.folder}" if unsafe.path == "." else f"{unsafe.path} in {r.folder}"
         raise Refusal(
-            f"Can't read remix '{r.name}': {unsafe.path} in {r.folder} {unsafe.why}. "
-            "Make it a plain file in the folder."
+            f"Can't read remix '{r.name}': {what} {unsafe.why}. Fix or remove it, then try again."
         ) from None
     where = {s.key: i for i, s in enumerate(current)}
     origins = {o.key: o for o in r.origins}
@@ -55,19 +56,26 @@ def classify(r: Remix) -> list[Entry]:
             return "no_longer"
         return "removed"
 
-    trailing: dict[str | None, list[Entry]] = {}
+    def is_file(key: str) -> bool:
+        return key.startswith(sections.FILE_PREFIX)
+
+    trailing: dict[tuple[bool, str | None], list[Entry]] = {}
     for i, key in enumerate(order):
         if key not in where:
+            kind = is_file(key)
+            kin = [k for k in order[:i][::-1] if is_file(k) == kind]
             entry = Entry(key, gone_status(i), origins[key])
-            trailing.setdefault(survivor(order[:i][::-1]), []).append(entry)
+            trailing.setdefault((kind, survivor(kin)), []).append(entry)
 
-    entries = trailing.get(None, [])
-    for s in current:
-        origin = origins.get(s.key)
-        if origin is None:
-            entries.append(Entry(s.key, "yours", None))
-        else:
-            same = sections.text_hash(s.text) == origin.text_hash
-            entries.append(Entry(s.key, "unchanged" if same else "edited", origin))
-        entries += trailing.get(s.key, [])
+    entries: list[Entry] = []
+    for kind in (False, True):
+        entries += trailing.get((kind, None), [])
+        for s in (s for s in current if is_file(s.key) == kind):
+            origin = origins.get(s.key)
+            if origin is None:
+                entries.append(Entry(s.key, "yours", None))
+            else:
+                same = sections.text_hash(s.text) == origin.text_hash
+                entries.append(Entry(s.key, "unchanged" if same else "edited", origin))
+            entries += trailing.get((kind, s.key), [])
     return entries

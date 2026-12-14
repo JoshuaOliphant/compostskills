@@ -41,9 +41,12 @@ def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()
 
 
-def _read(path: Path) -> str:
+def _read(rel: str, path: Path) -> str:
     # Any bytes round-trip: text that is not UTF-8 is kept as it is, not refused.
-    return path.read_bytes().decode("utf-8", "surrogateescape")
+    try:
+        return path.read_bytes().decode("utf-8", "surrogateescape")
+    except OSError:
+        raise store.UnsafePath(rel, "could not be read") from None
 
 
 def _frontmatter(lines: list[str]) -> int:
@@ -118,9 +121,9 @@ def split(folder: Path) -> list[Section]:
     others: list[Section] = []
     for rel, path in store.files(folder):
         if rel == SKILL_FILE:
-            result = split_text(_read(path))
+            result = split_text(_read(rel, path))
         else:
-            others.append(Section(FILE_PREFIX + rel, _read(path)))
+            others.append(Section(FILE_PREFIX + rel, _read(rel, path)))
     return result + others
 
 
