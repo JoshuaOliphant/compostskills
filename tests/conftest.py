@@ -1,6 +1,7 @@
 """Shared fixtures: run the CLI in-process against a temporary home, never the real ~/.claude."""
 
 import io
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from compostskills.cli import main
+from tests.fixtures.compost_reference import COMPOST_FIXTURE_DIR
 
 
 @dataclass(frozen=True)
@@ -44,3 +46,18 @@ def make_skill(root: Path, name: str, body: str = "") -> Path:
     folder.mkdir(parents=True)
     (folder / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {name} skill\n---\n{body}")
     return folder
+
+
+@pytest.fixture
+def compost_pile_toml(tmp_path: Path) -> Path:
+    """A temporary copy of compost's own `pile.toml`, safe to save over."""
+    copy = tmp_path / "compost" / "pile.toml"
+    copy.parent.mkdir()
+    shutil.copyfile(COMPOST_FIXTURE_DIR / "pile.toml", copy)
+    return copy
+
+
+@pytest.fixture
+def compost_pile_py() -> Path:
+    """compost's own `pile.py`, as copied from `COMPOST_FIXTURE_VERSION`."""
+    return COMPOST_FIXTURE_DIR / "pile.py"

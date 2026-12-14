@@ -11,6 +11,11 @@ plain `uv run` has pytest, ruff and pyright.
 - Sample skills, plugins and upstream repos used as input live in `tests/fixtures/`.
   `tests/fixtures/repos.py` builds local git repos (`make_repo`, `commit`) that answer at
   `file://<root>/owner/repo.git`; point `COMPOSTSKILLS_GITHUB_BASE` at `file://<root>`.
+- `tests/fixtures/compost/` holds compost's own `pile.toml`, `pile.py` (with `claude_config.py`,
+  which it imports) and MIT LICENSE, copied unedited from the compost version in its `VERSION`.
+  `tests/fixtures/compost_reference.py` names the folder and version; the `compost_pile_toml`
+  (a temporary copy) and `compost_pile_py` fixtures hand them to tests. ruff and pyright skip
+  the folder. To move to a newer compost, copy the files again and update `VERSION`.
 - `tests/fixtures/licenses/` holds the GPL-3, LGPL-2.1 and Apache-2.0 texts, copied verbatim
   (as they allow), so license detection is tested against the real wording.
 - Delete `__pycache__` before trusting a run after a same-length edit made within one second:
