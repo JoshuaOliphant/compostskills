@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 import tomlkit
 
+from compostskills import paths
+from compostskills.manifest import Manifest
 from tests.conftest import RunCli
 from tests.fixtures.compost_reference import COMPOST_FIXTURE_DIR, load_pile_py
 
@@ -91,6 +93,12 @@ def parse_paths_report(text: str) -> dict[str, tuple[str, dict[str, list[str]], 
 
 def test_the_fixed_versions_cover_every_input_source() -> None:
     assert sorted(VERSIONS) == sorted(s["name"] for s in input_sources())
+
+
+def test_composts_own_pile_toml_passes_every_check_offline(compost_pile_toml: Path) -> None:
+    found = paths.inputs(Manifest.load(compost_pile_toml))
+
+    assert [s.name for s in found] == [s["name"] for s in input_sources()]
 
 
 @pytest.mark.integration

@@ -60,8 +60,8 @@ From a checkout: `uv run compostskills scan`.
   under each target they feed, then the ones that feed nothing in compost. It finds the same
   changes as compost's `pile.py status`; it lists targets by name and every file that feeds
   nothing, where `pile.py` puts skills first and stops at 20. A manifest it can't read (a
-  source with no name, repo or full-version pin, an unknown role, or `feeds` that isn't a table
-  of lists) is refused before any upstream is read.
+  source with no name or an unknown role, an input source with no `repo` or whose version isn't
+  a full one, or `feeds` that isn't a table of lists) is refused before any upstream is read.
 - `compostskills install <remix> --tool claude-code [--project <folder>] [--replace]` writes a
   remix into Claude Code's skills: your personal skills in `~/.claude/skills/<remix>`, or a
   project's in `<folder>/.claude/skills/<remix>`. Beside the remix's files it writes a `NOTICE`
