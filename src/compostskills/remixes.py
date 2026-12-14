@@ -1,7 +1,8 @@
 """Remixes: a person's own editable version of a skill, started from a snapshot.
 
 Each remix is a folder `<home>/remixes/<name>/` and a `[[compostskills.remix]]` record holding
-where each of its sections came from (`[[compostskills.remix.origin]]`).
+its lineage: which snapshot section each of its sections came from
+(`[[compostskills.remix.lineage]]`).
 """
 
 import re
@@ -42,10 +43,12 @@ def folder_for(home: Path, name: str) -> Path:
 
 
 def _origin(m: Manifest, item: dict) -> SectionOrigin:
-    table = f"{TABLE}.origin"
+    table = f"{TABLE}.lineage"
     sid = field(m, table, item, "snapshot")
     if not is_snapshot_id(sid):
-        raise Refusal(f"The manifest {m.path} has a remix origin with a bad snapshot id '{sid}'.")
+        raise Refusal(
+            f"The manifest {m.path} has a remix section record with a bad snapshot id '{sid}'."
+        )
     return SectionOrigin(
         key=field(m, table, item, "key"),
         snapshot=SnapshotId(sid),
@@ -57,9 +60,9 @@ def _origin(m: Manifest, item: dict) -> SectionOrigin:
 
 def _from(m: Manifest, home: Path, item: dict) -> Remix:
     name = field(m, TABLE, item, "name")
-    origins = item.get("origin", [])
+    origins = item.get("lineage", [])
     if not isinstance(origins, list):
-        raise Refusal(f"The manifest {m.path} has remix '{name}' with origins that are not a list.")
+        raise Refusal(f"The manifest {m.path} has remix '{name}' whose lineage is not a list.")
     return Remix(
         name=name,
         skill=field(m, TABLE, item, "skill"),
@@ -74,7 +77,7 @@ def _record(r: Remix) -> dict:
         "name": r.name,
         "skill": r.skill,
         "source": r.source,
-        "origin": [asdict(o) for o in r.origins],
+        "lineage": [asdict(o) for o in r.origins],
     }
 
 

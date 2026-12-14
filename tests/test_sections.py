@@ -51,6 +51,19 @@ def keys(text: str) -> list[str]:
             "# C#\n## Uses # inside ##\n", ["C#", "C# > Uses # inside"], id="hash-in-title"
         ),
         pytest.param("---\nname: x\nno close\n", ["intro"], id="unclosed-frontmatter"),
+        pytest.param("--- \nname: x\n---\t\n# A\n", ["frontmatter", "A"], id="frontmatter-spaces"),
+        pytest.param(
+            "# intro\n# frontmatter\n# file:a.md\n## intro\n",
+            ["# intro", "# frontmatter", "# file:a.md", "# file:a.md > intro"],
+            id="headings-titled-like-reserved-keys",
+        ),
+        pytest.param("# A\n# A #2\n# A\n", ["A", "A #2", "A #3"], id="title-like-a-repeat"),
+        pytest.param(
+            "``` not a fence ```\n# A\n````js\n# code\n````\n# B\n",
+            ["intro", "A", "B"],
+            id="backtick-in-info-string-is-no-fence",
+        ),
+        pytest.param("~~~ ~`~\n# code\n~~~\n# B\n", ["intro", "B"], id="tilde-fence-info"),
         pytest.param("text\n---\nmore\n---\n", ["intro"], id="frontmatter-only-at-the-top"),
         pytest.param(FRONT + "# Steps\n", ["frontmatter", "Steps"], id="no-intro"),
         pytest.param("---\r\nname: x\r\n---\r\n# Steps\r\n", ["frontmatter", "Steps"], id="crlf"),

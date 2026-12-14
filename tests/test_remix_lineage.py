@@ -140,8 +140,8 @@ def test_a_renamed_section_is_yours_and_the_old_one_no_longer_in_your_remix(
     edit(mine, "# Steps\n", "# How to\n")
 
     assert shown(run)[3:] == [
-        "  How to: yours",
         "  Steps: from x, no longer in your remix",
+        "  How to: yours",
         "  Next moves: from x, unchanged",
         "  file:scripts/run.sh: from x, unchanged",
     ]
@@ -290,8 +290,8 @@ def test_a_gone_file_is_removed_even_with_a_heading_of_yours_beside_it(
     edit(mine, "Then.\n", "Then.\n# Extra\n")
 
     assert shown(run)[-2:] == [
-        "  Extra: yours",
         "  file:scripts/run.sh: from x, removed from your remix",
+        "  Extra: yours",
     ]
 
 
@@ -310,10 +310,10 @@ def test_a_renamed_section_is_found_when_its_neighbours_swapped_places(
 
     assert result.out.splitlines()[1:] == [
         "  frontmatter: from z, unchanged",
-        "  B: from z, no longer in your remix",
         "  C: from z, unchanged",
         "  Y: yours",
         "  A: from z, unchanged",
+        "  B: from z, no longer in your remix",
     ]
 
 
@@ -331,14 +331,14 @@ def test_save_replaces_the_record_of_the_same_name(run: RunCli, mine: Path, home
     ("spoil", "message"),
     [
         pytest.param(
-            lambda r: r["origin"][0].__setitem__("snapshot", "nope"),
-            "a remix origin with a bad snapshot id 'nope'",
+            lambda r: r["lineage"][0].__setitem__("snapshot", "nope"),
+            "a remix section record with a bad snapshot id 'nope'",
             id="bad-snapshot-id",
         ),
         pytest.param(
-            lambda r: r.__setitem__("origin", "nope"),
-            "remix 'mine' with origins that are not a list",
-            id="origins-not-a-list",
+            lambda r: r.__setitem__("lineage", "nope"),
+            "remix 'mine' whose lineage is not a list",
+            id="lineage-not-a-list",
         ),
     ],
 )
@@ -370,4 +370,60 @@ def test_classify_lists_gone_sections_where_they_were(run: RunCli, mine: Path, h
         ("Next moves", "unchanged"),
         ("Mine", "yours"),
         ("file:scripts/run.sh", "unchanged"),
+    ]
+
+
+def test_a_renamed_heading_is_found_by_its_nearest_neighbours(
+    run: RunCli, tmp_path: Path, home: Path
+) -> None:
+    make_skill(tmp_path / "five", "v", "# A\na\n# B\nb\n# C\nc\n# D\nd\n# E\ne\n")
+    assert run("add", "--path", str(tmp_path / "five")).code == OK
+    assert run("remix", "v", "--as", "mine").code == OK
+    # C renamed to Y, and A moved down below D: B and D still sit either side of Y.
+    (home / "remixes" / "mine" / "SKILL.md").write_text(
+        "---\nname: v\ndescription: v skill\n---\n# B\nb\n# Y\nc\n# D\nd\n# A\na\n# E\ne\n"
+    )
+
+    assert "  C: from v, no longer in your remix" in shown(run)
+
+
+def test_lineage_refuses_a_remix_holding_a_link_out_of_it(
+    run: RunCli, mine: Path, tmp_path: Path
+) -> None:
+    (mine.parent / "notes.md").symlink_to(tmp_path / "pack" / "x" / "SKILL.md")
+
+    result = run("lineage", "mine")
+
+    assert result.code == REFUSED
+    assert f"Can't read remix 'mine': notes.md in {mine.parent} points outside" in result.err
+    assert "Nothing was added" not in result.err
+
+
+def test_the_record_keeps_lineage_under_the_remix(run: RunCli, mine: Path, home: Path) -> None:
+    text = (home / "pile.toml").read_text()
+
+    assert "[[compostskills.remix.lineage]]" in text
+    assert "origin" not in text
+
+
+def test_a_rename_at_the_very_start_is_found(run: RunCli, mine: Path) -> None:
+    # Frontmatter and intro deleted, and Steps renamed: nothing of x survives before it.
+    mine.write_text("# How to\nDo it.\n# Next moves\nThen.\n")
+
+    assert shown(run)[1:4] == [
+        "  frontmatter: from x, removed from your remix",
+        "  intro: from x, removed from your remix",
+        "  Steps: from x, no longer in your remix",
+    ]
+
+
+def test_a_rename_at_the_very_end_is_found(run: RunCli, mine: Path) -> None:
+    # The file deleted, and Next moves renamed: nothing of x survives after it.
+    (mine.parent / "scripts" / "run.sh").unlink()
+    edit(mine, "# Next moves\n", "# Later\n")
+
+    assert shown(run)[-3:] == [
+        "  Next moves: from x, no longer in your remix",
+        "  file:scripts/run.sh: from x, removed from your remix",
+        "  Later: yours",
     ]

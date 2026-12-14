@@ -109,7 +109,7 @@ def _target(path: Path, rel: str) -> Path:
         return path.resolve()  # leads to nothing: refused below as not a regular file
 
 
-def _files(folder: Path) -> list[tuple[str, Path]]:
+def files(folder: Path) -> list[tuple[str, Path]]:
     """`(relative path, path)` for every file to snapshot, sorted, after checking the tree."""
     if folder.is_symlink():
         raise UnsafePath(".", "is a link to a folder")
@@ -147,14 +147,9 @@ def _files(folder: Path) -> list[tuple[str, Path]]:
     return sorted(found)
 
 
-def files(folder: Path) -> list[tuple[str, Path]]:
-    """Every file a snapshot of `folder` would hold, as `(relative path, path)`, sorted."""
-    return _files(folder)
-
-
 def check_tree(folder: Path) -> None:
     """Refuse a skill folder holding a link that leads outside it, or anything not a plain file."""
-    _files(folder)
+    files(folder)
 
 
 def _executable(folder: Path, path: Path) -> bool:
@@ -167,7 +162,7 @@ def _executable(folder: Path, path: Path) -> bool:
 
 def snapshot_id(folder: Path) -> SnapshotId:
     listing = hashlib.sha256()
-    for rel, path in _files(folder):
+    for rel, path in files(folder):
         digest = hashlib.sha256(_read(folder, path)).hexdigest()
         flag = "x" if _executable(folder, path) else "-"
         listing.update(f"{rel}\0{flag}\0{digest}\n".encode())
@@ -200,7 +195,7 @@ class Store:
         self.root.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=self.root))
         try:
-            for rel, path in _files(folder):
+            for rel, path in files(folder):
                 dest = staging / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(_read(folder, path))

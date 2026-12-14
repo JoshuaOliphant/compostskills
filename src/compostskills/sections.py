@@ -21,7 +21,8 @@ INTRO = "intro"
 FILE_PREFIX = "file:"
 
 _LINE = re.compile(r"[^\n]*\n|[^\n]+$")
-_FENCE_OPEN = re.compile(r" {0,3}(`{3,}|~{3,})")
+# A backtick fence's info string can't hold a backtick (CommonMark); a tilde fence's can.
+_FENCE_OPEN = re.compile(r" {0,3}(`{3,}(?=[^`]*$)|~{3,})")
 _HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]+(.*))?$")
 _CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 
@@ -47,10 +48,10 @@ def _read(path: Path) -> str:
 
 def _frontmatter(lines: list[str]) -> int:
     """How many lines the frontmatter takes, `---` to `---`; 0 when there is none."""
-    if not lines or lines[0].rstrip("\r\n") != "---":
+    if not lines or lines[0].rstrip() != "---":
         return 0
     for i, line in enumerate(lines[1:], start=1):
-        if line.rstrip("\r\n") == "---":
+        if line.rstrip() == "---":
             return i + 1
     return 0  # never closed: it is text, not frontmatter
 
@@ -64,6 +65,21 @@ def _heading(line: str) -> tuple[int, str] | None:
     return len(found.group(1)), title
 
 
+def _free_key(path: str, used: set[str]) -> str:
+    """A key for a heading at `path` that no other section has.
+
+    A heading titled like a reserved key ("intro", "file:...") is known with its `#` so it can't
+    be taken for one; a repeat, or a clash with a numbered key, takes the next free " #N".
+    """
+    if path in (FRONTMATTER, INTRO) or path.startswith(FILE_PREFIX):
+        path = "# " + path
+    key, n = path, 1
+    while key in used:
+        n += 1
+        key = f"{path} #{n}"
+    return key
+
+
 def split_text(text: str) -> list[Section]:
     """The sections of one SKILL.md text, in order; joined, they are `text` again."""
     lines = _LINE.findall(text)
@@ -74,7 +90,7 @@ def split_text(text: str) -> list[Section]:
     current: tuple[str, list[str]] = (INTRO, [])
     found.append(current)
     path: list[tuple[int, str]] = []
-    seen: dict[str, int] = {}
+    used = {FRONTMATTER, INTRO}
     fence: str | None = None
     for line in lines[taken:]:
         bare = line.rstrip("\r\n")
@@ -88,10 +104,8 @@ def split_text(text: str) -> list[Section]:
             while path and path[-1][0] >= level:
                 path.pop()
             path.append(heading)
-            key = " > ".join(t for _, t in path)
-            seen[key] = seen.get(key, 0) + 1
-            if seen[key] > 1:
-                key = f"{key} #{seen[key]}"
+            key = _free_key(" > ".join(t for _, t in path), used)
+            used.add(key)
             current = (key, [])
             found.append(current)
         current[1].append(line)

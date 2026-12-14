@@ -40,7 +40,7 @@ From a checkout: `uv run compostskills scan`.
 
 Everything compostskills keeps lives in `~/.compostskills`, or in the folder `COMPOSTSKILLS_HOME`
 names: snapshots in `snapshots/`, downloaded repos in `cache/upstream/`, remixes in `remixes/`,
-and each source, the snapshots taken from it and each remix's origins in `pile.toml`, under its
+and each source, the snapshots taken from it and each remix's lineage in `pile.toml`, under its
 `[compostskills]` table. Anything else in `pile.toml` (compost's own settings) is left as it was.
 
 `compostskills --manifest <path> <command>` uses another `pile.toml`, such as compost's own,
