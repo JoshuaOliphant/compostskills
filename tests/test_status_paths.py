@@ -4,12 +4,13 @@ These run offline against local repos. `test_pile_parity.py` runs the same view 
 compost's real upstreams and checks it against `pile.py` itself.
 """
 
+import os
 from pathlib import Path
 
 import pytest
 
 from compostskills import paths
-from compostskills.upstream import github
+from compostskills.upstream import UpstreamUnreachable, github
 from tests.conftest import RunCli
 from tests.fixtures.compost_reference import load_pile_py
 from tests.fixtures.repos import MIT, commit, git, make_repo
@@ -181,7 +182,6 @@ def test_no_input_sources(run: RunCli, repo: Path, tmp_path: Path) -> None:
     [
         pytest.param("acme/missing", "a" * 40, github.NOT_FOUND, id="no-such-repo"),
         pytest.param("acme/skills", "b" * 40, f"it has no version {'b' * 40}", id="unknown-pin"),
-        pytest.param("acme/skills", "abc123", "'abc123' is not a full version", id="short-pin"),
     ],
 )
 def test_a_source_it_cannot_check_takes_one_line_and_the_rest_still_show(
@@ -248,6 +248,26 @@ def test_versions_that_cannot_be_compared_take_one_line(
             ]
         ),
         pytest.param(
+            {"name": "acme", "role": "inputs", "repo": "acme/skills", "pin": "a" * 40},
+            "(acme) whose 'role' is not one of input, frozen, reference",
+            id="role-misspelt",
+        ),
+        pytest.param(
+            {"name": "acme", "repo": "acme/skills", "pin": "a" * 40},
+            "(acme) whose 'role' is not one of input, frozen, reference",
+            id="no-role",
+        ),
+        pytest.param(
+            {"name": "acme", "role": "input", "repo": "acme/skills", "pin": "abc1234"},
+            "(acme) whose 'pin' is not a full version",
+            id="short-pin",
+        ),
+        pytest.param(
+            {"name": "acme", "role": "input", "repo": "acme/skills", "pin": "A" * 40},
+            "(acme) whose 'pin' is not a full version",
+            id="uppercase-pin",
+        ),
+        pytest.param(
             {"name": "acme", "role": "input", "repo": "acme/skills", "pin": "a" * 40, "feeds": "x"},
             "(acme) whose 'feeds' is not a table of lists of targets",
             id="feeds-not-a-table",
@@ -275,3 +295,43 @@ def test_a_compost_source_missing_what_it_needs_is_refused(
 
     assert result.code == 1
     assert result.err == f"The manifest {pile} has a compost source {message}.\n"
+
+
+def test_one_unreadable_source_refuses_the_manifest_before_anything_shows(
+    run: RunCli, repo: Path, tmp_path: Path
+) -> None:
+    v1 = git(repo, "rev-parse", "HEAD")
+    commit(repo, {"notes.md": "n\n"})
+    pile = pile_toml(
+        tmp_path, source("fine", "acme/skills", v1), source("broken", "acme", "a" * 40)
+    )
+
+    result = run("--manifest", str(pile), "status", "--paths")
+
+    assert result.code == 1
+    assert result.out == ""
+    assert result.err == (
+        f"The manifest {pile} has a compost source (broken) whose 'repo' is not owner/repo.\n"
+    )
+
+
+def test_a_manifest_that_is_not_there_is_refused(run: RunCli, tmp_path: Path) -> None:
+    missing = tmp_path / "pile.tmol"
+
+    result = run("--manifest", str(missing), "status", "--paths")
+
+    assert result.code == 1
+    assert result.err == f"The manifest {missing} does not exist.\n"
+
+
+@pytest.mark.parametrize("version", ["abc1234", "--output=x", "A" * 40])
+def test_changed_paths_takes_only_full_versions(
+    repo: Path, upstreams: Path, tmp_path: Path, version: str
+) -> None:
+    v1 = git(repo, "rev-parse", "HEAD")
+    adapter = github.GitHubAdapter(
+        tmp_path / "cache", f"file://{upstreams}/", env={"PATH": os.environ["PATH"]}
+    )
+
+    with pytest.raises(UpstreamUnreachable, match="is not a full version"):
+        adapter.changed_paths("acme/skills", v1, version)

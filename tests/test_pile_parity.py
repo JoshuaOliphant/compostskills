@@ -1,4 +1,4 @@
-"""AC-13, the spec's independent check: `status --manifest <compost's pile.toml> --paths` reports
+"""AC-13, the spec's independent check: `--manifest <compost's pile.toml> status --paths` reports
 the same changes as compost's own `pile.py status`, on compost's real upstreams.
 
 Each input source's upstream is mirrored locally from GitHub at two fixed versions, recorded in

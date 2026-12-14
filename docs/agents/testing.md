@@ -27,7 +27,7 @@ plain `uv run` has pytest, ruff and pyright.
 - Tests touch no network and no real home directory: upstream repos are local fixture git repos,
   and the scan runs against a temporary home. The one exception is marked `integration` and left
   out of a plain `uv run pytest`: `tests/test_pile_parity.py` mirrors compost's nine real input
-  upstreams from GitHub and checks `status --manifest <pile.toml> --paths` against `pile.py` on
+  upstreams from GitHub and checks `compostskills --manifest <pile.toml> status --paths` against `pile.py` on
   them (AC-13). It pins each source to a fixed past version and compares up to a fixed later one,
   both in `tests/fixtures/compost/versions.toml`, so the answer doesn't move with upstream. The
   comparison itself reads only the local mirrors, with this computer's git settings kept out. The
@@ -62,7 +62,7 @@ show an unchanged and an added section, status shows no card for the changed sec
 | add from GitHub | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add owner/repo` | each skill listed; the source records its version and license |
 | add --from | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add --path <edited copy> --from owner/repo/<path to skill>`, then `uv run compostskills lineage <folder name>` | the upstream skill listed with its snapshot id; a remix named for the folder, matching sections unchanged, the rest edited or yours |
 | status | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills status`, after a new version upstream | one update card per changed section a remix took, edited or not and any code named; other changes inside a skill a remix came from as one-line notes, naming code; changes elsewhere under "Changes that feed nothing of yours"; a local source as "no upstream to watch"; a source it can't check as one line on stderr, with exit 2 |
-| status --paths | `COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills --manifest <compost pile.toml> status --paths` | for each compost source with role `input`: the files changed since its pin, under each target they feed, then "Feeds nothing in compost:"; the same answer as `pile.py status` |
+| status --paths | `COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills --manifest <compost pile.toml> status --paths` | for each compost source with role `input`: the files changed since its pin, under each target they feed, then "Feeds nothing in compost:"; the same changes as `pile.py status`, with targets in name order and every unmapped file listed |
 | install | `HOME=<tmp> COMPOSTSKILLS_HOME=<tmp> uv run compostskills install <remix> --tool claude-code [--project <folder>] [--replace]` | the remix's files in `<home or project>/.claude/skills/<remix>` with a NOTICE naming each source and its license and a `.compostskills.json` marker; a folder compostskills didn't install, or one changed since, refused unless `--replace`, which keeps it as a snapshot first |
 | remix and lineage | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills remix <skill> --as <name>`, edit `<tmp>/remixes/<name>/SKILL.md`, then `uv run compostskills lineage <name>` | each section listed as unchanged, edited, yours, removed from your remix, or no longer in your remix |
 

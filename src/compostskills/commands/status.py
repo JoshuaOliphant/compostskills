@@ -82,16 +82,16 @@ def _show_paths(found: paths.PathReport, ctx: Context) -> None:
 
 
 def run_paths(m: manifest.Manifest, ctx: Context) -> int:
-    entries = paths.inputs(m)
-    if not entries:
+    sources = paths.inputs(m)
+    if not sources:
         print(f"No compost input sources in {m.path}.", file=ctx.out)
         return OK
     unreachable = False
-    for entry in entries:
+    for source in sources:
         try:
-            found = paths.report(ctx, m, entry)
+            found = paths.report(ctx, source)
         except UpstreamUnreachable as error:
-            print(f"{entry['name']}: {error.message}", file=ctx.err)
+            print(f"{source.name}: {error.message}", file=ctx.err)
             unreachable = True
             continue
         _show_paths(found, ctx)
