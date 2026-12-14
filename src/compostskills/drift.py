@@ -57,6 +57,23 @@ class SourceReport:
     notes: list[str] = field(default_factory=list)
 
 
+HEADERS: dict[CardKind, str] = {
+    "changed": "changed upstream",
+    "added": "new in upstream",
+    "removed": "removed upstream",
+}
+
+
+def label(section: str) -> str:
+    """How a section is named to a person: a file by its path, anything else by its key."""
+    return section.removeprefix(sections.FILE_PREFIX)
+
+
+def describe(card: UpdateCard) -> str:
+    """A card's one-line header: `<remix>, <section>: <what happened upstream>`."""
+    return f"{card.remix}, {label(card.section)}: {HEADERS[card.kind]}"
+
+
 CODE_NOTE = " It adds or changes code."
 
 
@@ -90,8 +107,8 @@ def _diff(skill: str, old: str, new: str, now_runs: bool | None) -> str:
         if now_runs is None
         else [f"Whether the file can run changed: it {'now can' if now_runs else 'no longer can'}."]
     )
-    if old == new:
-        return ran[0]
+    if old == new:  # only whether it can run changed, or an empty file came or went
+        return ran[0] if ran else "The file is empty."
     if not (_is_text(old) and _is_text(new)):
         return "\n".join(
             [*ran, "The file's bytes changed. They are not text, so no lines are shown."]
@@ -109,36 +126,52 @@ def _diff(skill: str, old: str, new: str, now_runs: bool | None) -> str:
 def cards_for_remix(
     r: Remix, old: Path, new: Path, old_sid: SnapshotId, new_sid: SnapshotId, source: str
 ) -> list[UpdateCard]:
-    """A card for each section remix `r` took from `old` that is different in `new`.
+    """A card for each upstream change, between `old` and `new`, to a section remix `r` took.
 
-    `old` and `new` are the skill's folders in the snapshots `old_sid` and `new_sid`. A card says
-    whether the person has changed that section in their remix (edited it, removed it, or put a
-    heading of their own in its place) and which of its files add or change code.
+    `old` and `new` are the folders of `r`'s skill in the snapshots `old_sid` and `new_sid`, and
+    `r` took sections from `old_sid`. A section it took that is different in `new` is a "changed"
+    card, one gone from `new` a "removed" card, and every section only `new` has an "added"
+    card. A card says whether the person has changed that section in their remix (for an added
+    one: whether the remix already has a section of that name) and which files add or change
+    code. Cards follow the old version's order, then the new sections in theirs.
     """
     before = {s.key: s.text for s in sections.split(old)}
     after = {s.key: s.text for s in sections.split(new)}
-    touched = {e.key for e in lineage.classify(r) if e.status != "unchanged"}
+    entries = lineage.classify(r)
+    touched = {e.key for e in entries if e.status != "unchanged"}
+    held = {e.key for e in entries if e.status in ("unchanged", "edited", "yours")}
+    taken = {o.source_key: o for o in r.origins if o.snapshot == old_sid}
     cards: list[UpdateCard] = []
-    for o in r.origins:
-        if o.snapshot != old_sid or o.source_key not in before or o.source_key not in after:
-            continue  # from another snapshot, or no longer in the new one (OLI-444's cards)
-        old_text, new_text = before[o.source_key], after[o.source_key]
-        is_file = o.source_key.startswith(sections.FILE_PREFIX)
-        rel = o.source_key.removeprefix(sections.FILE_PREFIX) if is_file else SKILL_FILE
-        ran, runs = _executable(old, rel), _executable(new, rel)
-        if old_text == new_text and (ran == runs or not is_file):
-            continue  # SKILL.md's own mode is one note for the skill, not a card per section
-        now_runs = runs if is_file and ran != runs else None
-        code = [rel] if code_flag(rel, added=False, executable=ran or runs) else []
+    for key in dict.fromkeys([*before, *after]):
+        is_file = key.startswith(sections.FILE_PREFIX)
+        rel = key.removeprefix(sections.FILE_PREFIX) if is_file else SKILL_FILE
+        if key not in before:
+            kind: CardKind = "added"
+            edited, old_text, new_text, now_runs = key in held, "", after[key], None
+            code = code_flag(rel, added=True, executable=_executable(new, rel))
+        elif key not in taken:
+            continue  # a part no remix took: a note
+        elif key not in after:
+            kind, old_text, new_text, now_runs = "removed", before[key], "", None
+            edited = taken[key].key in touched
+            code = not is_file and _executable(old, rel)  # taking a file away adds no code
+        else:
+            old_text, new_text = before[key], after[key]
+            ran, runs = _executable(old, rel), _executable(new, rel)
+            if old_text == new_text and (ran == runs or not is_file):
+                continue  # SKILL.md's own mode is one note for the skill, not a card per section
+            kind, edited = "changed", taken[key].key in touched
+            now_runs = runs if is_file and ran != runs else None
+            code = code_flag(rel, added=False, executable=ran or runs)
         cards.append(
             UpdateCard(
                 source=source,
                 remix=r.name,
-                section=o.source_key,
-                kind="changed",
-                diff=_diff(o.skill, old_text, new_text, now_runs),
-                user_edited=o.key in touched,
-                code_files=code,
+                section=key,
+                kind=kind,
+                diff=_diff(r.skill, old_text, new_text, now_runs),
+                user_edited=edited,
+                code_files=[rel] if code else [],
                 old_snapshot=old_sid,
                 new_snapshot=new_sid,
             )
@@ -149,8 +182,8 @@ def cards_for_remix(
 def _uncovered(skill: str, old: Path, new: Path, carded: set[str]) -> list[str]:
     """A note for each change between two versions of a fed skill that no card shows.
 
-    That is a section added or removed upstream, a section no remix took, and a change to whether
-    SKILL.md can run. Added and removed sections become cards of their own in OLI-444.
+    That is a section no remix took, changed or removed upstream, and a change to whether
+    SKILL.md can run. Every added section is a card, for each remix of the skill.
     """
     before = {s.key: s.text for s in sections.split(old)}
     after = {s.key: s.text for s in sections.split(new)}
@@ -165,8 +198,6 @@ def _uncovered(skill: str, old: Path, new: Path, carded: set[str]) -> list[str]:
             continue  # SKILL.md's own mode is one note for the skill, below
         if key not in after:
             what, code = "was removed upstream", not is_file and ran  # SKILL.md itself changed
-        elif key not in before:
-            what, code = "is new upstream", code_flag(rel, added=True, executable=runs)
         else:
             what = "changed upstream, in a part no remix of yours took"
             code = code_flag(rel, added=False, executable=ran or runs)
@@ -275,20 +306,48 @@ def _compare(
 ) -> SourceReport:
     """Cards, notes and the rest for a source whose upstream (repo, version) has moved."""
     repo, version = moved_to
-    records = {r.id: r for r in snapshots.for_source(m, source.name)}
-    kept = _keep(store, repo, version, new_tree, {r.path: r.skill for r in records.values()})
+    records = snapshots.for_source(m, source.name)
+    kept = _keep(store, repo, version, new_tree, {r.path: r.skill for r in records})
+    moved = pending.Pending(source.name, version, {name: sid for name, sid in kept.values()})
+    cards, notes, fed = compare_pending(ctx, m, store, moved)
+    pending.record(m, moved)
+    return SourceReport(
+        source.name,
+        "changed",
+        cards,
+        _feeds_nothing(old_tree, new_tree, fed),
+        None,
+        source.version,
+        version,
+        notes,
+    )
+
+
+def compare_pending(
+    ctx: Context, m: Manifest, store: Store, p: pending.Pending
+) -> tuple[list[UpdateCard], list[str], set[str]]:
+    """The cards and notes for every remix of `p`'s source, against its pending version.
+
+    Each remix is compared from the snapshots its sections came from to the same skill's
+    snapshot in `p`. Also returns the repo paths of the skills that feed a remix. Nothing is
+    fetched: cards are worked out again from what is stored, whenever they are needed.
+    """
+    records = {r.id: r for r in snapshots.for_source(m, p.source)}
+    kept = {
+        r.path: (r.skill, p.snapshots[r.skill]) for r in records.values() if r.skill in p.snapshots
+    }
     cards: list[UpdateCard] = []
     notes: list[str] = []
     carded: dict[tuple[SnapshotId, str], set[str]] = {}
     for r in remixes.all(m, ctx.home):
-        if r.source != source.name:
+        if r.source != p.source:
             continue
         for old_sid in dict.fromkeys(o.snapshot for o in r.origins):
             record = records.get(old_sid)
             if record is None:
                 raise Refusal(
                     f"Remix '{r.name}' came from snapshot {old_sid}, which the manifest "
-                    f"{m.path} does not record for source '{source.name}'."
+                    f"{m.path} does not record for source '{p.source}'."
                 )
             shown = carded.setdefault((old_sid, record.path), set())
             if record.path not in kept:
@@ -298,31 +357,21 @@ def _compare(
                 )
                 continue
             new_name, new_sid = kept[record.path]
+            if new_sid == old_sid:
+                continue  # this skill did not change upstream
             made = cards_for_remix(
                 r,
                 store.get(old_sid, record.skill),
                 store.get(new_sid, new_name),
                 old_sid,
                 new_sid,
-                source.name,
+                p.source,
             )
             cards += made
             shown.update(c.section for c in made)
     for (old_sid, path), shown in carded.items():
-        if path in kept:
+        if path in kept:  # an unchanged skill has nothing uncovered
             name, new_sid = kept[path]
             old = store.get(old_sid, records[old_sid].skill)
             notes += _uncovered(name, old, store.get(new_sid, name), shown)
-    pending.record(
-        m, pending.Pending(source.name, version, {name: sid for name, sid in kept.values()})
-    )
-    return SourceReport(
-        source.name,
-        "changed",
-        cards,
-        _feeds_nothing(old_tree, new_tree, {path for _, path in carded}),
-        None,
-        source.version,
-        version,
-        notes,
-    )
+    return cards, notes, {path for _, path in carded}

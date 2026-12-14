@@ -1,0 +1,540 @@
+"""`compostskills rule` and `compostskills advance`: a ruling on each card, then moving on."""
+
+import io
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from compostskills import lineage, pending, remixes, rulings, snapshots, sources
+from compostskills.context import Context
+from compostskills.errors import OK, REFUSED, Refusal
+from compostskills.manifest import Manifest
+from compostskills.store import Store
+from tests.conftest import RunCli, tree_state
+from tests.fixtures.acme import SKILL_X, acme, ok, status, v
+from tests.fixtures.repos import commit
+
+NOTE = "Upstream's wording is clearer."
+
+
+@pytest.fixture
+def repo(upstreams: Path, run: RunCli, tmp_path: Path) -> Path:
+    return acme(upstreams, run, tmp_path)
+
+
+@pytest.fixture
+def remixed(home: Path) -> Path:
+    return home / "remixes" / "myx"
+
+
+def manifest(home: Path) -> Manifest:
+    return Manifest.load(home / "pile.toml")
+
+
+def rule(run: RunCli, *argv: str, note: str = NOTE) -> list[str]:
+    result = run("rule", *argv, "--note", note)
+    assert result.code == OK, result.err
+    return result.out.splitlines()
+
+
+def refused(run: RunCli, *argv: str) -> str:
+    result = run(*argv)
+    assert result.code == REFUSED
+    assert result.out == ""
+    return result.err
+
+
+def origins(home: Path, remix: str = "myx") -> dict[str, str]:
+    """Each lineage origin of `remix`, by its key, to the snapshot it points at."""
+    r = remixes.get(manifest(home), home, remix)
+    return {o.key: o.snapshot for o in r.origins}
+
+
+def pending_x(home: Path) -> str:
+    found = pending.get(manifest(home), "acme/skills")
+    assert found is not None
+    return found.snapshots["x"]
+
+
+@pytest.mark.parametrize(
+    ("ruling", "did", "steps"),
+    [
+        ("adopt", "Your remix now has upstream's new version of it.", "Do it twice.\n"),
+        ("adapt", "Your remix is unchanged, for you to edit as you see fit.", "Do it my way.\n"),
+        ("ignore", "Your remix is unchanged.", "Do it my way.\n"),
+    ],
+)
+def test_a_ruling_is_logged_and_adopt_takes_upstreams_text(
+    run: RunCli, repo: Path, home: Path, remixed: Path, ruling: str, did: str, steps: str
+) -> None:  # AC-24
+    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.")})
+    skill_md = remixed / "SKILL.md"
+    skill_md.write_text(skill_md.read_text().replace("Do it.", "Do it my way."))
+    skill_md.chmod(0o640)
+    status(run)
+    old = origins(home)["Steps"]
+
+    assert rule(run, "myx", "Steps", ruling) == [
+        f"Ruled {ruling} on myx, Steps: changed upstream. {did}",
+        "Every card for acme/skills is ruled. Move it on with 'compostskills advance acme/skills'.",
+    ]
+
+    [record] = rulings.all(manifest(home))
+    assert (record.remix, record.section, record.kind, record.ruling, record.note) == (
+        "myx",
+        "Steps",
+        "changed",
+        ruling,
+        NOTE,
+    )
+    assert (record.old_snapshot, record.new_snapshot) == (old, pending_x(home))
+    assert datetime.fromisoformat(record.at).utcoffset() is not None
+    assert skill_md.read_text() == SKILL_X.replace("Do it.", steps.rstrip("\n"))
+    assert skill_md.stat().st_mode & 0o777 == 0o640  # adopt keeps the file's own mode
+    shown = status(run)
+    assert "    Ruled: " + ruling + "." in shown
+    assert shown[1:3] == ["  myx, Steps: changed upstream", f"    Ruled: {ruling}."]
+
+
+def test_moving_on_waits_for_every_card(run: RunCli, repo: Path, home: Path) -> None:  # AC-25
+    v1 = v(repo)
+    commit(
+        repo,
+        {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.").replace("Keep.", "Hold.")},
+    )
+    status(run)
+
+    assert rule(run, "myx", "Steps", "ignore")[1] == "acme/skills has 1 more update card to rule."
+    err = refused(run, "advance", "acme/skills")
+
+    assert err.splitlines() == [
+        "Source 'acme/skills' still has 1 update card with no ruling:",
+        "  myx, Notes: changed upstream",
+        "Rule on each with 'compostskills rule <remix> <section> adopt|adapt|ignore "
+        '--note "<why>"\'. Nothing was changed.',
+    ]
+    m = manifest(home)
+    assert sources.get(m, "acme/skills").version == v1
+    assert pending.get(m, "acme/skills") is not None
+
+
+def test_the_count_of_cards_left_is_plural(run: RunCli, repo: Path) -> None:
+    changed = SKILL_X.replace("Do it.", "Twice.").replace("Keep.", "Hold.")
+    commit(repo, {"skills/x/SKILL.md": changed.replace("Read me first.", "Read me.")})
+    status(run)
+
+    assert rule(run, "myx", "Steps", "ignore")[1] == "acme/skills has 2 more update cards to rule."
+    assert "still has 2 update cards with no ruling" in refused(run, "advance", "acme/skills")
+
+
+def test_moving_on_after_every_ruling(run: RunCli, repo: Path, home: Path, remixed: Path) -> None:
+    v1 = v(repo)  # AC-26
+    v2 = commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.")})
+    status(run)
+    rule(run, "myx", "Steps", "adopt")
+    at_v2 = pending_x(home)
+    v3 = commit(repo, {"README.md": "Upstream moved on.\n"})  # after status: advance ignores it
+
+    result = run("advance", "acme/skills")
+
+    assert result.code == OK, result.err
+    assert result.out.splitlines() == [f"acme/skills is now at version {v2[:12]}."]
+    m = manifest(home)
+    assert sources.get(m, "acme/skills").version == v2
+    assert pending.get(m, "acme/skills") is None
+    assert set(origins(home).values()) == {at_v2}
+    [record] = [r for r in snapshots.for_source(m, "acme/skills") if r.id == at_v2]
+    assert (record.skill, record.path, record.version) == ("x", "skills/x", v2)
+    assert len(snapshots.for_source(m, "acme/skills")) == 3  # y did not change: no new record
+    r = remixes.get(m, home, "myx")
+    assert {e.status for e in lineage.classify(r)} == {"unchanged"}
+    assert status(run)[0] == f"acme/skills: version {v2[:12]} to {v3[:12]}, no update cards"
+    assert v1 != v2
+
+
+def test_moving_on_with_no_cards_at_all(run: RunCli, repo: Path, home: Path) -> None:
+    before = origins(home)
+    v2 = commit(repo, {"README.md": "Changed.\n"})
+    status(run)
+
+    ok(run, "advance", "acme/skills")
+
+    assert sources.get(manifest(home), "acme/skills").version == v2
+    assert origins(home) == before  # x did not change: its origins stay where they were
+    assert status(run)[0] == f"acme/skills: up to date at version {v2[:12]}"
+
+
+def test_a_skill_gone_upstream_keeps_its_origins(run: RunCli, repo: Path, home: Path) -> None:
+    before = origins(home)
+    commit(repo, {"skills/x/SKILL.md": None})
+    status(run)
+
+    ok(run, "advance", "acme/skills")
+
+    assert origins(home) == before
+
+
+@pytest.mark.parametrize(
+    ("change", "cards", "rulings_made", "after"),
+    [
+        pytest.param(
+            {"skills/x/SKILL.md": SKILL_X.replace("# Notes", "# Troubleshooting\nCheck.\n# Notes")},
+            ["myx, Troubleshooting: new in upstream"],
+            [("Troubleshooting", "adopt")],
+            SKILL_X.replace("# Notes", "# Troubleshooting\nCheck.\n# Notes"),
+            id="adds-a-heading-after-its-upstream-neighbour",
+        ),
+        pytest.param(
+            {"skills/x/SKILL.md": SKILL_X.replace("# Notes\nKeep.\n", "")},
+            ["myx, Notes: removed upstream"],
+            [("Notes", "adopt")],
+            SKILL_X.replace("# Notes\nKeep.\n", ""),
+            id="removes-a-section",
+        ),
+        pytest.param(
+            {"skills/x/SKILL.md": SKILL_X.replace("# Steps", "# How to")},
+            ["myx, Steps: removed upstream", "myx, How to: new in upstream"],
+            [("Steps", "adopt"), ("How to", "adopt")],
+            SKILL_X.replace("# Steps", "# How to"),
+            id="a-rename-is-two-cards",
+        ),
+        pytest.param(
+            {"skills/x/SKILL.md": SKILL_X.replace("# Steps", "# How to")},
+            ["myx, Steps: removed upstream", "myx, How to: new in upstream"],
+            [("How to", "adopt"), ("Steps", "ignore")],
+            SKILL_X.replace("# Steps", "# How to\nDo it.\n# Steps"),
+            id="each-card-of-a-rename-on-its-own",
+        ),
+    ],
+)
+def test_sections_added_or_removed_upstream_are_cards_adopt_applies(
+    run: RunCli,
+    repo: Path,
+    home: Path,
+    remixed: Path,
+    change: dict,
+    cards: list[str],
+    rulings_made: list[tuple[str, str]],
+    after: str,
+) -> None:  # AC-35
+    commit(repo, change)
+    shown = status(run)
+    assert [line[2:] for line in shown if line.startswith("  myx, ")] == cards
+
+    for section, ruling in rulings_made:
+        rule(run, "myx", section, ruling)
+    ok(run, "advance", "acme/skills")
+
+    assert (remixed / "SKILL.md").read_text() == after
+    entries = lineage.classify(remixes.get(manifest(home), home, "myx"))
+    kept = {"yours"} if ("Steps", "ignore") in rulings_made else set()
+    assert {e.status for e in entries} == {"unchanged", *kept}
+
+
+@pytest.mark.parametrize(
+    ("executable", "mode"), [(set(), 0o644), ({"skills/x/scripts/fetch.sh"}, 0o755)]
+)
+def test_adopting_an_added_file_adds_it(
+    run: RunCli, repo: Path, remixed: Path, executable: set[str], mode: int
+) -> None:  # AC-35
+    commit(repo, {"skills/x/scripts/fetch.sh": "curl it\n"}, executable=executable)
+    assert "  myx, scripts/fetch.sh: new in upstream" in status(run)
+
+    assert rule(run, "myx", "scripts/fetch.sh", "adopt")[0].endswith(
+        "new in upstream. Your remix now has it."
+    )
+
+    added = remixed / "scripts" / "fetch.sh"
+    assert added.read_text() == "curl it\n"
+    assert added.stat().st_mode & 0o777 == mode
+
+
+@pytest.mark.parametrize("there", [True, False], ids=["in-the-remix", "already-gone"])
+def test_adopting_a_removed_file_removes_it(
+    run: RunCli, repo: Path, remixed: Path, there: bool
+) -> None:  # AC-35
+    if not there:
+        (remixed / "notes.txt").unlink()
+    commit(repo, {"skills/x/notes.txt": None})
+    status(run)
+
+    out = rule(run, "myx", "file:notes.txt", "adopt")
+
+    assert (
+        out[0] == "Ruled adopt on myx, notes.txt: removed upstream. It is gone from your remix too."
+    )
+    assert not (remixed / "notes.txt").exists()
+
+
+@pytest.mark.parametrize(
+    ("mine", "after"),
+    [
+        pytest.param(
+            SKILL_X.replace("# Steps\nDo it.\n", ""),
+            SKILL_X.replace("# Steps\nDo it.\n", "") + "# Troubleshooting\nCheck.\n",
+            id="neighbour-gone-goes-at-the-end",
+        ),
+        pytest.param(
+            SKILL_X.rstrip("\n"),
+            SKILL_X.replace("# Notes", "# Troubleshooting\nCheck.\n# Notes").rstrip("\n"),
+            id="no-final-newline-stays-none",
+        ),
+        pytest.param(None, "# Troubleshooting\nCheck.\n", id="no-skill-md-makes-one"),
+    ],
+)
+def test_where_an_added_heading_goes(
+    run: RunCli, repo: Path, remixed: Path, mine: str | None, after: str
+) -> None:  # AC-35: after the section before it upstream, or at the end
+    skill_md = remixed / "SKILL.md"
+    if mine is None:
+        skill_md.unlink()
+    else:
+        skill_md.write_text(mine)
+    commit(
+        repo,
+        {"skills/x/SKILL.md": SKILL_X.replace("# Notes", "# Troubleshooting\nCheck.\n# Notes")},
+    )
+    status(run)
+
+    rule(run, "myx", "Troubleshooting", "adopt")
+
+    assert skill_md.read_text() == after
+
+
+def test_an_added_heading_at_the_end_goes_after_a_last_section_with_no_newline(
+    run: RunCli, repo: Path, remixed: Path
+) -> None:
+    skill_md = remixed / "SKILL.md"
+    skill_md.write_text(SKILL_X.rstrip("\n"))
+    commit(repo, {"skills/x/SKILL.md": SKILL_X + "# More\nLast.\n"})
+    status(run)
+
+    rule(run, "myx", "More", "adopt")
+
+    assert skill_md.read_text() == SKILL_X + "# More\nLast.\n"
+
+
+def test_an_added_section_the_remix_already_has_says_so_and_adopt_replaces_it(
+    run: RunCli, repo: Path, remixed: Path
+) -> None:
+    skill_md = remixed / "SKILL.md"
+    skill_md.write_text(SKILL_X + "# Extra\nMine.\n")
+    commit(repo, {"skills/x/SKILL.md": SKILL_X + "# Extra\nTheirs.\n"})
+    shown = status(run)
+    assert shown[1:3] == [
+        "  myx, Extra: new in upstream",
+        "    Your remix already has a section with this name. Adopt replaces it.",
+    ]
+
+    rule(run, "myx", "Extra", "adopt")
+
+    assert skill_md.read_text() == SKILL_X + "# Extra\nTheirs.\n"
+
+
+@pytest.mark.parametrize(
+    ("ruling", "has_origin"), [("adopt", True), ("adapt", True), ("ignore", False)]
+)
+def test_an_added_section_gains_an_origin_unless_ignored(
+    run: RunCli, repo: Path, home: Path, ruling: str, has_origin: bool
+) -> None:
+    ok(run, "remix", "y", "--as", "myy")
+    of_y = origins(home, "myy")
+    commit(repo, {"skills/x/SKILL.md": SKILL_X + "# More\nLast.\n"})
+    status(run)
+    rule(run, "myx", "More", ruling)
+    at_v2 = pending_x(home)
+
+    ok(run, "advance", "acme/skills")
+
+    found = origins(home)
+    assert ("More" in found) is has_origin
+    assert set(found.values()) == {at_v2}
+    assert origins(home, "myy") == of_y  # a ruling on myx's card gives myy nothing
+
+
+def test_a_file_label_or_its_key_names_the_card(run: RunCli, repo: Path) -> None:
+    commit(
+        repo,
+        {
+            "skills/x/SKILL.md": SKILL_X + "# notes.txt\nA heading named like the file.\n",
+            "skills/x/notes.txt": "plainer\n",
+        },
+    )
+    status(run)
+
+    # The heading's own key wins over the file's label, and the file goes by its key.
+    assert rule(run, "myx", "notes.txt", "ignore")[0].startswith(
+        "Ruled ignore on myx, notes.txt: new"
+    )
+    assert "already has a ruling" in refused(
+        run, "rule", "myx", "notes.txt", "adopt", "--note", NOTE
+    )
+    assert rule(run, "myx", "file:notes.txt", "ignore")[0].startswith(
+        "Ruled ignore on myx, notes.txt: changed"
+    )
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        pytest.param(
+            ["rule", "nope", "Steps", "adopt", "--note", NOTE],
+            "No remix named 'nope'.",
+            id="unknown-remix",
+        ),
+        pytest.param(
+            ["rule", "myx", "Steps", "adopt", "--note", NOTE],
+            "No update cards are waiting for source 'acme/skills'. "
+            "Run 'compostskills status' first to see what changed upstream.",
+            id="rule-before-status",
+        ),
+        pytest.param(
+            ["advance", "acme/skills"],
+            "No update cards are waiting for source 'acme/skills'. "
+            "Run 'compostskills status' first to see what changed upstream.",
+            id="advance-before-status",
+        ),
+        pytest.param(["advance", "nope"], "No source named 'nope'.", id="unknown-source"),
+        pytest.param(
+            ["rule", "myx", "Steps", "adopt", "--note", "  "],
+            "A ruling needs a note saying why. Nothing was changed.",
+            id="blank-note",
+        ),
+    ],
+)
+def test_refusals_change_nothing(
+    run: RunCli, repo: Path, home: Path, argv: list[str], message: str
+) -> None:
+    before = (home / "pile.toml").read_bytes()
+
+    assert refused(run, *argv) == message + "\n"
+    assert (home / "pile.toml").read_bytes() == before
+
+
+def test_a_section_with_no_open_card_lists_the_open_ones(run: RunCli, repo: Path) -> None:
+    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.")})
+    status(run)
+
+    assert refused(run, "rule", "myx", "Nope", "adopt", "--note", NOTE).splitlines() == [
+        "No update card for 'Nope' in remix 'myx'. Its open cards:",
+        "  myx, Steps: changed upstream",
+    ]
+    rule(run, "myx", "Steps", "ignore")
+    assert refused(run, "rule", "myx", "Nope", "adopt", "--note", NOTE) == (
+        "No update card for 'Nope' in remix 'myx'. Its open cards: none.\n"
+    )
+    assert refused(run, "rule", "myx", "Steps", "adopt", "--note", NOTE) == (
+        "The card myx, Steps: changed upstream already has a ruling. "
+        "Rulings are never changed. Nothing was changed.\n"
+    )
+
+
+def test_the_ruling_must_be_one_of_three(run: RunCli, repo: Path) -> None:
+    result = run("rule", "myx", "Steps", "merge", "--note", NOTE)
+    assert result.code != OK
+    assert "invalid choice: 'merge'" in result.err
+
+
+def test_the_library_refuses_a_ruling_it_does_not_know(home: Path, run: RunCli, repo: Path) -> None:
+    ctx = Context(home=home, user_home=home, env={}, out=io.StringIO(), err=io.StringIO())
+    with pytest.raises(Refusal, match="'merge' is not a ruling. Rule adopt, adapt or ignore."):
+        rulings.rule(ctx, manifest(home), Store(home), "myx", "Steps", "merge", NOTE)  # type: ignore[arg-type]
+
+
+def _link(remixed: Path, rel: str) -> None:
+    """Make `rel` in the remix a link to a file of its own (links leading outside are refused
+    before adopt is reached)."""
+    inner = remixed / "inner.txt"
+    inner.write_bytes((remixed / rel).read_bytes())
+    (remixed / rel).unlink()
+    (remixed / rel).symlink_to("inner.txt")
+
+
+@pytest.mark.parametrize(
+    ("change", "section", "prepare", "message"),
+    [
+        pytest.param(
+            {"skills/x/notes.txt": "changed\n"},
+            "notes.txt",
+            lambda remixed: _link(remixed, "notes.txt"),
+            "Refused: notes.txt in remix 'myx' is a link, so adopt won't write through it. "
+            "Nothing was changed.",
+            id="file-is-a-link",
+        ),
+        pytest.param(
+            {"skills/x/SKILL.md": SKILL_X + "# More\nLast.\n"},
+            "More",
+            lambda remixed: _link(remixed, "SKILL.md"),
+            "Refused: SKILL.md in remix 'myx' is a link, so adopt won't write through it. "
+            "Nothing was changed.",
+            id="skill-md-is-a-link",
+        ),
+        pytest.param(
+            {"skills/x/notes.txt": None},
+            "notes.txt",
+            lambda remixed: (remixed / "notes.txt").unlink() or (remixed / "notes.txt").mkdir(),
+            "Refused: notes.txt in remix 'myx' is a folder, so adopt won't remove it. "
+            "Nothing was changed.",
+            id="removed-file-is-a-folder",
+        ),
+    ],
+)
+def test_adopt_refuses_to_write_through_a_link_or_remove_a_folder(
+    run: RunCli,
+    repo: Path,
+    home: Path,
+    remixed: Path,
+    change: dict,
+    section: str,
+    prepare: Callable[[Path], object],
+    message: str,
+) -> None:
+    commit(repo, change)
+    status(run)
+    prepare(remixed)
+    before = (home / "pile.toml").read_bytes(), tree_state(remixed)
+
+    assert refused(run, "rule", "myx", section, "adopt", "--note", NOTE) == message + "\n"
+    assert ((home / "pile.toml").read_bytes(), tree_state(remixed)) == before
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"kind": "moved"},
+        {"ruling": "merge"},
+        {"old_snapshot": "sha256:nope"},
+        {"new_snapshot": "nope"},
+    ],
+    ids=["kind", "ruling", "old-snapshot", "new-snapshot"],
+)
+def test_a_hand_edited_ruling_is_refused(run: RunCli, repo: Path, home: Path, item: dict) -> None:
+    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.")})
+    status(run)
+    rule(run, "myx", "Steps", "ignore")
+    m = manifest(home)
+    m.replace(rulings.TABLE, [i | item for i in m.items(rulings.TABLE)])
+    m.save()
+
+    assert "has a ruling whose kind, ruling or snapshot ids compostskills does not know" in refused(
+        run, "advance", "acme/skills"
+    )
+
+
+def test_a_failed_write_leaves_the_file_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "SKILL.md"
+    target.write_text("mine\n")
+
+    def fail(*_: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(rulings.os, "replace", fail)
+    with pytest.raises(OSError, match="disk full"):
+        rulings._write(target, b"theirs\n", 0o644)  # pyright: ignore[reportPrivateUsage]
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["SKILL.md"]
+    assert target.read_text() == "mine\n"
