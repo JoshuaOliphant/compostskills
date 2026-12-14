@@ -294,6 +294,35 @@ def test_a_turned_off_plugin_shows_no_skills(run_cli: RunCli, plugins: Plugins) 
     assert "hidden" not in result.out
 
 
+def test_a_folder_that_cannot_be_read_is_a_note_not_a_crash(
+    run_cli: RunCli, plugins: Plugins, user_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_skill(user_home / ".claude" / "skills", "mine")
+    plugins.install("ok@mk", "kept")
+    locked = plugins.install("locked@mk", "hidden") / "skills"
+    personal = user_home / ".claude" / "skills"
+    iterdir = Path.iterdir
+
+    def refuse(path: Path):
+        if path in blocked:
+            raise PermissionError(13, "Permission denied", str(path))
+        return iterdir(path)
+
+    monkeypatch.setattr(Path, "iterdir", refuse)
+
+    blocked = {locked}
+    result = run_cli("scan", env=plugins.env())
+    assert result.code == OK
+    assert "kept  [Claude Code, plugin ok]  origin: unknown" in result.out.splitlines()
+    assert f"Plugin locked's skills could not be read ({locked})." in result.err.splitlines()
+
+    blocked = {personal}
+    result = run_cli("scan", env=plugins.env())
+    assert result.code == OK
+    assert "kept  [Claude Code, plugin ok]  origin: unknown" in result.out.splitlines()
+    assert f"Claude Code, personal could not be read ({personal})." in result.err.splitlines()
+
+
 def test_scan_json_is_one_document_on_stdout(
     run_cli: RunCli, plugins: Plugins, user_home: Path
 ) -> None:  # AC-6

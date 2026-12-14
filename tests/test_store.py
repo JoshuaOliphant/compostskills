@@ -3,6 +3,7 @@
 import hashlib
 import os
 import shutil
+import stat
 from collections.abc import Callable
 from pathlib import Path
 
@@ -62,6 +63,10 @@ def _unchanged(f: Path) -> None:
     pass
 
 
+def _add_linked_dot_git(f: Path) -> None:  # a worktree's .git can lead anywhere: never stored
+    (f / ".git").symlink_to("/etc/hostname")
+
+
 def _drop_execute_bit(f: Path) -> None:
     (f / "scripts" / "run.sh").chmod(0o644)
 
@@ -75,6 +80,7 @@ def _drop_execute_bit(f: Path) -> None:
         (_add_ds_store, True),
         (_add_dot_git, True),
         (_add_dot_git_file, True),
+        (_add_linked_dot_git, True),
         (_drop_execute_bit, False),
     ],
     ids=[
@@ -84,6 +90,7 @@ def _drop_execute_bit(f: Path) -> None:
         "plus-ds-store",
         "plus-dot-git",
         "plus-dot-git-file",
+        "plus-linked-dot-git",
         "execute-bit-dropped",
     ],
 )
@@ -129,6 +136,7 @@ def test_plain_relative_paths_pass(tmp_path: Path) -> None:
         (lambda f, out: (f / "leak").symlink_to(out / "secret"), "points outside the skill folder"),
         (lambda f, out: (f / "up").symlink_to(".."), "points outside the skill folder"),
         (lambda f, out: (f / "loop").symlink_to(f / "scripts"), "is a link to a folder"),
+        (lambda f, out: (f / "loop").symlink_to(f / "loop"), "is a link that loops"),
         (lambda f, out: (f / "dangling").symlink_to(f / "missing"), "is not a regular file"),
         (lambda f, out: os.mkfifo(f / "pipe"), "is not a regular file"),
         (
@@ -144,6 +152,7 @@ def test_plain_relative_paths_pass(tmp_path: Path) -> None:
         "link-outside",
         "link-to-parent",
         "link-to-inside-folder",
+        "link-loop",
         "dangling-link",
         "fifo",
         "link-into-dot-git",
@@ -268,6 +277,7 @@ def test_put_stores_an_exact_copy_once_and_get_returns_it(skill: Path, tmp_path:
     assert stored == tmp_path / "home" / "snapshots" / sid.removeprefix("sha256:")
     assert snapshot_id(stored) == sid
     assert os.access(stored / "scripts" / "run.sh", os.X_OK)
+    assert stat.S_IMODE(stored.stat().st_mode) == 0o755
     assert [p.name for p in (tmp_path / "home" / "snapshots").iterdir()] == [stored.name]
 
 

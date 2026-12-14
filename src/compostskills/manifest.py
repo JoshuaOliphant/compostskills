@@ -33,7 +33,13 @@ class Manifest:
         if not path.exists():
             return cls(path, tomlkit.document())
         try:
-            return cls(path, tomlkit.parse(path.read_text(encoding="utf-8")))
+            text = path.read_text(encoding="utf-8")
+        except OSError as error:
+            raise Refusal(f"The manifest {path} could not be read ({error.strerror}).") from error
+        except UnicodeDecodeError as error:
+            raise Refusal(f"The manifest {path} is not UTF-8 text.") from error
+        try:
+            return cls(path, tomlkit.parse(text))
         except ParseError as error:
             raise Refusal(f"The manifest {path} is not valid TOML: {error}") from error
 

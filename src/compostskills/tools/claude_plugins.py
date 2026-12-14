@@ -144,8 +144,11 @@ def _catalog_origins(record: Mapping[str, Any]) -> dict[str, str | None]:
     }
 
 
-def plugin_skills(env: Mapping[str, str]) -> list[InstalledSkill]:
-    """Every skill in every installed plugin, with its origin when the catalog names one."""
+def plugin_skills(env: Mapping[str, str], notes: list[str]) -> list[InstalledSkill]:
+    """Every skill in every installed plugin, with its origin when the catalog names one.
+
+    A plugin whose skills folder can't be read is left out, with a line in `notes` saying so.
+    """
     plugins = _claude_json(env, "plugin", "list")
     origins: dict[str, dict[str, str | None]] = {}
     for record in _claude_json(env, "plugin", "marketplace", "list"):
@@ -161,7 +164,12 @@ def plugin_skills(env: Mapping[str, str]) -> list[InstalledSkill]:
             continue
         name, _, marketplace = plugin_id.partition("@")
         base = origins.get(marketplace, {}).get(name)
-        for folder in skill_folders(Path(install) / "skills"):
+        try:
+            folders = skill_folders(Path(install) / "skills")
+        except OSError:
+            notes.append(f"Plugin {name}'s skills could not be read ({install}/skills).")
+            continue
+        for folder in folders:
             if folder in seen:
                 continue
             seen.add(folder)

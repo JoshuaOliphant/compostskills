@@ -19,12 +19,19 @@ From a checkout: `uv run compostskills scan`.
   this computer and where each came from: personal skills, each project's skills, and the skills
   inside installed plugins. Plugin skills are read through the `claude` command; without it, the
   scan lists the rest and says why plugins were skipped. `--json` prints one JSON document.
-- `compostskills add --path <folder> [--name <name>]` brings in the skills in a folder (one skill
-  folder, or a folder of them) and keeps an exact snapshot of each. A skill holding a link that
+- `compostskills add owner/repo [--name <name>]` brings in every skill in a GitHub repo (any
+  folder holding a `SKILL.md`) at its newest version, and records that version, the license and
+  its copyright line. A repo with no license file is added with a warning: you can remix its
+  skills for yourself, but remixes of it can't be shared. Private repos work with whatever
+  sign-in git already has on the computer (`gh auth setup-git` sets one up); compostskills
+  stores none. It never writes into a tool's skills folder.
+- `compostskills add --path <folder> [--name <name>]` brings in the skills in a folder (any folder
+  in it holding a `SKILL.md`) and keeps an exact snapshot of each. A skill holding a link that
   leads outside it, or anything that isn't a plain file, is refused and nothing is added. Each
   snapshot is checked whenever it is read; one whose files no longer match is reported as damaged
   and never used.
 
 Everything compostskills keeps lives in `~/.compostskills`, or in the folder `COMPOSTSKILLS_HOME`
-names: snapshots in `snapshots/`, and each source and the snapshots taken from it in `pile.toml`, under its
+names: snapshots in `snapshots/`, downloaded repos in `cache/upstream/`, and each source and the
+snapshots taken from it in `pile.toml`, under its
 `[compostskills]` table. Anything else in `pile.toml` (compost's own settings) is left as it was.
