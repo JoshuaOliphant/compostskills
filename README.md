@@ -30,10 +30,17 @@ From a checkout: `uv run compostskills scan`.
   leads outside it, or anything that isn't a plain file, is refused and nothing is added. Each
   snapshot is checked whenever it is read; one whose files no longer match is reported as damaged
   and never used.
+- `compostskills remix <skill> --as <name>` makes your own editable copy of a skill, from its
+  newest snapshot, in `remixes/<name>/`, and records where each section came from. A section is
+  the frontmatter, the text before the first heading, each heading with its text, or any other
+  file in the skill. The name must be new: an existing remix, or anything already in its folder,
+  is refused and nothing changes.
+- `compostskills lineage <name>` lists each section of a remix as unchanged or edited (from the
+  skill), yours, removed from your remix, or no longer in your remix (a heading you renamed).
 
 Everything compostskills keeps lives in `~/.compostskills`, or in the folder `COMPOSTSKILLS_HOME`
-names: snapshots in `snapshots/`, downloaded repos in `cache/upstream/`, and each source and the
-snapshots taken from it in `pile.toml`, under its
+names: snapshots in `snapshots/`, downloaded repos in `cache/upstream/`, remixes in `remixes/`,
+and each source, the snapshots taken from it and each remix's lineage in `pile.toml`, under its
 `[compostskills]` table. Anything else in `pile.toml` (compost's own settings) is left as it was.
 
 `compostskills --manifest <path> <command>` uses another `pile.toml`, such as compost's own,

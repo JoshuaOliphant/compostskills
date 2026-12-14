@@ -228,7 +228,7 @@ def test_an_unreadable_file_is_refused_not_a_crash(
 def test_a_file_that_vanishes_while_it_is_read_is_refused(
     skill: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    real_files, real_stat = store_module._files, Path.stat
+    real_files, real_stat = store_module.files, Path.stat
 
     def stat(self: Path, *, follow_symlinks: bool = True) -> os.stat_result:
         if self.name == "run.sh":
@@ -240,7 +240,7 @@ def test_a_file_that_vanishes_while_it_is_read_is_refused(
         monkeypatch.setattr(Path, "stat", stat)  # deleted after it was listed
         return listed
 
-    monkeypatch.setattr(store_module, "_files", files)
+    monkeypatch.setattr(store_module, "files", files)
 
     with pytest.raises(UnsafePath, match=r"^Refused: scripts/run.sh could not be read\."):
         snapshot_id(skill)
