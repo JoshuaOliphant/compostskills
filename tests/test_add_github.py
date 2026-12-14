@@ -367,7 +367,7 @@ def test_fetch_downloads_a_version_newer_than_its_copy(tmp_path: Path, upstreams
     ("version", "reason"),
     [
         pytest.param("abc", "'abc' is not a full version", id="short"),
-        pytest.param("0" * 40, f"it has no version {'0' * 40}", id="unknown"),
+        pytest.param("0" * 40, f"it has no version {'0' * 12}", id="unknown"),
     ],
 )
 def test_fetch_refuses_a_version_it_cannot_find(
@@ -450,7 +450,7 @@ def test_a_version_that_cannot_be_written_out_is_reported(
 
     monkeypatch.setattr(reader, "_git", no_checkout)
 
-    with pytest.raises(UpstreamUnreachable, match=f"version {version} could not be read"):
+    with pytest.raises(UpstreamUnreachable, match=f"version {version[:12]} could not be read"):
         reader.fetch("acme/r", version)
     assert [p.name for p in (tmp_path / "cache" / "acme" / "r" / "versions").iterdir()] == []
 
@@ -488,7 +488,7 @@ def test_a_failed_move_into_place_is_not_hidden(
     with pytest.raises(UpstreamUnreachable) as raised:
         adapter(tmp_path, upstreams).fetch("acme/r", version)
     assert raised.value.reason == (
-        f"version {version} could not be saved on this computer (No space left on device)"
+        f"version {version[:12]} could not be saved on this computer (No space left on device)"
     )
 
 

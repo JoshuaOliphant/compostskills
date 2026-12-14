@@ -9,6 +9,12 @@ plain `uv run` has pytest, ruff and pyright.
   in-process with a temporary `HOME` and captured output; `user_home` is that home;
   `make_skill` writes a skill folder. For commands that read upstreams, `upstreams` is a folder
   of local repos, `home` is `COMPOSTSKILLS_HOME`, and `run` calls `cli.main` with both set.
+- Every `run_cli` call and every `Refusal` built in the suite fails the test if its text holds a
+  git word, a git ref or a full-length version (`git_words` in `tests/test_plain_words.py`,
+  AC-33), so a new command's tests check its wording with no extra step. `scan --json` output,
+  file paths and the quoted field `'pin'` are left out; `sha256:` snapshot ids and quoted
+  echoes of input may be full length. Pick test inputs (skill names, headings) that aren't git
+  words, and build a `Refusal` only where it is raised.
 - Sample skills, plugins and upstream repos used as input live in `tests/fixtures/`.
   `tests/fixtures/repos.py` builds local git repos (`make_repo`, `commit`) that answer at
   `file://<root>/owner/repo.git`; point `COMPOSTSKILLS_GITHUB_BASE` at `file://<root>`.

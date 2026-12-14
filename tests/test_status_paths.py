@@ -181,7 +181,7 @@ def test_no_input_sources(run: RunCli, repo: Path, tmp_path: Path) -> None:
     ("repo_name", "pin", "reason"),
     [
         pytest.param("acme/missing", "a" * 40, github.NOT_FOUND, id="no-such-repo"),
-        pytest.param("acme/skills", "b" * 40, f"it has no version {'b' * 40}", id="unknown-pin"),
+        pytest.param("acme/skills", "b" * 40, f"it has no version {'b' * 12}", id="unknown-pin"),
     ],
 )
 def test_a_source_it_cannot_check_takes_one_line_and_the_rest_still_show(
@@ -216,10 +216,8 @@ def test_versions_that_cannot_be_compared_take_one_line(
     result = run("--manifest", str(pile), "status", "--paths")
 
     assert result.code == 2
-    assert (
-        result.err
-        == f"acme: Could not read acme/skills: versions {v1} and {v2} could not be compared.\n"
-    )
+    versions = f"versions {v1[:12]} and {v2[:12]}"
+    assert result.err == f"acme: Could not read acme/skills: {versions} could not be compared.\n"
 
 
 @pytest.mark.parametrize(

@@ -480,15 +480,15 @@ def test_a_section_with_no_open_card_lists_the_open_ones(run: RunCli, repo: Path
 
 
 def test_the_ruling_must_be_one_of_three(run: RunCli, repo: Path) -> None:
-    result = run("rule", "myx", "Steps", "merge", "--note", NOTE)
+    result = run("rule", "myx", "Steps", "accept", "--note", NOTE)
     assert result.code != OK
-    assert "invalid choice: 'merge'" in result.err
+    assert "invalid choice: 'accept'" in result.err
 
 
 def test_the_library_refuses_a_ruling_it_does_not_know(home: Path, run: RunCli, repo: Path) -> None:
     ctx = Context(home=home, user_home=home, env={}, out=io.StringIO(), err=io.StringIO())
-    with pytest.raises(Refusal, match="'merge' is not a ruling. Rule adopt, adapt or ignore."):
-        rulings.rule(ctx, manifest(home), Store(home), "myx", "Steps", "merge", NOTE)  # type: ignore[arg-type]
+    with pytest.raises(Refusal, match="'accept' is not a ruling. Rule adopt, adapt or ignore."):
+        rulings.rule(ctx, manifest(home), Store(home), "myx", "Steps", "accept", NOTE)  # type: ignore[arg-type]
 
 
 def _link(remixed: Path, rel: str) -> None:
