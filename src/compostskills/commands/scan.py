@@ -1,6 +1,7 @@
 """`compostskills scan`: list the skills each tool can see, and where they came from."""
 
 import argparse
+import json
 from pathlib import Path
 
 from compostskills import tools
@@ -18,6 +19,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         metavar="FOLDER",
         help="also look in this project folder (repeatable)",
     )
+    parser.add_argument("--json", action="store_true", help="print the result as one JSON document")
     parser.set_defaults(func=run)
 
 
@@ -32,10 +34,28 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         result.skills += found.skills
         result.notes += found.notes
         result.places_looked += found.places_looked
+    if args.json:
+        document = {
+            "skills": [
+                {
+                    "name": s.name,
+                    "tool": s.tool,
+                    "place": s.place,
+                    "path": str(s.path),
+                    "origin": s.origin,
+                }
+                for s in result.skills
+            ],
+            "notes": result.notes,
+        }
+        print(json.dumps(document, indent=2), file=ctx.out)
+        return OK
     if not result.skills:
         print("No skills found. Looked in:", file=ctx.out)
         for place in result.places_looked:
             print(f"  {place}", file=ctx.out)
     for skill in result.skills:
         print(f"{skill.name}  [{skill.place}]  origin: {skill.origin or 'unknown'}", file=ctx.out)
+    for note in result.notes:
+        print(note, file=ctx.out)
     return OK
