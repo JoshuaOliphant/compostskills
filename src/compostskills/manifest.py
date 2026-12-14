@@ -136,19 +136,22 @@ class Manifest:
             if _LINE.findall(kept)[-1].strip():
                 kept += newline
         text = kept + ours
-        refused = Refusal(
-            f"Saving would change parts of {self.path} that compostskills does not own, "
-            "so nothing was saved."
-        )
+
+        def refused() -> Refusal:
+            return Refusal(
+                f"Saving would change parts of {self.path} that compostskills does not own, "
+                "so nothing was saved."
+            )
+
         try:
             before, after = tomllib.loads(self._read), tomllib.loads(text)
         except tomllib.TOMLDecodeError as error:
-            raise refused from error
+            raise refused() from error
         if after.pop(ROOT, {}) != ours_data:
-            raise refused
+            raise refused()
         before.pop(ROOT, None)
         if after != before:
-            raise refused
+            raise refused()
         return text
 
 

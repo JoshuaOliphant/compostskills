@@ -60,7 +60,8 @@ def run_cli(user_home: Path) -> RunCli:
         full_env = {"HOME": str(user_home), "PATH": ""} | (env or {})
         code = main(list(argv), env=full_env, stdout=out, stderr=err)
         result = CliResult(code, out.getvalue(), err.getvalue())
-        read = result.err if "--json" in argv else result.out + result.err
+        for_programs = "scan" in argv and "--json" in argv  # scan --json alone
+        read = result.err if for_programs else result.out + result.err
         found = git_words(read)
         assert not found, f"git words {found} in the output of {argv}:\n{read}"
         return result

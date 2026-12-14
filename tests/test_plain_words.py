@@ -7,9 +7,12 @@ read by a person and are left out.
 """
 
 import re
+from collections.abc import Callable
 
 import pytest
 
+from compostskills.errors import Refusal
+from compostskills.upstream import UpstreamUnreachable
 from tests.conftest import RunCli
 
 GIT_WORDS: tuple[str, ...] = ("commit", "branch", "merge", "rebase", "sha", "head", "clone", "pin")
@@ -17,9 +20,9 @@ GIT_WORDS: tuple[str, ...] = ("commit", "branch", "merge", "rebase", "sha", "hea
 # Each word and the forms git uses it in, matched whole and case-insensitive, so "committed"
 # and "HEAD" are caught and "headline" or "heading" (a section's title) are not.
 _FORMS = {
-    "commit": "commit|commits|committed|committing",
-    "branch": "branch|branches|branched",
-    "merge": "merge|merges|merged|merging",
+    "commit": "commit|commits|committed|committing|uncommitted",
+    "branch": "branch|branches|branched|branching",
+    "merge": "merge|merges|merged|merging|unmerged",
     "rebase": "rebase|rebases|rebased|rebasing",
     "sha": "sha|shas",
     "head": "head|heads",
@@ -36,15 +39,25 @@ QUOTED_FIELDS: tuple[str, ...] = ("'pin'",)
 
 
 # A file's path (anything with a "/") is upstream's or the person's own name for the file,
-# such as `.changeset/remove-setup-pre-commit.md`, not compostskills' wording.
+# such as `.changeset/remove-setup-pre-commit.md`, not compostskills' wording. A git ref, such
+# as `origin/HEAD` or `refs/heads/main`, is not a path and is still caught.
 _PATH = re.compile(r"\S*/\S*")
+_REF = re.compile(r"\b(?:refs|origin)/\S*")
+_LONG_ID = re.compile(r"(?<!sha256:)\b[0-9a-f]{13,}\b")
+_ECHO = re.compile(r"'[^'\s]*'")
 
 
 def git_words(text: str) -> list[str]:
-    """The git words in `text`, in order, leaving out file paths and the quoted field names."""
+    """The git words, git refs and full-length versions in `text`.
+
+    A version a person reads is shown short (12 characters). A snapshot id (`sha256:...`) is
+    compostskills' own and not a version, and a quoted value repeats what the person typed.
+    """
     for field in QUOTED_FIELDS:
         text = text.replace(field, "")
-    return _PATTERN.findall(_PATH.sub("", text))
+    refs = _REF.findall(text)
+    text = _PATH.sub("", text)
+    return _PATTERN.findall(text) + refs + _LONG_ID.findall(_ECHO.sub("", text))
 
 
 @pytest.mark.parametrize(
@@ -68,6 +81,14 @@ def git_words(text: str) -> list[str]:
         pytest.param("since its pin", ["pin"], id="unquoted-field"),
         pytest.param("  .changeset/remove-setup-pre-commit.md", [], id="upstream-path"),
         pytest.param("commit skills/a.md", ["commit"], id="word-beside-a-path"),
+        pytest.param("still branching", ["branching"], id="branching"),
+        pytest.param("uncommitted and unmerged", ["uncommitted", "unmerged"], id="un-forms"),
+        pytest.param("at origin/HEAD", ["origin/HEAD"], id="remote-ref"),
+        pytest.param("from refs/heads/main", ["refs/heads/main"], id="ref"),
+        pytest.param("version " + "a" * 40, ["a" * 40], id="full-version"),
+        pytest.param("version " + "a" * 12, [], id="short-version"),
+        pytest.param("snapshot sha256:" + "a" * 64, [], id="full-snapshot-id"),
+        pytest.param("'" + "a" * 40 + "' is not a skill", [], id="echoed-input"),
     ],
 )
 def test_git_words_are_matched_whole_and_in_any_case(text: str, found: list[str]) -> None:
@@ -87,6 +108,18 @@ def test_every_cli_run_is_checked_for_git_words(
     monkeypatch.setattr(scan, "run", says_commit)
     with pytest.raises(AssertionError, match="commit"):
         run_cli("scan")
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        pytest.param(lambda: Refusal("Moved to the latest commit."), id="refusal"),
+        pytest.param(lambda: UpstreamUnreachable("acme/r", "no commit"), id="subclass"),
+    ],
+)
+def test_every_refusal_is_checked_for_git_words(build: Callable[[], Refusal]) -> None:
+    with pytest.raises(AssertionError, match="commit"):
+        build()
 
 
 def _commands() -> list[str]:

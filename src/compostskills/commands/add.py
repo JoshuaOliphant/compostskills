@@ -96,16 +96,19 @@ def _github(
 def _upstream_skill(text: str) -> tuple[str, str]:
     """`owner/repo` and the skill's path inside it ("." for the top) from `owner/repo[/path]`."""
     parts = text.strip().strip("/").split("/")
-    bad = Refusal(
-        f"'{text}' is not a skill in a GitHub repo. Give it as owner/repo/path/to/skill, "
-        "or owner/repo for a skill at the top of the repo."
-    )
+
+    def bad() -> Refusal:
+        return Refusal(
+            f"'{text}' is not a skill in a GitHub repo. Give it as owner/repo/path/to/skill, "
+            "or owner/repo for a skill at the top of the repo."
+        )
+
     if any(part in ("", ".", "..") for part in parts):  # parse_repo refuses a lone part
-        raise bad
+        raise bad()
     try:
         repo = upstream.parse_repo("/".join(parts[:2]))
     except Refusal:
-        raise bad from None
+        raise bad() from None
     return repo, "/".join(parts[2:]) or "."
 
 
@@ -126,15 +129,18 @@ def _link(args: argparse.Namespace, ctx: Context) -> int:
     source, tree, origin = _fetch(args, ctx, repo)
     top = tree.resolve()
     where = "the top" if inside == "." else inside
-    nothing = Refusal(
-        f"No skill at {where} of {repo}: no folder there holds a SKILL.md. Nothing was added."
-    )
+
+    def nothing() -> Refusal:
+        return Refusal(
+            f"No skill at {where} of {repo}: no folder there holds a SKILL.md. Nothing was added."
+        )
+
     try:
         found = (tree / inside).resolve(strict=True)
     except (OSError, RuntimeError):  # missing, or a loop of links (RuntimeError before 3.13)
-        raise nothing from None
+        raise nothing() from None
     if not (found / sections.SKILL_FILE).is_file() or not found.is_relative_to(top):
-        raise nothing
+        raise nothing()
     inside = found.relative_to(top).as_posix()  # where a link inside the repo really leads
     skill = repo.partition("/")[2] if inside == "." else PurePosixPath(inside).name
     m = manifest.open(ctx)

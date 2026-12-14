@@ -165,11 +165,13 @@ class GitHubAdapter:
         copy = self._copy(repo, refresh=False)
         # The copy is partial, so a version it lacks is asked for from the upstream right here.
         if not self._has(repo, copy, version):
-            raise UpstreamUnreachable(repo, f"it has no version {version}")
+            raise UpstreamUnreachable(repo, f"it has no version {version[:12]}")
         try:
             self._write_out(repo, copy, version, versions)
         except OSError as error:
-            reason = f"version {version} could not be saved on this computer ({error.strerror})"
+            reason = (
+                f"version {version[:12]} could not be saved on this computer ({error.strerror})"
+            )
             raise UpstreamUnreachable(repo, reason) from None
         return tree
 
@@ -184,7 +186,7 @@ class GitHubAdapter:
         copy = self._copy(repo, refresh=False)
         for version in (old, new):
             if not self._has(repo, copy, version):
-                raise UpstreamUnreachable(repo, f"it has no version {version}")
+                raise UpstreamUnreachable(repo, f"it has no version {version[:12]}")
         try:
             said = self._git(
                 repo, "-C", str(copy), "diff-tree", "-r", "--name-only", "--no-renames", "-z",
@@ -192,7 +194,7 @@ class GitHubAdapter:
             )  # fmt: skip
         except _GitFailed:
             raise UpstreamUnreachable(
-                repo, f"versions {old} and {new} could not be compared"
+                repo, f"versions {old[:12]} and {new[:12]} could not be compared"
             ) from None
         return sorted(name for name in said.split("\0") if name)
 
@@ -209,7 +211,9 @@ class GitHubAdapter:
                 # would ask once per file.
                 self._git(repo, *_EXACT, *where, "read-tree", "-u", "--reset", version, env=env)
             except _GitFailed:
-                raise UpstreamUnreachable(repo, f"version {version} could not be read") from None
+                raise UpstreamUnreachable(
+                    repo, f"version {version[:12]} could not be read"
+                ) from None
             _read_only(work)
             try:
                 work.rename(versions / version)
