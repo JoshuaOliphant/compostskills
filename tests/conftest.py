@@ -23,6 +23,23 @@ class CliResult:
 RunCli = Callable[..., CliResult]
 
 
+@pytest.fixture(autouse=True)
+def refusals_use_plain_words(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every refusal built anywhere in the suite, through the CLI or the library, is checked
+    for git words (AC-33): a refusal's message is always for a person."""
+    from compostskills.errors import Refusal
+    from tests.test_plain_words import git_words
+
+    built = Refusal.__init__
+
+    def checked(self: Refusal, message: str) -> None:
+        found = git_words(message)
+        assert not found, f"git words {found} in a refusal: {message}"
+        built(self, message)
+
+    monkeypatch.setattr(Refusal, "__init__", checked)
+
+
 @pytest.fixture
 def user_home(tmp_path: Path) -> Path:
     home = tmp_path / "home"
@@ -32,11 +49,21 @@ def user_home(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def run_cli(user_home: Path) -> RunCli:
+    """Runs the CLI and fails on any git word in what a person reads (AC-33).
+
+    `scan --json` is for programs and is not checked.
+    """
+    from tests.test_plain_words import git_words
+
     def run(*argv: str, env: dict[str, str] | None = None) -> CliResult:
         out, err = io.StringIO(), io.StringIO()
         full_env = {"HOME": str(user_home), "PATH": ""} | (env or {})
         code = main(list(argv), env=full_env, stdout=out, stderr=err)
-        return CliResult(code, out.getvalue(), err.getvalue())
+        result = CliResult(code, out.getvalue(), err.getvalue())
+        read = result.err if "--json" in argv else result.out + result.err
+        found = git_words(read)
+        assert not found, f"git words {found} in the output of {argv}:\n{read}"
+        return result
 
     return run
 
