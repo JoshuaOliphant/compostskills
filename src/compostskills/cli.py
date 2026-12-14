@@ -4,6 +4,7 @@ Every module in `compostskills.commands` registers itself; adding a command neve
 """
 
 import argparse
+import contextlib
 import importlib
 import os
 import pkgutil
@@ -38,8 +39,9 @@ def main(
     out = stdout if stdout is not None else sys.stdout
     err = stderr if stderr is not None else sys.stderr
     parser = build_parser()
-    try:
-        args = parser.parse_args(argv)
+    try:  # argparse prints help and usage errors to sys.stdout/sys.stderr: send them to ours
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            args = parser.parse_args(argv)
     except SystemExit as exit_:  # --help exits 0; a usage error is a user error, exit 1
         return OK if exit_.code in (0, None) else REFUSED
     ctx = Context.from_env(env if env is not None else os.environ, out, err)

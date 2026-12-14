@@ -5,6 +5,7 @@ People bring in agent skills from many places, make their own versions, see what
 ## Glossary
 
 - **Source**: a place skills come from: a repo with an upstream to watch, or a local folder with none.
+- **Origin**: where an installed skill came from: a source and the skill's folder in it (`owner/repo/<folder>`), or unknown for a loose skill nobody has linked yet.
 - **Snapshot**: an exact, immutable copy of one skill at one version, known by a content id (`sha256:...`). The same files always give the same id.
 - **Remix**: the person's own editable version of a skill, started from a snapshot.
 - **Section**: a part of a skill: the frontmatter, the text before the first heading, each heading with its text up to the next heading of any level, or any other file. Known by its heading path.

@@ -9,8 +9,11 @@ from compostskills.errors import OK, REFUSED, Refusal
 from tests.conftest import RunCli, make_skill
 
 
-def tree(root: Path) -> dict[str, bytes]:
-    return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+def tree(root: Path) -> dict[str, bytes | None]:
+    """Every file's bytes and every folder (as None) under `root`."""
+    return {
+        str(p.relative_to(root)): p.read_bytes() if p.is_file() else None for p in root.rglob("*")
+    }
 
 
 def test_personal_skills_are_listed_with_unknown_origin_and_disk_untouched(
@@ -58,9 +61,14 @@ def test_nothing_installed_says_so_and_names_every_place_looked(
     assert f"Claude Code, project empty-project ({project / '.claude' / 'skills'})" in result.out
 
 
-def test_a_usage_error_is_a_user_error(run_cli: RunCli) -> None:
-    assert run_cli("no-such-command").code == REFUSED
-    assert run_cli("--help").code == OK
+def test_usage_errors_and_help_go_to_the_callers_streams(run_cli: RunCli) -> None:
+    error = run_cli("no-such-command")
+    assert error.code == REFUSED
+    assert "invalid choice: 'no-such-command'" in error.err
+
+    help_ = run_cli("--help")
+    assert help_.code == OK
+    assert "usage: compostskills" in help_.out
 
 
 def test_a_missing_project_folder_is_refused(run_cli: RunCli, tmp_path: Path) -> None:
