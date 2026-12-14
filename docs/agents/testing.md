@@ -7,7 +7,8 @@ plain `uv run` has pytest, ruff and pyright.
 
 - Tests live in `tests/`, shared fixtures in `tests/conftest.py`: `run_cli` calls `cli.main`
   in-process with a temporary `HOME` and captured output; `user_home` is that home;
-  `make_skill` writes a skill folder.
+  `make_skill` writes a skill folder. For commands that read upstreams, `upstreams` is a folder
+  of local repos, `home` is `COMPOSTSKILLS_HOME`, and `run` calls `cli.main` with both set.
 - Sample skills, plugins and upstream repos used as input live in `tests/fixtures/`.
   `tests/fixtures/repos.py` builds local git repos (`make_repo`, `commit`) that answer at
   `file://<root>/owner/repo.git`; point `COMPOSTSKILLS_GITHUB_BASE` at `file://<root>`.
@@ -43,8 +44,8 @@ plain `uv run` has pytest, ruff and pyright.
 Smoke command: `scripts/smoke`. It runs `compostskills scan` against a throwaway home holding one
 skill, then `compostskills add --path` on that skills folder, then `compostskills add acme/skills` against a
 local repo standing in for GitHub, then `compostskills remix` and `compostskills lineage` on the
-local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, and exits non-zero when a skill isn't listed, no snapshot is kept, or lineage doesn't
-show an unchanged and an added section. Later slices extend it as commands land.
+local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, and exits non-zero when a skill isn't listed, no snapshot is kept, lineage doesn't
+show an unchanged and an added section, status shows no card for the changed section, or the local source isn't shown as having no upstream to watch. Later slices extend it as commands land.
 
 | Feature | How to reach it | Expected result |
 |---|---|---|
@@ -52,6 +53,7 @@ show an unchanged and an added section. Later slices extend it as commands land.
 | add | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills add --path <folder>` | each skill listed with its snapshot id; `pile.toml` records the source |
 | add from GitHub | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add owner/repo` | each skill listed; the source records its version and license |
 | add --from | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add --path <edited copy> --from owner/repo/<path to skill>`, then `uv run compostskills lineage <folder name>` | the upstream skill listed with its snapshot id; a remix named for the folder, matching sections unchanged, the rest edited or yours |
+| status | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills status`, after a new version upstream | one update card per changed section a remix took, edited or not and any code named; other changes inside a skill a remix came from as one-line notes, naming code; changes elsewhere under "Changes that feed nothing of yours"; a local source as "no upstream to watch"; a source it can't check as one line on stderr, with exit 2 |
 | remix and lineage | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills remix <skill> --as <name>`, edit `<tmp>/remixes/<name>/SKILL.md`, then `uv run compostskills lineage <name>` | each section listed as unchanged, edited, yours, removed from your remix, or no longer in your remix |
 
 ## Coverage

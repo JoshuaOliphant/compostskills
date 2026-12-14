@@ -1,6 +1,5 @@
 """`compostskills add --path <folder> --from owner/repo/<path>`: where a loose skill came from."""
 
-import os
 from pathlib import Path
 
 import pytest
@@ -16,31 +15,6 @@ from tests.fixtures.repos import MIT, commit, git, make_repo
 FRONT = "---\nname: alpha\ndescription: alpha skill\n---\n"
 UPSTREAM = FRONT + "Read me first.\n# Steps\nDo it.\n# Next moves\nThen.\n# Their extra\nX.\n"
 LOCAL = FRONT + "Read me first.\n# Steps\nDo it my way.\n# Next moves\nThen.\n# My notes\nMine.\n"
-
-
-@pytest.fixture
-def upstreams(tmp_path: Path) -> Path:
-    return tmp_path / "upstreams"
-
-
-@pytest.fixture
-def home(tmp_path: Path) -> Path:
-    return tmp_path / "cs-home"
-
-
-@pytest.fixture
-def run(run_cli: RunCli, home: Path, upstreams: Path) -> RunCli:
-    def run_in_home(*argv: str):
-        return run_cli(
-            *argv,
-            env={
-                "COMPOSTSKILLS_HOME": str(home),
-                "COMPOSTSKILLS_GITHUB_BASE": f"file://{upstreams}",
-                "PATH": os.environ["PATH"],
-            },
-        )
-
-    return run_in_home
 
 
 @pytest.fixture

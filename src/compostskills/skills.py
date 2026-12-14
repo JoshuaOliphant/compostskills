@@ -1,6 +1,7 @@
 """Finding skills: a skill is a folder holding a SKILL.md."""
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 from compostskills.errors import Refusal
@@ -35,3 +36,35 @@ def find(tree: Path) -> list[Path]:
                 if (folder / d).is_symlink() and (folder / d / "SKILL.md").is_file()
             )
     return sorted(found)
+
+
+class DuplicateSkill(Refusal):
+    """Two skills in one source share a name, so neither can be told apart."""
+
+    def __init__(self, name: str, first: str, second: str) -> None:
+        super().__init__(f"Two skills are both named '{name}' ({first} and {second}).")
+
+
+@dataclass(frozen=True)
+class Found:
+    name: str
+    folder: Path
+    path: str  # where the skill sits inside the source, POSIX, "." for the source itself
+
+
+def named(tree: Path, root_name: str) -> list[Found]:
+    """Every skill in `tree` with its name: a folder's own name, or `root_name` for `tree`."""
+    found = [
+        Found(
+            root_name if folder == tree else folder.name,
+            folder,
+            "." if folder == tree else folder.relative_to(tree).as_posix(),
+        )
+        for folder in find(tree)
+    ]
+    seen: dict[str, str] = {}
+    for f in found:
+        if f.name in seen:
+            raise DuplicateSkill(f.name, seen[f.name], f.path)
+        seen[f.name] = f.path
+    return found
