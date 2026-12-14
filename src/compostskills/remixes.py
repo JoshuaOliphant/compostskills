@@ -101,12 +101,8 @@ def save(m: Manifest, r: Remix) -> None:
     m.replace(TABLE, items)
 
 
-def create(m: Manifest, store: Store, home: Path, skill: str, name: str) -> Remix:
-    """Copy the newest snapshot of `skill` into a new remix folder and record its origins.
-
-    The record goes into `m` unsaved; the caller saves it, and removes `Remix.folder` if that
-    fails.
-    """
+def _claim(m: Manifest, home: Path, name: str) -> Path:
+    """The folder a new remix called `name` will have, refused if the name is bad or taken."""
     if not _NAME.fullmatch(name):
         raise Refusal(
             f"'{name}' can't be a remix name: use letters, digits, '.', '_' and '-', "
@@ -124,6 +120,29 @@ def create(m: Manifest, store: Store, home: Path, skill: str, name: str) -> Remi
             f"Something is already at {folder}. Move it or choose another name. "
             "Nothing was changed."
         )
+    return folder
+
+
+def _place(source: Path, folder: Path) -> None:
+    """Copy `source` to `folder` whole, or not at all."""
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=folder.parent))
+    try:
+        # copytree also copies the source folder's mode over mkdtemp's private one
+        shutil.copytree(source, staging, dirs_exist_ok=True)
+        staging.rename(folder)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+
+def create(m: Manifest, store: Store, home: Path, skill: str, name: str) -> Remix:
+    """Copy the newest snapshot of `skill` into a new remix folder and record its origins.
+
+    The record goes into `m` unsaved; the caller saves it, and removes `Remix.folder` if that
+    fails.
+    """
+    folder = _claim(m, home, name)
     taken = snapshots.for_skill(m, skill)
     if not taken:
         raise Refusal(f"No skill named '{skill}' has been brought in. Bring it in with 'add'.")
@@ -133,15 +152,36 @@ def create(m: Manifest, store: Store, home: Path, skill: str, name: str) -> Remi
         SectionOrigin(s.key, newest.id, s.key, skill, sections.text_hash(s.text))
         for s in sections.split(snapshot)
     ]
-    folder.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=folder.parent))
-    try:
-        # copytree also copies the snapshot folder's mode over mkdtemp's private one
-        shutil.copytree(snapshot, staging, dirs_exist_ok=True)
-        staging.rename(folder)
-    except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
-        raise
+    _place(snapshot, folder)
     remix = Remix(name, skill, newest.source, folder, origins)
+    save(m, remix)
+    return remix
+
+
+def adopt_folder(
+    m: Manifest,
+    store: Store,
+    home: Path,
+    folder: Path,
+    snapshot: SnapshotId,
+    skill: str,
+    source: str,
+    name: str,
+) -> Remix:
+    """Record the skill in `folder` as a remix of `snapshot`, working on a copy of it.
+
+    A section of `folder` whose key the snapshot also has comes from that snapshot section; the
+    rest are the person's own. `folder` itself is copied, never moved or changed. As with
+    `create`, the record goes into `m` unsaved.
+    """
+    target = _claim(m, home, name)
+    upstream = {s.key: s for s in sections.split(store.get(snapshot, skill))}
+    origins = [
+        SectionOrigin(s.key, snapshot, s.key, skill, sections.text_hash(upstream[s.key].text))
+        for s in sections.split(folder)
+        if s.key in upstream
+    ]
+    _place(folder, target)
+    remix = Remix(name, skill, source, target, origins)
     save(m, remix)
     return remix
