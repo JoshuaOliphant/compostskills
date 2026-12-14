@@ -1,0 +1,25 @@
+# compostskills
+
+People bring in agent skills from many places, make their own versions, see what changed upstream where it touches those versions, and install them into the tools they use.
+
+## Glossary
+
+- **Source**: a place skills come from: a repo with an upstream to watch, or a local folder with none.
+- **Snapshot**: an exact, immutable copy of one skill at one version, known by a content id (`sha256:...`). The same files always give the same id.
+- **Remix**: the person's own editable version of a skill, started from a snapshot.
+- **Section**: a part of a skill: the frontmatter, the text before the first heading, each heading with its text up to the next heading of any level, or any other file. Known by its heading path.
+- **Lineage**: which snapshot section each remix section came from, and whether it is unchanged, edited, the person's own, or removed.
+- **Update card**: one upstream change that touches a section a remix came from.
+- **Ruling**: what the person or their agent decided about an update card: adopt, adapt or ignore.
+- **Pending version**: the upstream version the last status compared against; rulings and advance refer to it.
+- **Install**: writing a remix into a tool's skills folder, with a NOTICE and a marker file.
+- **Tool adapter**: finds installed skills and installs remixes for one agent tool (Claude Code first).
+- **Upstream adapter**: fetches a source at a version and reports its current version (GitHub first).
+
+Avoid in anything a user reads: commit, branch, merge, rebase, SHA, HEAD, clone, pin. Say "version".
+
+## Semantic invariants
+
+- A snapshot never changes once stored. Err on refusing a damaged one.
+- No upstream change that touches a section a remix came from is ever silently dropped. Err on showing too much.
+- compostskills never runs a file it fetched.
