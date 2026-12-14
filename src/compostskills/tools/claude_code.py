@@ -1,18 +1,12 @@
-"""Claude Code: personal skills in ~/.claude/skills, project skills in <project>/.claude/skills."""
+"""Claude Code: personal skills in ~/.claude/skills, project skills in <project>/.claude/skills,
+and the skills inside installed plugins."""
 
 from collections.abc import Mapping
 from pathlib import Path
 
-from compostskills.tools import InstalledSkill, ScanResult
+from compostskills.tools import InstalledSkill, ScanResult, claude_plugins, skill_folders
 
 TOOL = "Claude Code"
-
-
-def skill_folders(root: Path) -> list[Path]:
-    """Folders directly under `root` that hold a SKILL.md, sorted by name."""
-    if not root.is_dir():
-        return []
-    return sorted(p for p in root.iterdir() if p.is_dir() and (p / "SKILL.md").is_file())
 
 
 class ClaudeCode:
@@ -28,4 +22,13 @@ class ClaudeCode:
             for folder in skill_folders(root):
                 skill = InstalledSkill(folder.name, TOOL, place, folder, origin=None)
                 result.skills.append(skill)
+        result.places_looked.append(f"{TOOL}, plugins (listed by the claude command)")
+        try:
+            result.skills += claude_plugins.plugin_skills(env)
+        except claude_plugins.ClaudeCliMissing:
+            result.notes.append(
+                "Plugin skills could not be read: the Claude Code CLI (claude) was not found."
+            )
+        except claude_plugins.ClaudeCliFailed as error:
+            result.notes.append(f"Plugin skills could not be read: {error}.")
         return result

@@ -24,6 +24,13 @@ class ScanResult:
     places_looked: list[str] = field(default_factory=list)
 
 
+def skill_folders(root: Path) -> list[Path]:
+    """Folders directly under `root` that hold a SKILL.md, sorted by name."""
+    if not root.is_dir():
+        return []
+    return sorted(p for p in root.iterdir() if p.is_dir() and (p / "SKILL.md").is_file())
+
+
 class ToolAdapter(Protocol):
     name: str
 

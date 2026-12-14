@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Boot compostskills against a throwaway home with one skill and check scan finds it.
+# Boot compostskills against a throwaway home with one skill: scan finds it, add snapshots it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 home=$(mktemp -d)
@@ -9,4 +9,8 @@ printf -- '---\nname: smoke-skill\ndescription: smoke\n---\n# Steps\n' > "$home/
 out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet compostskills scan)
 echo "$out"
 grep -q "smoke-skill  \[Claude Code, personal\]" <<<"$out" || { echo "smoke: scan did not list smoke-skill" >&2; exit 1; }
+out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet compostskills add --path "$home/.claude/skills")
+echo "$out"
+grep -q "  smoke-skill  sha256:" <<<"$out" || { echo "smoke: add did not keep a snapshot of smoke-skill" >&2; exit 1; }
+grep -q 'name = "skills"' "$home/.compostskills/pile.toml" || { echo "smoke: add did not record the source" >&2; exit 1; }
 echo "smoke: ok"
