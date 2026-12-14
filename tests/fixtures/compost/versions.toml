@@ -1,0 +1,41 @@
+# AC-13's fixed versions: for each input source in pile.toml beside this file, a past version,
+# written over its pin for the test, and a later version, served as the upstream's newest.
+# Fixing both keeps the parity check comparing the same changes on every run. Each past version
+# sits up to 20 versions before compost's own pin, so every source has changes to compare.
+# Chosen 2026-12-14. If an upstream ever drops one of these versions, choose new ones.
+
+[mattpocock]
+past = "e007eb33b5fe650cfbadfac8568a49e453a6204a"
+later = "665a2d04a818b88e57e5f535f958794134857c25"
+
+[superpowers]
+past = "52f649e4ecc4f1e3673ecd3ea7e0be6fd15e0087"
+later = "522986dabe61efd8bee711a6ffe30df679cf6195"
+
+[pstack]
+past = "317409ed175db476b48faf419dd5625b6c140201"
+later = "ff7fef59d8ac8536d08708e1478b23a7877165bb"
+
+[blueprint]
+past = "8ec050898745ce9161d938394175620a02e96867"
+later = "fb06284691c2c948aeb24c3282492f6628f93c3a"
+
+[ray-amjad]
+past = "f5b116c6b3eed11b6c897cdfd4790f7b6507f61c"
+later = "9dbbccbb2784ddb48a41ae2002659a9ff161da56"
+
+[swyx-skills]
+past = "a31e9c6a3725b6a734c17b33c1a7dcf69946fad6"
+later = "73432d297a50d8a953859de2e71cdf5a96918454"
+
+[gstack]
+past = "8c3d5b7ca4b9774e2b9953c348529791a9c83266"
+later = "0f20bc11128b3df483f38ec3a6cb708849478e79"
+
+[addyosmani-skills]
+past = "5695183d6b0aa4b1573498273fe45288b22442e1"
+later = "57d90c8b288b6d87787e6451f24af6e095ef4488"
+
+[ponytail]
+past = "842941f64272340bddde69e3b6481001c4455142"
+later = "c01848810e995f356b91dfcf5d1d24fa8c5dda67"

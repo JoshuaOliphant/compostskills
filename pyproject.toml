@@ -28,8 +28,11 @@ dev = [
 default-groups = ["dev"]
 
 [tool.pytest.ini_options]
-addopts = "--cov=compostskills --cov-report=term-missing"
+addopts = "--cov=compostskills --cov-report=term-missing -m 'not integration'"
 testpaths = ["tests"]
+markers = [
+    "integration: needs the network; run with `uv run pytest -m integration --no-cov`",
+]
 
 [tool.coverage.run]
 branch = true

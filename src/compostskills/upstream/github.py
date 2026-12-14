@@ -173,6 +173,29 @@ class GitHubAdapter:
             raise UpstreamUnreachable(repo, reason) from None
         return tree
 
+    def changed_paths(self, repo: str, old: str, new: str) -> list[str]:
+        """Every file that differs between versions `old` and `new`, sorted.
+
+        A renamed file shows as its old path and its new one, as `pile.py`'s `--no-renames` gives.
+        """
+        for version in (old, new):
+            if not _VERSION.match(version):
+                raise UpstreamUnreachable(repo, f"'{version}' is not a full version")
+        copy = self._copy(repo, refresh=False)
+        for version in (old, new):
+            if not self._has(repo, copy, version):
+                raise UpstreamUnreachable(repo, f"it has no version {version}")
+        try:
+            said = self._git(
+                repo, "-C", str(copy), "diff-tree", "-r", "--name-only", "--no-renames", "-z",
+                old, new,
+            )  # fmt: skip
+        except _GitFailed:
+            raise UpstreamUnreachable(
+                repo, f"versions {old} and {new} could not be compared"
+            ) from None
+        return sorted(name for name in said.split("\0") if name)
+
     def _write_out(self, repo: str, copy: Path, version: str, versions: Path) -> None:
         versions.mkdir(parents=True, exist_ok=True)
         incoming = Path(tempfile.mkdtemp(prefix=".incoming-", dir=versions))
