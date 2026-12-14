@@ -15,6 +15,8 @@ from compostskills import sections, snapshots
 from compostskills.errors import Refusal
 from compostskills.manifest import Manifest, field
 from compostskills.store import SnapshotId, Store, is_snapshot_id
+from compostskills.store import files as store_files
+from compostskills.store import read as store_read
 
 TABLE = "remix"
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -101,12 +103,8 @@ def save(m: Manifest, r: Remix) -> None:
     m.replace(TABLE, items)
 
 
-def create(m: Manifest, store: Store, home: Path, skill: str, name: str) -> Remix:
-    """Copy the newest snapshot of `skill` into a new remix folder and record its origins.
-
-    The record goes into `m` unsaved; the caller saves it, and removes `Remix.folder` if that
-    fails.
-    """
+def _claim(m: Manifest, home: Path, name: str) -> Path:
+    """The folder a new remix called `name` will have, refused if the name is bad or taken."""
     if not _NAME.fullmatch(name):
         raise Refusal(
             f"'{name}' can't be a remix name: use letters, digits, '.', '_' and '-', "
@@ -124,24 +122,77 @@ def create(m: Manifest, store: Store, home: Path, skill: str, name: str) -> Remi
             f"Something is already at {folder}. Move it or choose another name. "
             "Nothing was changed."
         )
+    return folder
+
+
+def _place(source: Path, folder: Path) -> None:
+    """Copy the files a snapshot of `source` would hold to `folder`, whole or not at all.
+
+    The tree is checked as it is copied, so a link that changed since an earlier check is
+    refused, and what a snapshot never stores (a `.git`, which may lead anywhere) is not copied.
+    """
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=folder.parent))
+    try:
+        staging.chmod(0o755)  # mkdtemp makes it private; a remix is read like any folder
+        for rel, path in store_files(source):
+            dest = staging / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(store_read(source, path))
+            shutil.copymode(path, dest)
+        staging.rename(folder)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+
+def create(m: Manifest, store: Store, home: Path, skill: str, name: str) -> Remix:
+    """Copy the newest snapshot of `skill` into a new remix folder and record its origins.
+
+    The record goes into `m` unsaved; the caller saves it, and removes `Remix.folder` if that
+    fails.
+    """
+    folder = _claim(m, home, name)
     taken = snapshots.for_skill(m, skill)
     if not taken:
         raise Refusal(f"No skill named '{skill}' has been brought in. Bring it in with 'add'.")
     newest = taken[-1]
     snapshot = store.get(newest.id, skill)
-    origins = [
-        SectionOrigin(s.key, newest.id, s.key, skill, sections.text_hash(s.text))
+    _place(snapshot, folder)
+    remix = Remix(name, skill, newest.source, folder, _origins(snapshot, newest.id, skill))
+    save(m, remix)
+    return remix
+
+
+def _origins(snapshot: Path, sid: SnapshotId, skill: str) -> list[SectionOrigin]:
+    """Every section of the snapshot as an origin: a remix keeps track of all of them."""
+    return [
+        SectionOrigin(s.key, sid, s.key, skill, sections.text_hash(s.text))
         for s in sections.split(snapshot)
     ]
-    folder.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=folder.parent))
-    try:
-        # copytree also copies the snapshot folder's mode over mkdtemp's private one
-        shutil.copytree(snapshot, staging, dirs_exist_ok=True)
-        staging.rename(folder)
-    except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
-        raise
-    remix = Remix(name, skill, newest.source, folder, origins)
+
+
+def link_folder(
+    m: Manifest,
+    store: Store,
+    home: Path,
+    folder: Path,
+    snapshot: SnapshotId,
+    skill: str,
+    source: str,
+    name: str,
+) -> Remix:
+    """Record the skill in `folder` as a remix of `snapshot`, working on a copy of it.
+
+    Every section of the snapshot is an origin, as with `create`: a section the folder no longer
+    has (deleted, renamed, or added upstream after the copy was made) shows as gone, so its
+    upstream changes are never dropped. Sections only the folder has are the person's own.
+    `folder` itself is copied, never moved or changed. As with `create`, the record goes into `m`
+    unsaved.
+    """
+    target = _claim(m, home, name)
+    origins = _origins(store.get(snapshot, skill), snapshot, skill)
+    _place(folder, target)
+    remix = Remix(name, skill, source, target, origins)
     save(m, remix)
     return remix

@@ -10,6 +10,15 @@ import subprocess
 from collections.abc import Mapping, Set
 from pathlib import Path
 
+# A license file, as a repo would carry it.
+MIT = """MIT License
+
+Copyright (c) 2026 Skill Makers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files.
+"""
+
 _IDENTITY = {
     "GIT_AUTHOR_NAME": "Fixture",
     "GIT_AUTHOR_EMAIL": "fixture@example.com",

@@ -15,16 +15,9 @@ from compostskills.snapshots import for_source
 from compostskills.store import Store, snapshot_id
 from compostskills.upstream import UpstreamUnreachable, github
 from compostskills.upstream.github import GitHubAdapter
-from tests.conftest import RunCli, make_skill
-from tests.fixtures.repos import commit, git, make_repo
+from tests.conftest import RunCli, make_skill, tree_state
+from tests.fixtures.repos import MIT, commit, git, make_repo
 
-MIT = """MIT License
-
-Copyright (c) 2026 Skill Makers
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files.
-"""
 SKILL = "---\nname: x\ndescription: x skill\n---\n# Steps\n"
 
 
@@ -54,12 +47,6 @@ def run(run_cli: RunCli, home: Path, upstreams: Path) -> RunCli:
 def adapter(tmp_path: Path, upstreams: Path, **env: str) -> GitHubAdapter:
     return GitHubAdapter(
         tmp_path / "cache", f"file://{upstreams}/", env={"PATH": os.environ["PATH"]} | env
-    )
-
-
-def tree_state(folder: Path) -> list[tuple[str, bytes]]:
-    return sorted(
-        (str(p.relative_to(folder)), p.read_bytes()) for p in folder.rglob("*") if p.is_file()
     )
 
 

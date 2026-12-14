@@ -262,7 +262,7 @@ def test_a_failed_copy_leaves_nothing_behind(
     def fail(*args: object, **kwargs: object) -> None:
         raise OSError("disk full")
 
-    monkeypatch.setattr(remixes.shutil, "copytree", fail)
+    monkeypatch.setattr(remixes.shutil, "copymode", fail)
     m = Manifest.load(home / "pile.toml")
 
     with pytest.raises(OSError, match="disk full"):

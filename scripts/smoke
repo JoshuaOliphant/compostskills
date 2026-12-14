@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Boot compostskills against a throwaway home with one skill: scan finds it, add snapshots it,
-# and add owner/repo snapshots a skill from a local repo standing in for GitHub.
+# add owner/repo snapshots a skill from a local repo standing in for GitHub, remix and lineage
+# follow a remix, and add --from links a loose edited copy to its upstream.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 home=$(mktemp -d)
@@ -34,4 +35,15 @@ out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet comp
 echo "$out"
 grep -q "  Steps: from smoke-skill, unchanged" <<<"$out" || { echo "smoke: lineage did not follow Steps" >&2; exit 1; }
 grep -q "  Mine: yours" <<<"$out" || { echo "smoke: lineage did not show the added section" >&2; exit 1; }
+# link an edited loose copy of smoke-remote to where it came from
+mkdir -p "$home/loose/smoke-remote"
+cp "$upstream/skills/smoke-remote/SKILL.md" "$home/loose/smoke-remote/SKILL.md"
+printf -- '# Extra\n' >> "$home/loose/smoke-remote/SKILL.md"
+out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" COMPOSTSKILLS_GITHUB_BASE="file://$home/upstreams" uv run --quiet compostskills add --path "$home/loose/smoke-remote" --from acme/skills/skills/smoke-remote --name acme-linked 2>&1)
+echo "$out"
+grep -q "Linked .* as remix 'smoke-remote' of smoke-remote" <<<"$out" || { echo "smoke: add --from did not link smoke-remote" >&2; exit 1; }
+out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet compostskills lineage smoke-remote)
+echo "$out"
+grep -q "  Steps: from smoke-remote, unchanged" <<<"$out" || { echo "smoke: the linked remix did not follow Steps" >&2; exit 1; }
+grep -q "  Extra: yours" <<<"$out" || { echo "smoke: the linked remix did not show the added section" >&2; exit 1; }
 echo "smoke: ok"
