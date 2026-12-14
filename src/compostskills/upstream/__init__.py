@@ -2,11 +2,14 @@
 
 import re
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from compostskills.context import Context
 from compostskills.errors import Refusal
 from compostskills.sources import Source
+
+if TYPE_CHECKING:
+    from compostskills.upstream.github import GitHubAdapter
 
 DEFAULT_GITHUB_BASE = "https://github.com"
 _REPO = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$")
@@ -16,7 +19,7 @@ class UpstreamUnreachable(Refusal):
     """An upstream that could not be read. The message is one line a person can act on."""
 
     def __init__(self, repo: str, reason: str) -> None:
-        super().__init__(f"Could not read {repo}: {reason}. Nothing was added.")
+        super().__init__(f"Could not read {repo}: {reason}.")
         self.repo = repo
         self.reason = reason
 
@@ -43,11 +46,14 @@ def parse_repo(text: str) -> str:
     return repo
 
 
-def adapter_for(source: Source, ctx: Context) -> UpstreamAdapter | None:
-    """The adapter that reads `source`'s upstream; None for a local folder, which has none."""
-    if source.kind == "local":
-        return None
+def github_adapter(ctx: Context) -> "GitHubAdapter":
+    """The GitHub adapter, reading from `COMPOSTSKILLS_GITHUB_BASE` (default github.com)."""
     from compostskills.upstream.github import GitHubAdapter
 
     base = ctx.env.get("COMPOSTSKILLS_GITHUB_BASE") or DEFAULT_GITHUB_BASE
     return GitHubAdapter(ctx.home / "cache" / "upstream", base, env=ctx.env)
+
+
+def adapter_for(source: Source, ctx: Context) -> UpstreamAdapter | None:
+    """The adapter that reads `source`'s upstream; None for a local folder, which has none."""
+    return None if source.kind == "local" else github_adapter(ctx)

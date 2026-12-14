@@ -22,9 +22,9 @@ From a checkout: `uv run compostskills scan`.
 - `compostskills add owner/repo [--name <name>]` brings in every skill in a GitHub repo (any
   folder holding a `SKILL.md`) at its newest version, and records that version, the license and
   its copyright line. A repo with no license file is added with a warning: you can remix its
-  skills for yourself, but remixes of it can't be shared. Private repos work with whatever git and
-  `gh` sign-in the computer already has; compostskills stores no credentials. It never writes into
-  a tool's skills folder.
+  skills for yourself, but remixes of it can't be shared. Private repos work with whatever
+  sign-in git already has on the computer (`gh auth setup-git` sets one up); compostskills
+  stores none. It never writes into a tool's skills folder.
 - `compostskills add --path <folder> [--name <name>]` brings in the skills in a folder (any folder
   in it holding a `SKILL.md`) and keeps an exact snapshot of each. A skill holding a link that
   leads outside it, or anything that isn't a plain file, is refused and nothing is added. Each

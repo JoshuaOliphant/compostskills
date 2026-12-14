@@ -14,7 +14,9 @@ out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet comp
 echo "$out"
 grep -q "  smoke-skill  sha256:" <<<"$out" || { echo "smoke: add did not keep a snapshot of smoke-skill" >&2; exit 1; }
 grep -q 'name = "skills"' "$home/.compostskills/pile.toml" || { echo "smoke: add did not record the source" >&2; exit 1; }
-# add owner/repo, against a local repo standing in for GitHub (no network)
+# add owner/repo, against a local repo standing in for GitHub (no network), with git kept away
+# from this computer's own git settings
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 upstream="$home/upstreams/acme/skills.git"
 mkdir -p "$upstream/skills/smoke-remote"
 cp "$home/.claude/skills/smoke-skill/SKILL.md" "$upstream/skills/smoke-remote/SKILL.md"

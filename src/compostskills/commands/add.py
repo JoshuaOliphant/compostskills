@@ -72,24 +72,18 @@ def _local(args: argparse.Namespace) -> tuple[sources.Source, list[_Found], str]
 
 def _github(args: argparse.Namespace, ctx: Context) -> tuple[sources.Source, list[_Found], str]:
     repo = upstream.parse_repo(args.repo)
-    source = sources.Source(
-        name=args.name or repo,
-        kind="github",
-        repo=repo,
-        version=None,
-        license=license.NONE_FOUND,
-        copyright=None,
-    )
-    adapter = upstream.adapter_for(source, ctx)
-    assert adapter is not None  # a GitHub source always has one
-    version = adapter.current_version(repo)
-    tree = adapter.fetch(repo, version)
+    adapter = upstream.github_adapter(ctx)
+    try:
+        version = adapter.current_version(repo)
+        tree = adapter.fetch(repo, version)
+    except upstream.UpstreamUnreachable as unreachable:
+        raise Refusal(f"{unreachable.message} Nothing was added.") from unreachable
     found = _skills(tree, repo.partition("/")[2])
     if not found:
         raise Refusal(f"No skills in {repo}: no folder in it holds a SKILL.md. Nothing was added.")
     name, copyright_line = license.detect(tree)
     source = sources.Source(
-        name=source.name,
+        name=args.name or repo,
         kind="github",
         repo=repo,
         version=version,

@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 
+from compostskills.errors import Refusal
 from compostskills.store import IGNORED_FOLDERS
 
 
@@ -14,7 +15,14 @@ def find(tree: Path) -> list[Path]:
     folder is searched, and nothing under `.git` is.
     """
     found: list[Path] = []
-    for here, dirnames, _ in os.walk(tree):
+
+    def unreadable(error: OSError) -> None:  # skipping it would drop its skills without a word
+        # Named inside the tree: a downloaded tree sits in a cache folder named by its version.
+        where = os.path.relpath(error.filename, tree)
+        what = "the folder" if where == "." else where
+        raise Refusal(f"Refused: {what} could not be read. Nothing was added.")
+
+    for here, dirnames, _ in os.walk(tree, onerror=unreadable):
         folder = Path(here)
         if (folder / "SKILL.md").is_file():
             found.append(folder)

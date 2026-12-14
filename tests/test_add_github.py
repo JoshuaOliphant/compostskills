@@ -58,7 +58,9 @@ def adapter(tmp_path: Path, upstreams: Path, **env: str) -> GitHubAdapter:
 
 
 def tree_state(folder: Path) -> list[tuple[str, bytes]]:
-    return sorted((str(p.relative_to(folder)), p.read_bytes()) for p in folder.rglob("*.md"))
+    return sorted(
+        (str(p.relative_to(folder)), p.read_bytes()) for p in folder.rglob("*") if p.is_file()
+    )
 
 
 def test_add_a_github_repo_keeps_every_skill_at_its_version(
@@ -280,6 +282,70 @@ def test_fetch_reuses_a_version_it_already_wrote(tmp_path: Path, upstreams: Path
     assert (tree / "x" / "SKILL.md").read_text() == SKILL
 
 
+def test_a_version_read_out_cannot_be_changed_by_hand(tmp_path: Path, upstreams: Path) -> None:
+    repo = make_repo(
+        upstreams, "acme/r", {"x/SKILL.md": SKILL, "x/run.sh": "echo\n"}, executable={"x/run.sh"}
+    )
+    tree = adapter(tmp_path, upstreams).fetch("acme/r", git(repo, "rev-parse", "HEAD"))
+
+    modes = {p.name: p.stat().st_mode & 0o777 for p in (tree / "x").iterdir()}
+    assert modes == {"SKILL.md": 0o444, "run.sh": 0o555}
+
+
+@pytest.mark.parametrize(
+    ("said", "reason"),
+    [
+        pytest.param(
+            "remote: Repository not found.\nfatal: repository 'x' not found",
+            github.NOT_FOUND,
+            id="not-found",
+        ),
+        pytest.param(
+            "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+            github.NOT_FOUND,
+            id="no-sign-in",
+        ),
+        pytest.param(
+            "fatal: unable to access 'x': The requested URL returned error: 403",
+            github.NOT_FOUND,
+            id="turned-away",
+        ),
+        pytest.param(
+            "fatal: unable to access 'x': Could not resolve host: github.com",
+            github.OFFLINE,
+            id="no-network",
+        ),
+        pytest.param(
+            "ssh: connect to host github.com port 22: Connection refused",
+            github.OFFLINE,
+            id="refused-connection",
+        ),
+        pytest.param(
+            "error: RPC failed; curl 56 recv failure\nfatal: early EOF", github.FAILED, id="cut-off"
+        ),
+    ],
+)
+def test_a_failed_download_says_why_in_plain_words(said: str, reason: str) -> None:
+    assert github._reason(said) == reason
+
+
+@pytest.mark.parametrize("has_copy", [False, True], ids=["first-download", "refresh"])
+def test_a_failed_download_is_reported_with_its_reason(
+    tmp_path: Path, upstreams: Path, monkeypatch: pytest.MonkeyPatch, has_copy: bool
+) -> None:
+    if has_copy:
+        (tmp_path / "cache" / "acme" / "r" / "copy" / ".git").mkdir(parents=True)
+
+    def offline(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess([], 128, "", "fatal: Could not resolve host: x")
+
+    monkeypatch.setattr(github.subprocess, "run", offline)
+
+    with pytest.raises(UpstreamUnreachable) as raised:
+        adapter(tmp_path, upstreams).current_version("acme/r")
+    assert raised.value.message == f"Could not read acme/r: {github.OFFLINE}."
+
+
 def test_fetch_downloads_a_version_newer_than_its_copy(tmp_path: Path, upstreams: Path) -> None:
     repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
     reader = adapter(tmp_path, upstreams)
@@ -430,6 +496,32 @@ def test_find_lists_every_skill_folder(tmp_path: Path) -> None:
         tree / "skills" / "a",
         tree / "skills" / "linked",
     ]
+
+
+def test_find_refuses_a_folder_it_cannot_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_skill(tmp_path / "tree" / "skills", "a")
+
+    tree = tmp_path / "tree"
+    scandir = os.scandir
+
+    def unreadable(path: str) -> object:
+        if Path(path) == blocked:
+            raise PermissionError(13, "Permission denied", path)
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", unreadable)
+
+    blocked = tree / "skills"
+    with pytest.raises(Refusal) as raised:
+        skills.find(tree)
+    assert raised.value.message == "Refused: skills could not be read. Nothing was added."
+
+    blocked = tree
+    with pytest.raises(Refusal) as raised:
+        skills.find(tree)
+    assert raised.value.message == "Refused: the folder could not be read. Nothing was added."
 
 
 APACHE = "Apache License\nVersion 2.0, January 2004\n\nCopyright [yyyy] [name of copyright owner]\n"
