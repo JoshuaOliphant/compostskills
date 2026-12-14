@@ -334,16 +334,25 @@ def test_an_added_section_the_remix_already_has_says_so_and_adopt_replaces_it(
 
 
 @pytest.mark.parametrize(
-    ("ruling", "has_origin"), [("adopt", True), ("adapt", True), ("ignore", False)]
+    ("ruling", "writes", "has_origin"),
+    [
+        pytest.param("adopt", False, True, id="adopt"),
+        pytest.param("adapt", True, True, id="adapt-then-written"),
+        pytest.param("adapt", False, False, id="adapt-not-written"),
+        pytest.param("ignore", False, False, id="ignore"),
+    ],
 )
-def test_an_added_section_gains_an_origin_unless_ignored(
-    run: RunCli, repo: Path, home: Path, ruling: str, has_origin: bool
+def test_an_added_section_gains_an_origin_once_the_remix_has_it(
+    run: RunCli, repo: Path, home: Path, remixed: Path, ruling: str, writes: bool, has_origin: bool
 ) -> None:
     ok(run, "remix", "y", "--as", "myy")
     of_y = origins(home, "myy")
     commit(repo, {"skills/x/SKILL.md": SKILL_X + "# More\nLast.\n"})
     status(run)
     rule(run, "myx", "More", ruling)
+    if writes:
+        skill_md = remixed / "SKILL.md"
+        skill_md.write_text(skill_md.read_text() + "# More\nMine.\n")
     at_v2 = pending_x(home)
 
     ok(run, "advance", "acme/skills")
@@ -352,6 +361,45 @@ def test_an_added_section_gains_an_origin_unless_ignored(
     assert ("More" in found) is has_origin
     assert set(found.values()) == {at_v2}
     assert origins(home, "myy") == of_y  # a ruling on myx's card gives myy nothing
+
+
+@pytest.mark.parametrize(("ruling", "has_origin"), [("adopt", True), ("ignore", False)])
+def test_ignoring_an_added_section_the_remix_already_has_keeps_it_yours(
+    run: RunCli, repo: Path, home: Path, remixed: Path, ruling: str, has_origin: bool
+) -> None:
+    skill_md = remixed / "SKILL.md"
+    skill_md.write_text(skill_md.read_text() + "# More\nMine.\n")
+    commit(repo, {"skills/x/SKILL.md": SKILL_X + "# More\nLast.\n"})
+    status(run)
+    rule(run, "myx", "More", ruling)
+
+    ok(run, "advance", "acme/skills")
+
+    assert ("More" in origins(home)) is has_origin
+
+
+def test_a_second_advance_carries_only_its_own_rulings(
+    run: RunCli, repo: Path, home: Path, remixed: Path
+) -> None:
+    commit(repo, {"skills/x/SKILL.md": SKILL_X + "# More\nLast.\n"})
+    status(run)
+    rule(run, "myx", "More", "adopt")
+    ok(run, "advance", "acme/skills")
+    commit(repo, {"skills/x/SKILL.md": SKILL_X + "# More\nLast, again.\n"})
+
+    shown = status(run)
+
+    assert [line for line in shown if line.startswith("  myx,")] == [
+        "  myx, More: changed upstream"
+    ]
+    rule(run, "myx", "More", "adopt")
+    at_v3 = pending_x(home)
+    ok(run, "advance", "acme/skills")
+    found = remixes.get(manifest(home), home, "myx").origins
+    assert sorted(o.key for o in found) == sorted({o.key for o in found})  # no key twice
+    assert {o.snapshot for o in found} == {at_v3}
+    assert (remixed / "SKILL.md").read_text().endswith("# More\nLast, again.\n")
+    assert status(run)[0].startswith("acme/skills: up to date")
 
 
 def test_a_file_label_or_its_key_names_the_card(run: RunCli, repo: Path) -> None:
@@ -538,3 +586,70 @@ def test_a_failed_write_leaves_the_file_as_it_was(
 
     assert sorted(p.name for p in tmp_path.iterdir()) == ["SKILL.md"]
     assert target.read_text() == "mine\n"
+
+
+@pytest.mark.parametrize("ruling", ["adopt", "adapt"])
+def test_a_failed_save_leaves_the_remix_as_it_was(
+    run: RunCli,
+    repo: Path,
+    home: Path,
+    remixed: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    ruling: str,
+) -> None:
+    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.") + "# More\nX.\n"})
+    status(run)
+    before = tree_state(remixed)
+    pile = (home / "pile.toml").read_bytes()
+
+    def save(self: Manifest) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Manifest, "save", save)
+    with pytest.raises(OSError, match="No space left"):
+        run("rule", "myx", "Steps", ruling, "--note", NOTE)
+
+    assert tree_state(remixed) == before
+    assert (home / "pile.toml").read_bytes() == pile
+
+
+@pytest.mark.parametrize(
+    ("edit", "outcome"),
+    [
+        pytest.param(
+            lambda t: t.replace("# Steps\n", "# Doing\n"),
+            None,
+            id="renamed",
+        ),
+        pytest.param(
+            lambda t: t.replace("# Steps\nDo it.\n", ""),
+            SKILL_X.replace("Do it.", "Do it twice."),
+            id="removed",
+        ),
+    ],
+)
+def test_adopting_a_change_to_a_heading_the_person_renamed_is_refused(
+    run: RunCli,
+    repo: Path,
+    home: Path,
+    remixed: Path,
+    edit: Callable[[str], str],
+    outcome: str | None,
+) -> None:
+    skill_md = remixed / "SKILL.md"
+    skill_md.write_text(edit(skill_md.read_text()))
+    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.")})
+    status(run)
+    before, pile = tree_state(remixed), (home / "pile.toml").read_bytes()
+
+    if outcome is None:
+        assert refused(run, "rule", "myx", "Steps", "adopt", "--note", NOTE) == (
+            "Refused: Steps in remix 'myx' is a heading you renamed, so adopt can't tell which "
+            "of your sections to change. Rule adapt and edit your renamed section yourself, or "
+            "rename it back first. Nothing was changed.\n"
+        )
+        assert (tree_state(remixed), (home / "pile.toml").read_bytes()) == (before, pile)
+        rule(run, "myx", "Steps", "adapt")
+    else:  # a section the person removed comes back where upstream has it
+        rule(run, "myx", "Steps", "adopt")
+        assert skill_md.read_text() == outcome

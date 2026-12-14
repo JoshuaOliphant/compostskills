@@ -3,9 +3,10 @@
 For a GitHub source whose upstream has moved, the new version's skills are stored as snapshots
 and recorded as the source's pending version. Each remix taken from the source is compared,
 section by section, between the snapshot it came from and the same skill at the new version.
-A section that changed becomes an update card. Any other change inside a skill that fed a remix
-(a section added, removed, or one no remix took) gets a note, so none is dropped. Every other
-changed file in the repo is listed once as a change that feeds nothing of yours.
+A section a remix took that changed or was removed, and every section added upstream, becomes
+an update card. Any other change inside a skill that fed a remix (a section no remix took, or
+whether SKILL.md can run) gets a note, so none is dropped. Every other changed file in the repo
+is listed once as a change that feeds nothing of yours.
 """
 
 import difflib

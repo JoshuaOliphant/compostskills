@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, get_args
 
-from compostskills import drift, pending, remixes, sections, snapshots, sources
+from compostskills import drift, lineage, pending, remixes, sections, snapshots, sources
 from compostskills.context import Context
 from compostskills.drift import CardKind, UpdateCard, describe, label
 from compostskills.errors import Refusal
@@ -210,6 +210,14 @@ def _adopt(store: Store, r: Remix, card: UpdateCard) -> None:
     mine = sections.split_text(text)
     key = _remix_key(r, card, card.section)
     keys = [s.key for s in mine]
+    if card.kind != "added" and key not in keys:
+        renamed = {e.key for e in lineage.classify(r) if e.status == "no_longer"}
+        if key in renamed:
+            raise Refusal(
+                f"Refused: {key} in remix '{r.name}' is a heading you renamed, so adopt can't "
+                "tell which of your sections to change. Rule adapt and edit your renamed "
+                "section yourself, or rename it back first. Nothing was changed."
+            )
     if card.kind == "removed":
         mine = [s for s in mine if s.key != key]
     else:
@@ -245,7 +253,9 @@ def advance(ctx: Context, m: Manifest, store: Store, source: str) -> None:
     p = pending.get(m, source)
     if p is None:
         raise _no_pending(source)
-    waiting = open_cards(ctx, m, store, source)
+    cards = drift.compare_pending(ctx, m, store, p)[0]
+    found = all(m)
+    waiting = [c for c in cards if ruling_for(found, c) is None]
     if waiting:
         listed = "".join(f"\n  {describe(c)}" for c in waiting)
         raise Refusal(
@@ -262,21 +272,15 @@ def advance(ctx: Context, m: Manifest, store: Store, source: str) -> None:
             snapshots.record(
                 m, snapshots.SnapshotRecord(sid, source, skill, paths[skill], p.version)
             )
-    taken = [
-        r for r in all(m) if r.ruling != "ignore" and r.kind == "added"
-    ]  # an added section the remix now has, or will have in the person's own words
+    taken = [  # an added section the person adopted or adapted, on this version's cards only
+        t
+        for c in cards
+        if c.kind == "added" and (t := ruling_for(found, c)) is not None and t.ruling != "ignore"
+    ]
     for r in remixes.all(m, ctx.home):
         if r.source == source:
             remixes.save(m, replace(r, origins=_moved(store, r, p, taken)))
-    m.replace(
-        sources.TABLE,
-        [
-            item | {"version": p.version}
-            if field(m, sources.TABLE, item, "name") == src.name
-            else item
-            for item in m.items(sources.TABLE)
-        ],
-    )
+    sources.set_version(m, src.name, p.version)
     pending.clear(m, source)
 
 
@@ -285,8 +289,9 @@ def _moved(
 ) -> list[SectionOrigin]:
     """`r`'s origins with each one from its skill's old snapshot moved to the pending one.
 
-    A section gone upstream loses its origin, so the remix's copy is the person's own; a
-    section upstream added that the person adopted or adapted gains one.
+    A section gone upstream loses its origin, so the remix's copy is the person's own. A
+    section upstream added that the person adopted, or adapted and now has in the remix, gains
+    one; adapted and not written, it is left out, so a later section of that name is theirs.
     """
     texts: dict[SnapshotId, dict[str, str]] = {}
 
@@ -302,8 +307,10 @@ def _moved(
             moved.append(o)
         elif (now := text(new, o.source_key)) is not None:
             moved.append(replace(o, snapshot=new, text_hash=sections.text_hash(now)))
-    for t in taken:
-        if t.remix == r.name:
+    mine = [t for t in taken if t.remix == r.name]
+    held = {e.key for e in lineage.classify(r) if e.status == "yours"} if mine else set()
+    for t in mine:
+        if t.section in held:
             added = text(t.new_snapshot, t.section)
             assert added is not None  # a card's added section is in its new snapshot
             moved.append(

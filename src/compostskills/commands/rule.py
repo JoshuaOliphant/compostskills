@@ -1,6 +1,9 @@
 """`compostskills rule`: record a ruling on one update card."""
 
 import argparse
+import shutil
+import tempfile
+from pathlib import Path
 
 from compostskills import drift, manifest, remixes, rulings
 from compostskills.context import Context
@@ -28,8 +31,19 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 def run(args: argparse.Namespace, ctx: Context) -> int:
     m = manifest.open(ctx)
     store = Store(ctx.home)
-    record = rulings.rule(ctx, m, store, args.remix, args.section, args.ruling, args.note)
-    m.save()
+    folder = remixes.get(m, ctx.home, args.remix).folder  # refuses a remix not recorded
+    with tempfile.TemporaryDirectory() as keep:
+        before = Path(keep) / "remix"
+        if args.ruling == "adopt" and folder.is_dir():  # adopt writes the remix before the save
+            shutil.copytree(folder, before, symlinks=True)
+        record = rulings.rule(ctx, m, store, args.remix, args.section, args.ruling, args.note)
+        try:
+            m.save()
+        except BaseException:
+            if before.exists():  # a ruling the log doesn't hold leaves the remix as it was
+                shutil.rmtree(folder, ignore_errors=True)
+                shutil.copytree(before, folder, symlinks=True)
+            raise
     card = f"{record.remix}, {drift.label(record.section)}: {drift.HEADERS[record.kind]}"
     did = DID[record.kind if record.ruling == "adopt" else record.ruling]
     print(f"Ruled {record.ruling} on {card}. {did}", file=ctx.out)
