@@ -14,7 +14,9 @@ from pathlib import Path
 from compostskills import sections, snapshots
 from compostskills.errors import Refusal
 from compostskills.manifest import Manifest, field
-from compostskills.store import IGNORED_FILES, IGNORED_FOLDERS, SnapshotId, Store, is_snapshot_id
+from compostskills.store import SnapshotId, Store, is_snapshot_id
+from compostskills.store import files as store_files
+from compostskills.store import read as store_read
 
 TABLE = "remix"
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -124,14 +126,20 @@ def _claim(m: Manifest, home: Path, name: str) -> Path:
 
 
 def _place(source: Path, folder: Path) -> None:
-    """Copy `source` to `folder` whole, or not at all."""
+    """Copy the files a snapshot of `source` would hold to `folder`, whole or not at all.
+
+    The tree is checked as it is copied, so a link that changed since an earlier check is
+    refused, and what a snapshot never stores (a `.git`, which may lead anywhere) is not copied.
+    """
     folder.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=folder.parent))
     try:
-        # copytree also copies the source folder's mode over mkdtemp's private one; what a
-        # snapshot never stores (a `.git`, which may lead anywhere) is never copied either
-        never = shutil.ignore_patterns(*IGNORED_FOLDERS, *IGNORED_FILES)
-        shutil.copytree(source, staging, dirs_exist_ok=True, ignore=never)
+        staging.chmod(0o755)  # mkdtemp makes it private; a remix is read like any folder
+        for rel, path in store_files(source):
+            dest = staging / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(store_read(source, path))
+            shutil.copymode(path, dest)
         staging.rename(folder)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)

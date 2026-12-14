@@ -36,8 +36,8 @@ From a checkout: `uv run compostskills scan`.
   `add owner/repo` does, and records a copy of your folder as a remix of it in
   `remixes/<remix>/`, named after your folder unless `--as` names it; `--name` names the source.
   In `lineage`, sections whose text still matches upstream show as unchanged and the rest as
-  edited or yours; upstream sections your copy doesn't have show as gone, so their later changes
-  still reach you. Your own folder is never changed, and its `.git` is never copied.
+  edited or yours; upstream sections your copy doesn't have show as removed from your remix or no
+  longer in your remix, so their later changes still reach you. Your own folder is never changed, and its `.git` is never copied.
 - `compostskills remix <skill> --as <name>` makes your own editable copy of a skill, from its
   newest snapshot, in `remixes/<name>/`, and records where each section came from. A section is
   the frontmatter, the text before the first heading, each heading with its text, or any other

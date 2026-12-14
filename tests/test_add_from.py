@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from compostskills import remixes, snapshots, sources
+from compostskills.commands import add as add_module
 from compostskills.errors import OK, REFUSED
 from compostskills.manifest import Manifest
 from compostskills.store import Store
@@ -187,6 +188,7 @@ def test_from_links_one_skill_folder(run: RunCli, repo: Path, tmp_path: Path, ho
         pytest.param("skills/beta", id="no-such-folder"),
         pytest.param("skills", id="a-folder-without-skill-md"),
         pytest.param("out/alpha", id="through-a-symlink-out-of-the-repo"),
+        pytest.param("loop", id="a-loop-of-symlinks"),
     ],
 )
 def test_the_upstream_path_must_be_a_skill_in_the_repo(
@@ -194,12 +196,13 @@ def test_the_upstream_path_must_be_a_skill_in_the_repo(
 ) -> None:
     elsewhere = make_skill(tmp_path / "elsewhere", "alpha").parent
     (repo / "out").symlink_to(elsewhere, target_is_directory=True)
+    (repo / "loop").symlink_to("loop")
     commit(repo, {})
 
     result = run("add", "--path", str(alpha), "--from", f"acme/skills/{inside}")
 
     assert result.code == REFUSED
-    assert f"No skill at {inside} in acme/skills: no folder there holds a SKILL.md" in result.err
+    assert f"No skill at {inside} of acme/skills: no folder there holds a SKILL.md" in result.err
     assert not (home / "pile.toml").exists()
     assert not (home / "snapshots").exists()
 
@@ -351,4 +354,39 @@ def test_a_repo_with_no_skill_at_its_top_is_refused(
     result = run("add", "--path", str(alpha), "--from", "acme/skills")
 
     assert result.code == REFUSED
-    assert "No skill at . in acme/skills: no folder there holds a SKILL.md." in result.err
+    assert "No skill at the top of acme/skills: no folder there holds a SKILL.md." in result.err
+
+
+def test_an_empty_remix_name_is_refused(run: RunCli, repo: Path, alpha: Path, home: Path) -> None:
+    result = link(run, alpha, "--as", "")
+
+    assert result.code == REFUSED
+    assert "'' can't be a remix name" in result.err
+    assert not (home / "remixes" / "alpha").exists()
+
+
+def test_a_file_that_turns_into_a_symlink_out_before_the_copy_is_refused(
+    run: RunCli,
+    repo: Path,
+    alpha: Path,
+    home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / "secret").write_text("x\n")
+    fetch = add_module._fetch
+
+    def fetch_then_swap(*args, **kwargs):
+        fetched = fetch(*args, **kwargs)
+        (alpha / "notes.md").unlink()
+        (alpha / "notes.md").symlink_to(tmp_path / "secret")
+        return fetched
+
+    monkeypatch.setattr(add_module, "_fetch", fetch_then_swap)
+
+    result = link(run, alpha)
+
+    assert result.code == REFUSED
+    assert "notes.md points outside the skill folder" in result.err
+    assert not (home / "remixes" / "alpha").exists()
+    assert not (home / "pile.toml").exists()

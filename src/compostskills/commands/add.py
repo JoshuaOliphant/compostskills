@@ -115,7 +115,10 @@ def _github(args: argparse.Namespace, ctx: Context) -> tuple[sources.Source, lis
 def _upstream_skill(text: str) -> tuple[str, str]:
     """`owner/repo` and the skill's path inside it ("." for the top) from `owner/repo[/path]`."""
     parts = text.strip().strip("/").split("/")
-    bad = Refusal(f"'{text}' is not a skill in a GitHub repo. Give it as owner/repo/path/to/skill.")
+    bad = Refusal(
+        f"'{text}' is not a skill in a GitHub repo. Give it as owner/repo/path/to/skill, "
+        "or owner/repo for a skill at the top of the repo."
+    )
     if any(part in ("", ".", "..") for part in parts):  # parse_repo refuses a lone part
         raise bad
     try:
@@ -141,11 +144,16 @@ def _link(args: argparse.Namespace, ctx: Context) -> int:
         raise unsafe.in_skill(folder.name) from unsafe
     source, tree, origin = _fetch(args, ctx, repo)
     top = tree.resolve()
-    found = (tree / inside).resolve()
+    where = "the top" if inside == "." else inside
+    nothing = Refusal(
+        f"No skill at {where} of {repo}: no folder there holds a SKILL.md. Nothing was added."
+    )
+    try:
+        found = (tree / inside).resolve(strict=True)
+    except (OSError, RuntimeError):  # missing, or a loop of links (RuntimeError before 3.13)
+        raise nothing from None
     if not (found / sections.SKILL_FILE).is_file() or not found.is_relative_to(top):
-        raise Refusal(
-            f"No skill at {inside} in {repo}: no folder there holds a SKILL.md. Nothing was added."
-        )
+        raise nothing
     inside = found.relative_to(top).as_posix()  # where a link inside the repo really leads
     skill = repo.partition("/")[2] if inside == "." else PurePosixPath(inside).name
     m = manifest.open(ctx)
@@ -160,7 +168,14 @@ def _link(args: argparse.Namespace, ctx: Context) -> int:
             m, snapshots.SnapshotRecord(sid, source.name, skill, inside, source.version)
         )
         remix = remixes.link_folder(
-            m, store, ctx.home, folder, sid, skill, source.name, args.remix_name or folder.name
+            m,
+            store,
+            ctx.home,
+            folder,
+            sid,
+            skill,
+            source.name,
+            folder.name if args.remix_name is None else args.remix_name,
         )
         try:
             m.save()
