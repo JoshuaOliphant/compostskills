@@ -1,0 +1,46 @@
+"""Shared fixtures: run the CLI in-process against a temporary home, never the real ~/.claude."""
+
+import io
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from compostskills.cli import main
+
+
+@dataclass(frozen=True)
+class CliResult:
+    code: int
+    out: str
+    err: str
+
+
+RunCli = Callable[..., CliResult]
+
+
+@pytest.fixture
+def user_home(tmp_path: Path) -> Path:
+    home = tmp_path / "home"
+    home.mkdir()
+    return home
+
+
+@pytest.fixture
+def run_cli(user_home: Path) -> RunCli:
+    def run(*argv: str, env: dict[str, str] | None = None) -> CliResult:
+        out, err = io.StringIO(), io.StringIO()
+        full_env = {"HOME": str(user_home), "PATH": ""} | (env or {})
+        code = main(list(argv), env=full_env, stdout=out, stderr=err)
+        return CliResult(code, out.getvalue(), err.getvalue())
+
+    return run
+
+
+def make_skill(root: Path, name: str, body: str = "") -> Path:
+    """A skill folder `root/name` with a SKILL.md carrying frontmatter and `body`."""
+    folder = root / name
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {name} skill\n---\n{body}")
+    return folder
