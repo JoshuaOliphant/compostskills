@@ -26,5 +26,5 @@ From a checkout: `uv run compostskills scan`.
   and never used.
 
 Everything compostskills keeps lives in `~/.compostskills`, or in the folder `COMPOSTSKILLS_HOME`
-names: snapshots in `snapshots/`, and what was brought in from where in `pile.toml`, under its
+names: snapshots in `snapshots/`, and each source and the snapshots taken from it in `pile.toml`, under its
 `[compostskills]` table. Anything else in `pile.toml` (compost's own settings) is left as it was.

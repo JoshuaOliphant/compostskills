@@ -54,11 +54,18 @@ class UnsafePath(Refusal):
 class DamagedSnapshot(Refusal):
     """A stored snapshot whose files no longer match its id."""
 
-    def __init__(self, sid: SnapshotId, skill: str | None = None) -> None:
+    def __init__(
+        self, sid: SnapshotId, skill: str | None = None, folder: Path | None = None
+    ) -> None:
         whose = f" of skill '{skill}'" if skill else ""
+        repair = (
+            f" To store a fresh copy, remove {folder} and bring the skill in again."
+            if folder
+            else ""
+        )
         super().__init__(
             f"Snapshot {sid}{whose} is damaged: its files no longer match what was stored. "
-            "It will not be used."
+            f"It will not be used.{repair if folder else ''}"
         )
         self.sid = sid
         self.skill = skill
@@ -112,6 +119,8 @@ def _files(folder: Path) -> list[tuple[str, Path]]:
                 target = path.resolve()
                 if not target.is_relative_to(root):
                     raise UnsafePath(rel)
+                if IGNORED_FOLDERS.intersection(target.relative_to(root).parts):
+                    raise UnsafePath(rel, "points into a folder that is never stored")
                 if target.is_dir():
                     raise UnsafePath(rel, "is a link to a folder")
         for name in filenames:
@@ -130,15 +139,19 @@ def check_tree(folder: Path) -> None:
     _files(folder)
 
 
-def _executable(path: Path) -> bool:
-    return bool(path.stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
+def _executable(folder: Path, path: Path) -> bool:
+    try:
+        mode = path.stat().st_mode
+    except OSError:
+        raise UnsafePath(_rel(folder, path), "could not be read") from None
+    return bool(mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
 
 
 def snapshot_id(folder: Path) -> SnapshotId:
     listing = hashlib.sha256()
     for rel, path in _files(folder):
         digest = hashlib.sha256(_read(folder, path)).hexdigest()
-        flag = "x" if _executable(path) else "-"
+        flag = "x" if _executable(folder, path) else "-"
         listing.update(f"{rel}\0{flag}\0{digest}\n".encode())
     return SnapshotId(PREFIX + listing.hexdigest())
 
@@ -152,19 +165,20 @@ class Store:
             raise Refusal(f"'{sid}' is not a snapshot id.")
         return self.root / sid.removeprefix(PREFIX)
 
-    def has(self, sid: SnapshotId) -> bool:
-        return self._path(sid).exists()
-
     def discard(self, sid: SnapshotId) -> None:
         """Remove a snapshot this run just stored and nothing records yet."""
         shutil.rmtree(self._path(sid), ignore_errors=True)
 
     def put(self, folder: Path, skill: str | None = None) -> SnapshotId:
         """Store `folder` and return its id; storing the same content again changes nothing."""
+        return self.keep(folder, skill)[0]
+
+    def keep(self, folder: Path, skill: str | None = None) -> tuple[SnapshotId, bool]:
+        """Like `put`, and also whether this call is the one that stored the snapshot."""
         sid = snapshot_id(folder)
         if self._path(sid).exists():
             self.get(sid, skill)
-            return sid
+            return sid, False
         self.root.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=self.root))
         try:
@@ -172,7 +186,7 @@ class Store:
                 dest = staging / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(_read(folder, path))
-                dest.chmod(0o755 if _executable(path) else 0o644)
+                dest.chmod(0o755 if _executable(folder, path) else 0o644)
             if snapshot_id(staging) != sid:  # the folder changed while it was being copied
                 raise Refusal(f"{folder} changed while it was being stored. Nothing was added.")
             try:
@@ -181,9 +195,10 @@ class Store:
                 if not self._path(sid).exists():
                     raise
                 self.get(sid, skill)  # another run stored the same content first
+                return sid, False
         finally:
             shutil.rmtree(staging, ignore_errors=True)
-        return sid
+        return sid, True
 
     def get(self, sid: SnapshotId, skill: str | None = None) -> Path:
         """The stored folder for `sid`, after checking its files still match the id."""
@@ -195,5 +210,5 @@ class Store:
         except UnsafePath:
             matches = False
         if not matches:
-            raise DamagedSnapshot(sid, skill)
+            raise DamagedSnapshot(sid, skill, path)
         return path

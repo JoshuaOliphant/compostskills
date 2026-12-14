@@ -131,8 +131,23 @@ def test_plain_relative_paths_pass(tmp_path: Path) -> None:
         (lambda f, out: (f / "loop").symlink_to(f / "scripts"), "is a link to a folder"),
         (lambda f, out: (f / "dangling").symlink_to(f / "missing"), "is not a regular file"),
         (lambda f, out: os.mkfifo(f / "pipe"), "is not a regular file"),
+        (
+            lambda f, out: (
+                (f / ".git").mkdir(),
+                (f / ".git" / "config").write_text("[remote]"),
+                (f / "notes").symlink_to(f / ".git" / "config"),
+            ),
+            "points into a folder that is never stored",
+        ),
     ],
-    ids=["link-outside", "link-to-parent", "link-to-inside-folder", "dangling-link", "fifo"],
+    ids=[
+        "link-outside",
+        "link-to-parent",
+        "link-to-inside-folder",
+        "dangling-link",
+        "fifo",
+        "link-into-dot-git",
+    ],
 )
 def test_unsafe_trees_are_refused_naming_the_path(
     skill: Path, tmp_path: Path, make: Callable[[Path, Path], object], why: str
@@ -142,7 +157,7 @@ def test_unsafe_trees_are_refused_naming_the_path(
 
     with pytest.raises(UnsafePath, match=why) as refused:
         check_tree(skill)
-    assert refused.value.path in {"leak", "up", "loop", "dangling", "pipe"}
+    assert refused.value.path in {"leak", "up", "loop", "dangling", "pipe", "notes"}
 
 
 def test_a_skill_folder_that_is_itself_a_link_is_refused(skill: Path, tmp_path: Path) -> None:
@@ -201,6 +216,27 @@ def test_an_unreadable_file_is_refused_not_a_crash(
         snapshot_id(skill)
 
 
+def test_a_file_that_vanishes_while_it_is_read_is_refused(
+    skill: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_files, real_stat = store_module._files, Path.stat
+
+    def stat(self: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+        if self.name == "run.sh":
+            raise FileNotFoundError(2, "No such file or directory", str(self))
+        return real_stat(self, follow_symlinks=follow_symlinks)
+
+    def files(folder: Path) -> list[tuple[str, Path]]:
+        listed = real_files(folder)
+        monkeypatch.setattr(Path, "stat", stat)  # deleted after it was listed
+        return listed
+
+    monkeypatch.setattr(store_module, "_files", files)
+
+    with pytest.raises(UnsafePath, match=r"^Refused: scripts/run.sh could not be read\."):
+        snapshot_id(skill)
+
+
 @pytest.mark.parametrize(
     "sid",
     ["sha256:../../etc", "sha256:" + "A" * 64, "md5:" + "0" * 64, ""],
@@ -223,10 +259,11 @@ def test_a_link_to_a_file_inside_is_stored_as_that_file(skill: Path, tmp_path: P
 def test_put_stores_an_exact_copy_once_and_get_returns_it(skill: Path, tmp_path: Path) -> None:
     store = Store(tmp_path / "home")
 
-    sid = store.put(skill)
-    again = store.put(_copy(skill, tmp_path / "copy"))
+    sid, created = store.keep(skill)
+    again, created_again = store.keep(_copy(skill, tmp_path / "copy"))
 
-    assert again == sid
+    assert (again, created, created_again) == (sid, True, False)
+    assert store.put(skill) == sid
     stored = store.get(sid)
     assert stored == tmp_path / "home" / "snapshots" / sid.removeprefix("sha256:")
     assert snapshot_id(stored) == sid
@@ -256,7 +293,8 @@ def test_a_damaged_snapshot_is_caught_on_every_read(
         store.get(sid, "tidy")
     assert str(caught.value) == (
         f"Snapshot {sid} of skill 'tidy' is damaged: its files no longer match what was stored. "
-        "It will not be used."
+        f"It will not be used. To store a fresh copy, remove {store.root / sid[7:]} "
+        "and bring the skill in again."
     )
     with pytest.raises(DamagedSnapshot):
         store.put(skill, "tidy")  # storing the same skill again does not paper over the damage
@@ -304,7 +342,7 @@ def test_two_runs_storing_the_same_skill_at_once_both_succeed(
 
     monkeypatch.setattr(Path, "rename", rename)
 
-    assert store.put(skill) == sid
+    assert store.keep(skill) == (sid, False)  # the other run stored it, so this one did not
     monkeypatch.undo()
     assert store.get(sid).joinpath("SKILL.md").read_bytes() == (skill / "SKILL.md").read_bytes()
     assert [p.name for p in store.root.iterdir()] == [sid.removeprefix("sha256:")]

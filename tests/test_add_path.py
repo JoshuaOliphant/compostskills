@@ -148,7 +148,8 @@ def test_a_damaged_snapshot_is_reported_and_not_used(
     assert result.code == REFUSED
     assert result.err == (
         f"Snapshot {sid} of skill 'alpha' is damaged: its files no longer match what was stored. "
-        "It will not be used.\n"
+        f"It will not be used. To store a fresh copy, remove {stored} "
+        "and bring the skill in again.\n"
     )
     assert (home / "pile.toml").read_bytes() == before
 

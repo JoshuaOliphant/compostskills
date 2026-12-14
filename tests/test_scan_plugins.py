@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from compostskills.errors import OK
+from compostskills.tools import claude_plugins
 from compostskills.tools.claude_plugins import entry_origin, github_repo
 from tests.conftest import RunCli, make_skill
 
@@ -29,12 +30,12 @@ class Plugins:
         self.marketplaces.append({"name": name, **record, "installLocation": str(clone)})
         return clone
 
-    def install(self, plugin_id: str, *skills: str) -> Path:
+    def install(self, plugin_id: str, *skills: str, enabled: bool = True) -> Path:
         install = self.root / "cache" / plugin_id
         for skill in skills:
             make_skill(install / "skills", skill)
         self.plugins.append(
-            {"id": plugin_id, "scope": "user", "enabled": True, "installPath": str(install)}
+            {"id": plugin_id, "scope": "user", "enabled": enabled, "installPath": str(install)}
         )
         return install
 
@@ -230,19 +231,21 @@ def test_scan_without_the_claude_cli_lists_the_rest_and_says_why(
         (" ", "[]", "claude plugin list failed: no message."),
         ("", "{not json", "claude plugin list printed no JSON"),
         ("", '{"id": "p@mk"}', "claude plugin list did not print a list"),
+        ("", '[{"id": "caf\xe9@mk"}]', "claude plugin list could not be run: 'utf-8' codec"),
     ],
     ids=[
         "cli-fails-first-line-only",
         "cli-fails-silently",
         "cli-prints-no-json",
         "cli-prints-no-list",
+        "cli-prints-not-utf8",
     ],
 )
 def test_a_failing_claude_cli_is_a_note_not_a_crash(
     run_cli: RunCli, plugins: Plugins, fail: str, plugins_json: str, reason: str
 ) -> None:
     env = plugins.env(FAKE_CLAUDE_FAIL=fail)
-    Path(env["FAKE_CLAUDE_PLUGINS"]).write_text(plugins_json)
+    Path(env["FAKE_CLAUDE_PLUGINS"]).write_bytes(plugins_json.encode("latin-1"))
 
     result = run_cli("scan", env=env)
 
@@ -250,6 +253,45 @@ def test_a_failing_claude_cli_is_a_note_not_a_crash(
     assert "could not be read" not in result.out
     assert result.err.startswith(f"Plugin skills could not be read: {reason}")
     assert len(result.err.splitlines()) == 1
+
+
+def test_a_claude_cli_that_hangs_is_given_up_on(
+    run_cli: RunCli, plugins: Plugins, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(claude_plugins, "TIMEOUT_SECONDS", 0.2)
+
+    result = run_cli("scan", env=plugins.env(FAKE_CLAUDE_HANG="30"))
+
+    assert result.code == OK
+    assert result.err == (
+        "Plugin skills could not be read: claude plugin list gave no answer in 0.2 seconds.\n"
+    )
+
+
+def test_a_claude_command_that_cannot_start_is_a_note(
+    run_cli: RunCli, plugins: Plugins, tmp_path: Path
+) -> None:
+    broken = tmp_path / "broken-bin"
+    broken.mkdir()
+    (broken / "claude").write_bytes(b"\x00\x01 not a program")
+    (broken / "claude").chmod(0o755)
+
+    result = run_cli("scan", env=plugins.env(PATH=f"{broken}:/usr/bin:/bin"))
+
+    assert result.code == OK
+    assert result.err.startswith(
+        "Plugin skills could not be read: claude plugin list could not be run:"
+    )
+
+
+def test_a_turned_off_plugin_shows_no_skills(run_cli: RunCli, plugins: Plugins) -> None:
+    plugins.install("on@mk", "kept")
+    plugins.install("off@mk", "hidden", enabled=False)
+
+    result = run_cli("scan", env=plugins.env())
+
+    assert "kept  [Claude Code, plugin on]  origin: unknown" in result.out.splitlines()
+    assert "hidden" not in result.out
 
 
 def test_scan_json_is_one_document_on_stdout(

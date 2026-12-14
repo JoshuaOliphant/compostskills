@@ -6,7 +6,7 @@ from pathlib import Path
 from compostskills import manifest, snapshots, sources
 from compostskills.context import Context
 from compostskills.errors import OK, Refusal
-from compostskills.store import SnapshotId, Store, UnsafePath, check_tree, snapshot_id
+from compostskills.store import SnapshotId, Store, UnsafePath, check_tree
 from compostskills.tools import skill_folders
 
 
@@ -58,11 +58,10 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     try:
         for name, skill_folder, path in found:
             try:
-                existed = store.has(snapshot_id(skill_folder))
-                sid = store.put(skill_folder, name)
+                sid, created = store.keep(skill_folder, name)
             except UnsafePath as unsafe:  # the folder changed after it was checked
                 raise unsafe.in_skill(name) from unsafe
-            if not existed:
+            if created:
                 new.append(sid)
             snapshots.record(m, snapshots.SnapshotRecord(sid, source.name, name, path, None))
             taken.append((name, sid))

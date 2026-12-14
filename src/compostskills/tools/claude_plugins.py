@@ -19,6 +19,7 @@ from typing import Any
 from compostskills.tools import InstalledSkill, skill_folders
 
 TOOL = "Claude Code"
+TIMEOUT_SECONDS = 60
 _SHORTHAND = re.compile(r"^[\w.-]+/[\w.-]+$")
 _GITHUB_URL = re.compile(r"^(?:https://|git@)github\.com[/:]([^/]+/[^/]+?)(?:\.git)?/?$")
 
@@ -35,10 +36,22 @@ def _claude_json(env: Mapping[str, str], *args: str) -> list[dict[str, Any]]:
     exe = shutil.which("claude", path=env.get("PATH", ""))
     if exe is None:
         raise ClaudeCliMissing
-    result = subprocess.run(
-        [exe, *args, "--json"], capture_output=True, text=True, check=False, env=dict(env)
-    )
     command = " ".join(["claude", *args])
+    try:
+        result = subprocess.run(
+            [exe, *args, "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            env=dict(env),
+            stdin=subprocess.DEVNULL,
+            timeout=TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        raise ClaudeCliFailed(f"{command} gave no answer in {TIMEOUT_SECONDS} seconds") from None
+    except (OSError, UnicodeDecodeError) as error:
+        raise ClaudeCliFailed(f"{command} could not be run: {error}") from error
     if result.returncode != 0:
         said = (result.stderr.strip() or result.stdout.strip()).splitlines()
         raise ClaudeCliFailed(f"{command} failed: {said[0] if said else 'no message'}")
@@ -114,7 +127,9 @@ def _catalog_origins(record: Mapping[str, Any]) -> dict[str, str | None]:
     if not isinstance(location, str):
         return {}
     try:
-        catalog = json.loads((Path(location) / ".claude-plugin" / "marketplace.json").read_text())
+        catalog = json.loads(
+            (Path(location) / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8")
+        )
     except (OSError, ValueError):
         return {}
     if not isinstance(catalog, dict) or not isinstance(catalog.get("plugins"), list):
@@ -141,6 +156,8 @@ def plugin_skills(env: Mapping[str, str]) -> list[InstalledSkill]:
     for plugin in plugins:
         plugin_id, install = plugin.get("id"), plugin.get("installPath")
         if not (isinstance(plugin_id, str) and isinstance(install, str)):
+            continue
+        if plugin.get("enabled") is False:  # turned off, so Claude Code doesn't load its skills
             continue
         name, _, marketplace = plugin_id.partition("@")
         base = origins.get(marketplace, {}).get(name)
