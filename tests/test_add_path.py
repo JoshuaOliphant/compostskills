@@ -4,6 +4,7 @@ import io
 import os
 import shutil
 import stat
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -254,6 +255,28 @@ def test_a_broken_manifest_is_refused(tmp_path: Path, text: str, message: str) -
         m = Manifest.load(path)
         sources.all(m)
         snapshots.for_skill(m, "x")
+
+
+@pytest.mark.parametrize(
+    ("make", "message"),
+    [
+        pytest.param(lambda p: p.mkdir(), "could not be read (Is a directory)", id="a-folder"),
+        pytest.param(
+            lambda p: p.write_bytes('name = "caf\u00e9"'.encode("latin-1")),
+            "is not UTF-8 text",
+            id="not-utf8",
+        ),
+    ],
+)
+def test_a_manifest_that_cannot_be_read_is_refused(
+    tmp_path: Path, make: Callable[[Path], object], message: str
+) -> None:
+    path = tmp_path / "pile.toml"
+    make(path)
+
+    with pytest.raises(Refusal) as raised:
+        Manifest.load(path)
+    assert raised.value.message == f"The manifest {path} {message}."
 
 
 def test_a_broken_manifest_stops_add_cleanly(run: RunCli, home: Path, tmp_path: Path) -> None:

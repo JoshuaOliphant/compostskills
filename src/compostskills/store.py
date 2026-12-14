@@ -14,6 +14,7 @@ Snapshots live under `<home>/snapshots/<hex>/` and are checked against their id 
 are read, so a file changed by hand after the snapshot was taken is caught, never used.
 """
 
+import errno
 import hashlib
 import os
 import re
@@ -98,6 +99,16 @@ def _read(folder: Path, path: Path) -> bytes:
         raise UnsafePath(_rel(folder, path), "could not be read") from None
 
 
+def _target(path: Path, rel: str) -> Path:
+    """Where the link at `path` leads. A loop is refused on every Python: 3.12 would raise."""
+    try:
+        return Path(os.path.realpath(path, strict=True))
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise UnsafePath(rel, "is a link that loops") from None
+        return path.resolve()  # leads to nothing: refused below as not a regular file
+
+
 def _files(folder: Path) -> list[tuple[str, Path]]:
     """`(relative path, path)` for every file to snapshot, sorted, after checking the tree."""
     if folder.is_symlink():
@@ -112,11 +123,13 @@ def _files(folder: Path) -> list[tuple[str, Path]]:
         here = Path(dirpath)
         dirnames[:] = sorted(d for d in dirnames if d not in IGNORED_FOLDERS)
         for name in [*dirnames, *filenames]:
+            if name in IGNORED_FILES or name in IGNORED_FOLDERS:
+                continue  # never stored, so where it leads doesn't matter (a worktree's .git)
             path = here / name
             rel = _rel(folder, path)
             check_relpath(rel)
             if path.is_symlink():
-                target = path.resolve()
+                target = _target(path, rel)
                 if not target.is_relative_to(root):
                     raise UnsafePath(rel)
                 if IGNORED_FOLDERS.intersection(target.relative_to(root).parts):
@@ -189,6 +202,7 @@ class Store:
                 dest.chmod(0o755 if _executable(folder, path) else 0o644)
             if snapshot_id(staging) != sid:  # the folder changed while it was being copied
                 raise Refusal(f"{folder} changed while it was being stored. Nothing was added.")
+            staging.chmod(0o755)  # mkdtemp makes it private; snapshots are read like any folder
             try:
                 staging.rename(self._path(sid))
             except OSError:

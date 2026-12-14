@@ -19,12 +19,17 @@ class ClaudeCode:
         for label, root in places:
             place = f"{TOOL}, {label}"
             result.places_looked.append(f"{place} ({root})")
-            for folder in skill_folders(root):
+            try:
+                folders = skill_folders(root)
+            except OSError:
+                result.notes.append(f"{place} could not be read ({root}).")
+                continue
+            for folder in folders:
                 skill = InstalledSkill(folder.name, TOOL, place, folder, origin=None)
                 result.skills.append(skill)
         result.places_looked.append(f"{TOOL}, plugins (listed by the claude command)")
         try:
-            result.skills += claude_plugins.plugin_skills(env)
+            result.skills += claude_plugins.plugin_skills(env, result.notes)
         except claude_plugins.ClaudeCliMissing:
             result.notes.append(
                 "Plugin skills could not be read: the Claude Code CLI (claude) was not found."
