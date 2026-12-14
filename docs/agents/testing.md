@@ -43,8 +43,8 @@ plain `uv run` has pytest, ruff and pyright.
 Smoke command: `scripts/smoke`. It runs `compostskills scan` against a throwaway home holding one
 skill, then `compostskills add --path` on that skills folder, then `compostskills add acme/skills` against a
 local repo standing in for GitHub, then `compostskills remix` and `compostskills lineage` on the
-local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, and exits non-zero when a skill isn't listed, no snapshot is kept, or lineage doesn't
-show an unchanged and an added section. Later slices extend it as commands land.
+local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, and exits non-zero when a skill isn't listed, no snapshot is kept, lineage doesn't
+show an unchanged and an added section, status shows no card for the changed section, or the local source isn't shown as having no upstream to watch. Later slices extend it as commands land.
 
 | Feature | How to reach it | Expected result |
 |---|---|---|

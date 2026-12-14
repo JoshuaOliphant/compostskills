@@ -3,8 +3,9 @@
 For a GitHub source whose upstream has moved, the new version's skills are stored as snapshots
 and recorded as the source's pending version. Each remix taken from the source is compared,
 section by section, between the snapshot it came from and the same skill at the new version.
-A section that changed becomes an update card. Every other changed file in the repo, outside
-the skills that fed a remix, is listed once as a change that feeds nothing of yours.
+A section that changed becomes an update card. Any other change inside a skill that fed a remix
+(a section added, removed, or one no remix took) gets a note, so none is dropped. Every other
+changed file in the repo is listed once as a change that feeds nothing of yours.
 """
 
 import difflib
@@ -14,11 +15,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from compostskills import lineage, pending, remixes, sections, skills, snapshots, upstream
+from compostskills import lineage, pending, remixes, sections, snapshots, upstream
 from compostskills.context import Context
 from compostskills.errors import Refusal
 from compostskills.manifest import Manifest
 from compostskills.remixes import Remix
+from compostskills.sections import SKILL_FILE
 from compostskills.sources import Source
 from compostskills.store import IGNORED_FILES, SnapshotId, Store, UnsafePath
 
@@ -79,14 +81,18 @@ def _is_text(text: str) -> bool:
 
 
 def _diff(skill: str, old: str, new: str, now_runs: bool | None) -> str:
+    """Upstream's change to one section. `now_runs` is set when whether the file can run changed."""
+    ran = (
+        []
+        if now_runs is None
+        else [f"Whether the file can run changed: it {'now can' if now_runs else 'no longer can'}."]
+    )
     if old == new:
-        return (
-            "Only whether the file can run changed: it now can."
-            if now_runs
-            else "Only whether the file can run changed: it no longer can."
-        )
+        return ran[0]
     if not (_is_text(old) and _is_text(new)):
-        return "The file's bytes changed. They are not text, so no lines are shown."
+        return "\n".join(
+            [*ran, "The file's bytes changed. They are not text, so no lines are shown."]
+        )
     lines = difflib.unified_diff(
         old.splitlines(),
         new.splitlines(),
@@ -94,7 +100,7 @@ def _diff(skill: str, old: str, new: str, now_runs: bool | None) -> str:
         f"{skill} upstream now",
         lineterm="",
     )
-    return "\n".join(lines)
+    return "\n".join([*ran, *lines])
 
 
 def cards_for_remix(
@@ -114,18 +120,13 @@ def cards_for_remix(
         if o.snapshot != old_sid or o.source_key not in before or o.source_key not in after:
             continue  # from another snapshot, or no longer in the new one (OLI-444's cards)
         old_text, new_text = before[o.source_key], after[o.source_key]
-        code: list[str] = []
-        now_runs: bool | None = None
-        if o.source_key.startswith(sections.FILE_PREFIX):
-            rel = o.source_key.removeprefix(sections.FILE_PREFIX)
-            ran, runs = _executable(old, rel), _executable(new, rel)
-            if old_text == new_text and ran == runs:
-                continue
-            now_runs = runs
-            if code_flag(rel, added=False, executable=ran or runs):
-                code.append(rel)
-        elif old_text == new_text:
-            continue
+        is_file = o.source_key.startswith(sections.FILE_PREFIX)
+        rel = o.source_key.removeprefix(sections.FILE_PREFIX) if is_file else SKILL_FILE
+        ran, runs = _executable(old, rel), _executable(new, rel)
+        if old_text == new_text and (ran == runs or not is_file):
+            continue  # SKILL.md's own mode is one note for the skill, not a card per section
+        now_runs = runs if is_file and ran != runs else None
+        code = [rel] if code_flag(rel, added=False, executable=ran or runs) else []
         cards.append(
             UpdateCard(
                 source=source,
@@ -140,6 +141,36 @@ def cards_for_remix(
             )
         )
     return cards
+
+
+def _uncovered(skill: str, old: Path, new: Path, carded: set[str]) -> list[str]:
+    """A note for each change between two versions of a fed skill that no card shows.
+
+    That is a section added or removed upstream, a section no remix took, and a change to whether
+    SKILL.md can run. Added and removed sections become cards of their own in OLI-444.
+    """
+    before = {s.key: s.text for s in sections.split(old)}
+    after = {s.key: s.text for s in sections.split(new)}
+    notes: list[str] = []
+    for key in dict.fromkeys([*before, *after]):
+        is_file = key.startswith(sections.FILE_PREFIX)
+        rel = key.removeprefix(sections.FILE_PREFIX)
+        ran = is_file and key in before and _executable(old, rel)
+        runs = is_file and key in after and _executable(new, rel)
+        if key in carded or (before.get(key) == after.get(key) and ran == runs):
+            continue
+        if key not in after:
+            what, code = "was removed upstream", False
+        elif key not in before:
+            what, code = "is new upstream", is_file and code_flag(rel, added=True, executable=runs)
+        else:
+            what = "changed upstream, in a part no remix of yours took"
+            code = is_file and code_flag(rel, added=False, executable=ran or runs)
+        notes.append(f"{skill}: {rel} {what}." + (" It adds or changes code." if code else ""))
+    if _executable(old, SKILL_FILE) != _executable(new, SKILL_FILE):
+        can = "now can" if _executable(new, SKILL_FILE) else "no longer can"
+        notes.append(f"{skill}: whether {SKILL_FILE} can run changed: it {can}. It is code.")
+    return notes
 
 
 def _tree(root: Path) -> dict[str, tuple[str, bytes | str, bool]]:
@@ -173,54 +204,74 @@ def _feeds_nothing(old: Path, new: Path, fed: set[str]) -> list[str]:
     )
 
 
-def _keep_all(
-    store: Store, repo: str, version: str, tree: Path
-) -> list[tuple[skills.Found, SnapshotId]]:
-    """Store every skill in the repo's tree at `version`.
+def _keep(
+    store: Store, repo: str, version: str, tree: Path, wanted: dict[str, str]
+) -> dict[str, tuple[str, SnapshotId]]:
+    """Store each skill in `wanted` (path to name) that is still in the repo's tree at `version`.
 
-    A tree that can't be read as skills is reported like an upstream that can't be reached.
+    Only the skills the source was taken for are read, so the rest of the repo can hold anything.
+    A wanted skill that can't be stored safely is reported like an upstream that can't be reached.
     """
-    at = f"version {version[:12]}"
-    try:
-        found = skills.named(tree, repo.partition("/")[2])
-    except skills.DuplicateSkill as duplicate:
-        raise upstream.UpstreamUnreachable(repo, f"at {at}, {duplicate.reason}") from None
-    kept: list[tuple[skills.Found, SnapshotId]] = []
-    for f in found:
-        try:
-            kept.append((f, store.keep(f.folder, f.name)[0]))
-        except UnsafePath as unsafe:
-            what = (
-                f"skill '{f.name}'" if unsafe.path == "." else f"{unsafe.path} in skill '{f.name}'"
+    kept: dict[str, tuple[str, SnapshotId]] = {}
+    for path, name in wanted.items():
+        if Path(path).is_absolute() or ".." in Path(path).parts:
+            raise Refusal(f"The skill '{name}' is recorded at {path}, which is outside its source.")
+        folder = tree / path
+        under = [p for p in [folder, *folder.parents] if p != tree and tree in p.parents]
+        if any(p.is_symlink() for p in under[1:]):
+            raise upstream.UpstreamUnreachable(
+                repo, f"at version {version[:12]}, skill '{name}' sits under a link"
             )
-            raise upstream.UpstreamUnreachable(repo, f"at {at}, {what} {unsafe.why}") from None
+        if not (folder / SKILL_FILE).is_file():
+            continue
+        try:
+            kept[path] = (name, store.keep(folder, name)[0])
+        except UnsafePath as unsafe:
+            what = f"skill '{name}'" if unsafe.path == "." else f"{unsafe.path} in skill '{name}'"
+            raise upstream.UpstreamUnreachable(
+                repo, f"at version {version[:12]}, {what} {unsafe.why}"
+            ) from None
     return kept
 
 
 def check_source(ctx: Context, m: Manifest, store: Store, source: Source) -> SourceReport:
     """What changed upstream of `source` since its recorded version.
 
-    Records the pending version as a side effect when the upstream has moved.
+    Records the pending version as a side effect when the upstream has moved, and clears it when
+    the upstream is back at the recorded version. Anything that stops the check, from the
+    upstream or from the manifest and store, is reported as the source's one line.
     """
     adapter = upstream.adapter_for(source, ctx)
     if adapter is None or source.repo is None or source.version is None:
         return SourceReport(source.name, "local", [], [], None)
-    repo = source.repo
     try:
-        version = adapter.current_version(repo)
+        version = adapter.current_version(source.repo)
         if version == source.version:
+            pending.clear(m, source.name)
             return SourceReport(source.name, "up_to_date", [], [], None, source.version)
-        new_tree = adapter.fetch(repo, version)
-        old_tree = adapter.fetch(repo, source.version)
-        kept = _keep_all(store, repo, version, new_tree)
-    except upstream.UpstreamUnreachable as unreachable:
-        return SourceReport(source.name, "unreachable", [], [], unreachable.message, source.version)
-    pending.record(m, pending.Pending(source.name, version, {f.name: sid for f, sid in kept}))
-    at_path = {f.path: (f, sid) for f, sid in kept}
+        old_tree = adapter.fetch(source.repo, source.version)
+        new_tree = adapter.fetch(source.repo, version)
+        return _compare(ctx, m, store, source, (source.repo, version), old_tree, new_tree)
+    except Refusal as stopped:
+        return SourceReport(source.name, "unreachable", [], [], stopped.message, source.version)
+
+
+def _compare(
+    ctx: Context,
+    m: Manifest,
+    store: Store,
+    source: Source,
+    moved_to: tuple[str, str],
+    old_tree: Path,
+    new_tree: Path,
+) -> SourceReport:
+    """Cards, notes and the rest for a source whose upstream (repo, version) has moved."""
+    repo, version = moved_to
     records = {r.id: r for r in snapshots.for_source(m, source.name)}
+    kept = _keep(store, repo, version, new_tree, {r.path: r.skill for r in records.values()})
     cards: list[UpdateCard] = []
     notes: list[str] = []
-    fed: set[str] = set()
+    carded: dict[tuple[SnapshotId, str], set[str]] = {}
     for r in remixes.all(m, ctx.home):
         if r.source != source.name:
             continue
@@ -231,22 +282,37 @@ def check_source(ctx: Context, m: Manifest, store: Store, source: Source) -> Sou
                     f"Remix '{r.name}' came from snapshot {old_sid}, which the manifest "
                     f"{m.path} does not record for source '{source.name}'."
                 )
-            fed.add(record.path)
-            if record.path not in at_path:
+            shown = carded.setdefault((old_sid, record.path), set())
+            if record.path not in kept:
                 notes.append(
                     f"{record.skill}, which remix '{r.name}' came from, is no longer at "
                     f"{record.path} upstream."
                 )
                 continue
-            f, new_sid = at_path[record.path]
-            old = store.get(old_sid, record.skill)
-            new = store.get(new_sid, f.name)
-            cards += cards_for_remix(r, old, new, old_sid, new_sid, source.name)
+            new_name, new_sid = kept[record.path]
+            made = cards_for_remix(
+                r,
+                store.get(old_sid, record.skill),
+                store.get(new_sid, new_name),
+                old_sid,
+                new_sid,
+                source.name,
+            )
+            cards += made
+            shown.update(c.section for c in made)
+    for (old_sid, path), shown in carded.items():
+        if path in kept:
+            name, new_sid = kept[path]
+            old = store.get(old_sid, records[old_sid].skill)
+            notes += _uncovered(name, old, store.get(new_sid, name), shown)
+    pending.record(
+        m, pending.Pending(source.name, version, {name: sid for name, sid in kept.values()})
+    )
     return SourceReport(
         source.name,
         "changed",
         cards,
-        _feeds_nothing(old_tree, new_tree, fed),
+        _feeds_nothing(old_tree, new_tree, {path for _, path in carded}),
         None,
         source.version,
         version,

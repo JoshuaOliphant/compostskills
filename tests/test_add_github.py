@@ -21,29 +21,6 @@ from tests.fixtures.repos import MIT, commit, git, make_repo
 SKILL = "---\nname: x\ndescription: x skill\n---\n# Steps\n"
 
 
-@pytest.fixture
-def upstreams(tmp_path: Path) -> Path:
-    return tmp_path / "upstreams"
-
-
-@pytest.fixture
-def home(tmp_path: Path) -> Path:
-    return tmp_path / "cs-home"
-
-
-@pytest.fixture
-def run(run_cli: RunCli, home: Path, upstreams: Path) -> RunCli:
-    def run_in_home(*argv: str, env: dict[str, str] | None = None):
-        base = {
-            "COMPOSTSKILLS_HOME": str(home),
-            "COMPOSTSKILLS_GITHUB_BASE": f"file://{upstreams}",
-            "PATH": os.environ["PATH"],
-        }
-        return run_cli(*argv, env=base | (env or {}))
-
-    return run_in_home
-
-
 def adapter(tmp_path: Path, upstreams: Path, **env: str) -> GitHubAdapter:
     return GitHubAdapter(
         tmp_path / "cache", f"file://{upstreams}/", env={"PATH": os.environ["PATH"]} | env

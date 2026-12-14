@@ -1,6 +1,7 @@
 """Shared fixtures: run the CLI in-process against a temporary home, never the real ~/.claude."""
 
 import io
+import os
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -38,6 +39,32 @@ def run_cli(user_home: Path) -> RunCli:
         return CliResult(code, out.getvalue(), err.getvalue())
 
     return run
+
+
+@pytest.fixture
+def upstreams(tmp_path: Path) -> Path:
+    """Where fixture repos live; the CLI reads GitHub from here, never the network."""
+    return tmp_path / "upstreams"
+
+
+@pytest.fixture
+def home(tmp_path: Path) -> Path:
+    return tmp_path / "cs-home"
+
+
+@pytest.fixture
+def run(run_cli: RunCli, home: Path, upstreams: Path) -> RunCli:
+    """`run_cli` with a temporary compostskills home and GitHub served from `upstreams`."""
+
+    def run_in_home(*argv: str, env: dict[str, str] | None = None) -> CliResult:
+        base = {
+            "COMPOSTSKILLS_HOME": str(home),
+            "COMPOSTSKILLS_GITHUB_BASE": f"file://{upstreams}",
+            "PATH": os.environ["PATH"],
+        }
+        return run_cli(*argv, env=base | (env or {}))
+
+    return run_in_home
 
 
 def make_skill(root: Path, name: str, body: str = "") -> Path:

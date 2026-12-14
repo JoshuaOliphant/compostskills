@@ -42,8 +42,7 @@ class DuplicateSkill(Refusal):
     """Two skills in one source share a name, so neither can be told apart."""
 
     def __init__(self, name: str, first: str, second: str) -> None:
-        self.reason = f"two skills are both named '{name}' ({first} and {second})"
-        super().__init__(f"{self.reason[0].upper()}{self.reason[1:]}.")
+        super().__init__(f"Two skills are both named '{name}' ({first} and {second}).")
 
 
 @dataclass(frozen=True)

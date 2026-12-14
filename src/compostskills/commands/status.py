@@ -34,7 +34,7 @@ def _show(report: drift.SourceReport, ctx: Context) -> None:
         print(f"{report.source}: no upstream to watch", file=out)
         return
     if report.state == "unreachable":
-        print(f"{report.source}: {report.error}", file=out)
+        print(f"{report.source}: {report.error}", file=ctx.err)
         return
     old = (report.version or "")[:12]
     if report.state == "up_to_date":
@@ -66,8 +66,8 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         return OK
     store = Store(ctx.home)
     reports = [drift.check_source(ctx, m, store, s) for s in found]
-    if any(r.state == "changed" for r in reports):
-        m.save()
+    if any(r.state in ("changed", "up_to_date") for r in reports):
+        m.save()  # a pending version recorded, or one cleared
     for report in reports:
         _show(report, ctx)
     return PARTIAL if any(r.state == "unreachable" for r in reports) else OK
