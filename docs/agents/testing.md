@@ -44,8 +44,8 @@ plain `uv run` has pytest, ruff and pyright.
 Smoke command: `scripts/smoke`. It runs `compostskills scan` against a throwaway home holding one
 skill, then `compostskills add --path` on that skills folder, then `compostskills add acme/skills` against a
 local repo standing in for GitHub, then `compostskills remix` and `compostskills lineage` on the
-local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, and exits non-zero when a skill isn't listed, no snapshot is kept, lineage doesn't
-show an unchanged and an added section, status shows no card for the changed section, or the local source isn't shown as having no upstream to watch. Later slices extend it as commands land.
+local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, then `compostskills install` of the remix into Claude Code, and exits non-zero when a skill isn't listed, no snapshot is kept, lineage doesn't
+show an unchanged and an added section, status shows no card for the changed section, the local source isn't shown as having no upstream to watch, or the installed remix or its NOTICE is missing. Later slices extend it as commands land.
 
 | Feature | How to reach it | Expected result |
 |---|---|---|
@@ -54,6 +54,7 @@ show an unchanged and an added section, status shows no card for the changed sec
 | add from GitHub | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add owner/repo` | each skill listed; the source records its version and license |
 | add --from | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add --path <edited copy> --from owner/repo/<path to skill>`, then `uv run compostskills lineage <folder name>` | the upstream skill listed with its snapshot id; a remix named for the folder, matching sections unchanged, the rest edited or yours |
 | status | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills status`, after a new version upstream | one update card per changed section a remix took, edited or not and any code named; other changes inside a skill a remix came from as one-line notes, naming code; changes elsewhere under "Changes that feed nothing of yours"; a local source as "no upstream to watch"; a source it can't check as one line on stderr, with exit 2 |
+| install | `HOME=<tmp> COMPOSTSKILLS_HOME=<tmp> uv run compostskills install <remix> --tool claude-code [--project <folder>] [--replace]` | the remix's files in `<home or project>/.claude/skills/<remix>` with a NOTICE naming each source and its license and a `.compostskills.json` marker; a folder compostskills didn't install, or one changed since, refused unless `--replace`, which keeps it as a snapshot first |
 | remix and lineage | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills remix <skill> --as <name>`, edit `<tmp>/remixes/<name>/SKILL.md`, then `uv run compostskills lineage <name>` | each section listed as unchanged, edited, yours, removed from your remix, or no longer in your remix |
 
 ## Coverage

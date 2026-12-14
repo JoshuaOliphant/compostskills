@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from compostskills.errors import Refusal
 
@@ -31,10 +31,39 @@ def skill_folders(root: Path) -> list[Path]:
     return sorted(p for p in root.iterdir() if p.is_dir() and (p / "SKILL.md").is_file())
 
 
+@dataclass(frozen=True)
+class Place:
+    """Where a skill is installed: the person's own skills, or one project's."""
+
+    kind: Literal["personal", "project"]
+    project: Path | None = None
+
+    def label(self) -> str:
+        return "personal" if self.kind == "personal" else f"project {self.project}"
+
+
 class ToolAdapter(Protocol):
     name: str
+    title: str  # the tool's name as a person knows it
+    reserved: frozenset[str]  # file names an install writes, which a remix can't hold
 
     def find(self, user_home: Path, projects: list[Path], env: Mapping[str, str]) -> ScanResult: ...
+
+    def skill_folder(self, user_home: Path, place: Place, name: str) -> Path:
+        """Where the skill `name` is installed at `place`."""
+        ...
+
+    def owns(self, folder: Path) -> bool:
+        """Whether compostskills installed `folder`: true only when its marker file is there."""
+        ...
+
+    def edited(self, folder: Path) -> bool:
+        """Whether a folder compostskills installed was changed since, or can't be checked."""
+        ...
+
+    def install(self, src: Path, dest: Path, notice: str, marker: dict[str, str]) -> None:
+        """Make `dest` match `src` exactly, plus a NOTICE and the marker, whole or not at all."""
+        ...
 
 
 def _registry() -> dict[str, ToolAdapter]:

@@ -55,10 +55,23 @@ From a checkout: `uv run compostskills scan`.
   records the version it compared against, for rulings later, and moves nothing on by itself.
   A source it can't check takes one line on stderr, the rest still show, and it exits 2.
   compostskills never runs a file it fetched.
+- `compostskills install <remix> --tool claude-code [--project <folder>] [--replace]` writes a
+  remix into Claude Code's skills: your personal skills in `~/.claude/skills/<remix>`, or a
+  project's in `<folder>/.claude/skills/<remix>`. Beside the remix's files it writes a `NOTICE`
+  naming each source the remix came from, its license and copyright line (with the MIT text when
+  a source is MIT; a remix's own `NOTICE` follows it), and a `.compostskills.json` marker. Run it
+  again after editing the remix and the installed copy matches it, files you deleted included;
+  nothing else in the folder changes. It never writes over a folder compostskills didn't install,
+  or one it installed that was changed since: with `--replace` it first keeps that folder as a
+  snapshot of a local source named `replaced:<tool>:<place>:<remix>`, so it can be restored. A
+  link or a file where the skill would go, or a folder holding a `.git`, is never replaced. Files
+  that can run are copied like any other file and never run. An unknown tool is refused with the
+  list of supported tools. Copying `~/.compostskills` to another computer and installing there
+  gives the same folder.
 
 Everything compostskills keeps lives in `~/.compostskills`, or in the folder `COMPOSTSKILLS_HOME`
 names: snapshots in `snapshots/`, downloaded repos in `cache/upstream/`, remixes in `remixes/`,
-and each source, the snapshots taken from it and each remix's lineage in `pile.toml`, under its
+and each source, the snapshots taken from it, each remix's lineage and each install in `pile.toml`, under its
 `[compostskills]` table. Anything else in `pile.toml` (compost's own settings) is left as it was.
 
 `compostskills --manifest <path> <command>` uses another `pile.toml`, such as compost's own,

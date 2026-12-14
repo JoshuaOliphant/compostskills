@@ -148,6 +148,14 @@ def files(folder: Path) -> list[tuple[str, Path]]:
     return sorted(found)
 
 
+def holds_unkept(folder: Path) -> bool:
+    """Whether `folder` holds anything named `.git`, which a snapshot never stores."""
+    for _dirpath, dirnames, filenames in os.walk(folder):
+        if IGNORED_FOLDERS.intersection(dirnames) or IGNORED_FOLDERS.intersection(filenames):
+            return True
+    return False
+
+
 def check_tree(folder: Path) -> None:
     """Refuse a skill folder holding a link that leads outside it, or anything not a plain file."""
     files(folder)
@@ -161,9 +169,12 @@ def _executable(folder: Path, path: Path) -> bool:
     return bool(mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
 
 
-def snapshot_id(folder: Path) -> SnapshotId:
+def snapshot_id(folder: Path, leave_out: frozenset[str] = frozenset()) -> SnapshotId:
+    """The id of `folder`'s files, less any whose relative path is in `leave_out`."""
     listing = hashlib.sha256()
     for rel, path in files(folder):
+        if rel in leave_out:
+            continue
         digest = hashlib.sha256(read(folder, path)).hexdigest()
         flag = "x" if _executable(folder, path) else "-"
         listing.update(f"{rel}\0{flag}\0{digest}\n".encode())
