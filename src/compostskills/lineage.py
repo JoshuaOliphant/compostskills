@@ -32,9 +32,12 @@ def classify(r: Remix) -> list[Entry]:
     try:
         current = sections.split(r.folder)
     except UnsafePath as unsafe:
-        what = f"its folder {r.folder}" if unsafe.path == "." else f"{unsafe.path} in {r.folder}"
+        if unsafe.path == ".":
+            what, fix = f"its folder {r.folder}", "Put the folder itself back in its place"
+        else:
+            what, fix = f"{unsafe.path} in {r.folder}", "Fix or remove that file"
         raise Refusal(
-            f"Can't read remix '{r.name}': {what} {unsafe.why}. Fix or remove it, then try again."
+            f"Can't read remix '{r.name}': {what} {unsafe.why}. {fix}, then try again."
         ) from None
     where = {s.key: i for i, s in enumerate(current)}
     origins = {o.key: o for o in r.origins}

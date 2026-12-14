@@ -92,7 +92,8 @@ def _rel(folder: Path, path: str | os.PathLike[str]) -> str:
     return Path(path).relative_to(folder).as_posix()
 
 
-def _read(folder: Path, path: Path) -> bytes:
+def read(folder: Path, path: Path) -> bytes:
+    """The bytes of `path` in `folder`, refused as unsafe when they can't be read."""
     try:
         return path.read_bytes()
     except OSError:
@@ -163,7 +164,7 @@ def _executable(folder: Path, path: Path) -> bool:
 def snapshot_id(folder: Path) -> SnapshotId:
     listing = hashlib.sha256()
     for rel, path in files(folder):
-        digest = hashlib.sha256(_read(folder, path)).hexdigest()
+        digest = hashlib.sha256(read(folder, path)).hexdigest()
         flag = "x" if _executable(folder, path) else "-"
         listing.update(f"{rel}\0{flag}\0{digest}\n".encode())
     return SnapshotId(PREFIX + listing.hexdigest())
@@ -198,7 +199,7 @@ class Store:
             for rel, path in files(folder):
                 dest = staging / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(_read(folder, path))
+                dest.write_bytes(read(folder, path))
                 dest.chmod(0o755 if _executable(folder, path) else 0o644)
             if snapshot_id(staging) != sid:  # the folder changed while it was being copied
                 raise Refusal(f"{folder} changed while it was being stored. Nothing was added.")

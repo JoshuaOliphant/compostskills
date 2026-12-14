@@ -411,6 +411,7 @@ def test_lineage_refuses_a_remix_whose_folder_is_a_link(
 
     assert result.code == REFUSED
     assert f"Can't read remix 'mine': its folder {folder} is a link to a folder." in result.err
+    assert "Put the folder itself back in its place" in result.err
 
 
 def test_lineage_refuses_a_file_it_cannot_read(
@@ -428,7 +429,7 @@ def test_lineage_refuses_a_file_it_cannot_read(
     result = run("lineage", "mine")
 
     assert result.code == REFUSED
-    assert f"scripts/run.sh in {mine.parent} could not be read" in result.err
+    assert f"scripts/run.sh in {mine.parent} could not be read. Fix or remove" in result.err
 
 
 def test_the_record_keeps_lineage_under_the_remix(run: RunCli, mine: Path, home: Path) -> None:
