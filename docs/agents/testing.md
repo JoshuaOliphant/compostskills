@@ -9,6 +9,10 @@ plain `uv run` has pytest, ruff and pyright.
   in-process with a temporary `HOME` and captured output; `user_home` is that home;
   `make_skill` writes a skill folder.
 - Sample skills, plugins and upstream repos used as input live in `tests/fixtures/`.
+  `tests/fixtures/fake_claude/claude` stands in for the Claude Code CLI: it prints the files named
+  by `FAKE_CLAUDE_PLUGINS` and `FAKE_CLAUDE_MARKETPLACES`, and fails with `FAKE_CLAUDE_FAIL`.
+- Delete `__pycache__` before trusting a run after a same-length edit made within one second:
+  Python's bytecode check is mtime plus size, and a stale `.pyc` will run the old line.
 - Each acceptance criterion AC-N maps to a test node id or parametrize id, recorded in the
   issue's AC table.
 - Tests touch no network and no real home directory: upstream repos are local fixture git repos,
@@ -30,11 +34,13 @@ plain `uv run` has pytest, ruff and pyright.
 ## Run
 
 Smoke command: `scripts/smoke`. It runs `compostskills scan` against a throwaway home holding one
-skill and exits non-zero when the skill isn't listed. Later slices extend it as commands land.
+skill, then `compostskills add --path` on that skills folder, and exits non-zero when the skill
+isn't listed or no snapshot is kept. Later slices extend it as commands land.
 
 | Feature | How to reach it | Expected result |
 |---|---|---|
 | scan | `HOME=<tmp> uv run compostskills scan` | each skill listed with its place and origin |
+| add | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills add --path <folder>` | each skill listed with its snapshot id; `pile.toml` records the source |
 
 ## Coverage
 
