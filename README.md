@@ -37,6 +37,7 @@ snapshots taken from it in `pile.toml`, under its
 `[compostskills]` table. Anything else in `pile.toml` (compost's own settings) is left as it was.
 
 `compostskills --manifest <path> <command>` uses another `pile.toml`, such as compost's own,
-which must already exist. compostskills keeps every other line of the file byte for byte and in
-order, writes its own `[compostskills]` tables at the end of the file, and refuses to save if the
-rest of the file would read back differently. compost's `pile.py` still reads the file.
+which must already exist. compostskills keeps every other line of the file as it was and in order
+(adding at most a missing final line ending and one blank line), writes its own `[compostskills]`
+tables at the end of the file, and refuses to save if the rest of the file would read back
+differently. compost's `pile.py` still reads the file.

@@ -2,8 +2,9 @@
 
 Everything compostskills owns sits under one top-level `[compostskills]` table, as arrays of
 tables (`[[compostskills.source]]`, `[[compostskills.snapshot]]`, ...). `save` keeps every other
-line of the file as it was read, byte for byte and in order, and writes compostskills' tables
-fresh at the end of the file. Before writing, it reads the result back and refuses, writing
+line of the file as it was read and in order (only giving a last line its missing line ending,
+and one blank line before compostskills' part), and writes compostskills' tables fresh at the
+end of the file. Before writing, it reads the result back and refuses, writing
 nothing, unless everything outside `[compostskills]` means what it meant before. compost's own
 `pile.py` ignores the `[compostskills]` table, so it still loads the file.
 """
@@ -165,21 +166,21 @@ def _without_ours(text: str) -> str:
     belong to whatever follows, so a comment above a later table of compost's stays with it.
     """
     kept: list[str] = []
-    trailing: list[str] = []  # comment and blank lines inside one of ours, not yet placed
+    unplaced: list[str] = []
     ours = False
     for line in _LINE.findall(text):
         if _HEADER.match(line):
             ours = bool(_OURS.match(line))
             if not ours:
-                kept += trailing
-                trailing = []
+                kept += unplaced
+                unplaced = []
         if not ours:
             kept.append(line)
         elif not line.strip() or line.lstrip().startswith("#"):
-            trailing.append(line)
+            unplaced.append(line)
         else:
-            trailing = []
-    return "".join(kept + trailing)
+            unplaced = []
+    return "".join(kept + unplaced)
 
 
 def _table(item: dict[str, Any]) -> Table:
