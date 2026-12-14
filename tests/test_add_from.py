@@ -9,9 +9,8 @@ from compostskills import remixes, snapshots, sources
 from compostskills.errors import OK, REFUSED
 from compostskills.manifest import Manifest
 from compostskills.store import Store
-from tests.conftest import RunCli, make_skill
-from tests.fixtures.repos import commit, git, make_repo
-from tests.test_add_github import MIT
+from tests.conftest import RunCli, make_skill, tree_state
+from tests.fixtures.repos import MIT, commit, git, make_repo
 
 FRONT = "---\nname: alpha\ndescription: alpha skill\n---\n"
 UPSTREAM = FRONT + "Read me first.\n# Steps\nDo it.\n# Next moves\nThen.\n# Their extra\nX.\n"
@@ -67,10 +66,6 @@ def alpha(user_home: Path) -> Path:
     return folder
 
 
-def state(folder: Path) -> list[tuple[str, bytes]]:
-    return sorted((str(p.relative_to(folder)), p.read_bytes()) for p in folder.rglob("*"))
-
-
 def link(run: RunCli, alpha: Path, *extra: str):
     return run("add", "--path", str(alpha), "--from", "acme/skills/skills/alpha", *extra)
 
@@ -79,7 +74,7 @@ def test_a_loose_skill_is_linked_to_where_it_came_from(
     run: RunCli, repo: Path, alpha: Path, home: Path
 ) -> None:  # AC-34
     version = git(repo, "rev-parse", "HEAD")
-    before = state(alpha)
+    before = tree_state(alpha)
 
     result = link(run, alpha)
 
@@ -94,8 +89,8 @@ def test_a_loose_skill_is_linked_to_where_it_came_from(
         "acme/skills",
         home / "remixes" / "alpha",
     )
-    assert state(remix.folder) == before
-    assert state(alpha) == before
+    assert tree_state(remix.folder) == before
+    assert tree_state(alpha) == before
     assert result.out.splitlines() == [
         f"Added 'acme/skills' from acme/skills at version {version[:12]}, license MIT:",
         f"  alpha  {record.id}",
@@ -109,25 +104,10 @@ def test_a_loose_skill_is_linked_to_where_it_came_from(
         "  intro: from alpha, unchanged",
         "  Steps: from alpha, edited",
         "  Next moves: from alpha, unchanged",
+        "  Their extra: from alpha, no longer in your remix",
         "  My notes: yours",
         "  file:notes.md: yours",
         "  file:run.sh: from alpha, unchanged",
-    ]
-
-
-def test_only_sections_the_folder_shares_with_upstream_have_an_origin(
-    run: RunCli, repo: Path, alpha: Path, home: Path
-) -> None:
-    assert link(run, alpha).code == OK
-
-    remix = remixes.get(Manifest.load(home / "pile.toml"), home, "alpha")
-
-    assert [o.key for o in remix.origins] == [
-        "frontmatter",
-        "intro",
-        "Steps",
-        "Next moves",
-        "file:run.sh",
     ]
 
 
@@ -173,7 +153,8 @@ def test_from_needs_a_folder_and_no_repo(
 @pytest.mark.parametrize(
     "text",
     [
-        pytest.param("acme/skills", id="no-path"),
+        pytest.param("acme", id="no-repo"),
+        pytest.param("acme corp/skills/alpha", id="not-a-repo"),
         pytest.param("acme/skills/../alpha", id="dot-dot"),
         pytest.param("acme//skills/alpha", id="empty-part"),
         pytest.param("acme/skills/./alpha", id="dot"),
@@ -205,7 +186,7 @@ def test_from_links_one_skill_folder(run: RunCli, repo: Path, tmp_path: Path, ho
     [
         pytest.param("skills/beta", id="no-such-folder"),
         pytest.param("skills", id="a-folder-without-skill-md"),
-        pytest.param("out/alpha", id="through-a-link-out-of-the-repo"),
+        pytest.param("out/alpha", id="through-a-symlink-out-of-the-repo"),
     ],
 )
 def test_the_upstream_path_must_be_a_skill_in_the_repo(
@@ -223,7 +204,7 @@ def test_the_upstream_path_must_be_a_skill_in_the_repo(
     assert not (home / "snapshots").exists()
 
 
-def test_a_link_out_of_the_local_folder_is_refused(
+def test_a_symlink_out_of_the_local_folder_is_refused(
     run: RunCli, repo: Path, alpha: Path, home: Path, tmp_path: Path
 ) -> None:
     (tmp_path / "secret").write_text("x\n")
@@ -236,7 +217,7 @@ def test_a_link_out_of_the_local_folder_is_refused(
     assert not home.exists()
 
 
-def test_a_link_out_of_the_upstream_skill_is_refused(
+def test_a_symlink_out_of_the_upstream_skill_is_refused(
     run: RunCli, repo: Path, alpha: Path, home: Path
 ) -> None:
     (repo / "skills" / "alpha" / "license").symlink_to("../../LICENSE")
@@ -302,3 +283,72 @@ def test_linking_to_a_source_with_no_license_warns(
         "Warning: 'acme/bare' has no license file. You can remix its skills for yourself, "
         "but remixes of it cannot be shared.\n"
     )
+
+
+def test_as_names_the_remix(run: RunCli, repo: Path, alpha: Path, home: Path) -> None:
+    (home / "remixes" / "alpha").mkdir(parents=True)
+
+    result = link(run, alpha, "--as", "alpha-mine")
+
+    assert result.code == OK, result.err
+    remix = remixes.get(Manifest.load(home / "pile.toml"), home, "alpha-mine")
+    assert remix.folder == home / "remixes" / "alpha-mine"
+    assert "'compostskills lineage alpha-mine' shows what you changed." in result.out
+
+
+def test_as_needs_from(run: RunCli, alpha: Path, home: Path) -> None:
+    result = run("add", "--path", str(alpha), "--as", "mine")
+
+    assert result.code == REFUSED
+    assert "--as names the remix that --from makes: give it with --from." in result.err
+    assert not home.exists()
+
+
+def test_a_skill_at_the_top_of_a_repo_is_linked_by_owner_and_repo(
+    run: RunCli, upstreams: Path, alpha: Path, home: Path
+) -> None:
+    make_repo(upstreams, "acme/alpha", {"LICENSE": MIT, "SKILL.md": UPSTREAM})
+
+    result = run("add", "--path", str(alpha), "--from", "acme/alpha")
+
+    assert result.code == OK, result.err
+    [record] = snapshots.for_source(Manifest.load(home / "pile.toml"), "acme/alpha")
+    assert (record.skill, record.path) == ("alpha", ".")
+
+
+def test_a_symlinked_upstream_folder_is_recorded_where_it_leads(
+    run: RunCli, repo: Path, alpha: Path, home: Path
+) -> None:
+    (repo / "skills" / "latest").symlink_to("alpha", target_is_directory=True)
+    commit(repo, {})
+
+    result = run("add", "--path", str(alpha), "--from", "acme/skills/skills/latest")
+
+    assert result.code == OK, result.err
+    [record] = snapshots.for_source(Manifest.load(home / "pile.toml"), "acme/skills")
+    assert (record.skill, record.path) == ("alpha", "skills/alpha")
+
+
+def test_what_a_snapshot_never_stores_is_not_copied_into_the_remix(
+    run: RunCli, repo: Path, alpha: Path, home: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "private").write_text("x\n")
+    (alpha / ".git").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    (alpha / ".DS_Store").write_text("x\n")
+
+    assert link(run, alpha).code == OK
+
+    remix = home / "remixes" / "alpha"
+    assert not (remix / ".git").exists()
+    assert not (remix / ".DS_Store").exists()
+    assert (remix / "notes.md").is_file()
+
+
+def test_a_repo_with_no_skill_at_its_top_is_refused(
+    run: RunCli, repo: Path, alpha: Path, home: Path
+) -> None:
+    result = run("add", "--path", str(alpha), "--from", "acme/skills")
+
+    assert result.code == REFUSED
+    assert "No skill at . in acme/skills: no folder there holds a SKILL.md." in result.err

@@ -14,7 +14,7 @@ from pathlib import Path
 from compostskills import sections, snapshots
 from compostskills.errors import Refusal
 from compostskills.manifest import Manifest, field
-from compostskills.store import SnapshotId, Store, is_snapshot_id
+from compostskills.store import IGNORED_FILES, IGNORED_FOLDERS, SnapshotId, Store, is_snapshot_id
 
 TABLE = "remix"
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -128,8 +128,10 @@ def _place(source: Path, folder: Path) -> None:
     folder.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=folder.parent))
     try:
-        # copytree also copies the source folder's mode over mkdtemp's private one
-        shutil.copytree(source, staging, dirs_exist_ok=True)
+        # copytree also copies the source folder's mode over mkdtemp's private one; what a
+        # snapshot never stores (a `.git`, which may lead anywhere) is never copied either
+        never = shutil.ignore_patterns(*IGNORED_FOLDERS, *IGNORED_FILES)
+        shutil.copytree(source, staging, dirs_exist_ok=True, ignore=never)
         staging.rename(folder)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
@@ -148,17 +150,21 @@ def create(m: Manifest, store: Store, home: Path, skill: str, name: str) -> Remi
         raise Refusal(f"No skill named '{skill}' has been brought in. Bring it in with 'add'.")
     newest = taken[-1]
     snapshot = store.get(newest.id, skill)
-    origins = [
-        SectionOrigin(s.key, newest.id, s.key, skill, sections.text_hash(s.text))
-        for s in sections.split(snapshot)
-    ]
     _place(snapshot, folder)
-    remix = Remix(name, skill, newest.source, folder, origins)
+    remix = Remix(name, skill, newest.source, folder, _origins(snapshot, newest.id, skill))
     save(m, remix)
     return remix
 
 
-def adopt_folder(
+def _origins(snapshot: Path, sid: SnapshotId, skill: str) -> list[SectionOrigin]:
+    """Every section of the snapshot as an origin: a remix keeps track of all of them."""
+    return [
+        SectionOrigin(s.key, sid, s.key, skill, sections.text_hash(s.text))
+        for s in sections.split(snapshot)
+    ]
+
+
+def link_folder(
     m: Manifest,
     store: Store,
     home: Path,
@@ -170,17 +176,14 @@ def adopt_folder(
 ) -> Remix:
     """Record the skill in `folder` as a remix of `snapshot`, working on a copy of it.
 
-    A section of `folder` whose key the snapshot also has comes from that snapshot section; the
-    rest are the person's own. `folder` itself is copied, never moved or changed. As with
-    `create`, the record goes into `m` unsaved.
+    Every section of the snapshot is an origin, as with `create`: a section the folder no longer
+    has (deleted, renamed, or added upstream after the copy was made) shows as gone, so its
+    upstream changes are never dropped. Sections only the folder has are the person's own.
+    `folder` itself is copied, never moved or changed. As with `create`, the record goes into `m`
+    unsaved.
     """
     target = _claim(m, home, name)
-    upstream = {s.key: s for s in sections.split(store.get(snapshot, skill))}
-    origins = [
-        SectionOrigin(s.key, snapshot, s.key, skill, sections.text_hash(upstream[s.key].text))
-        for s in sections.split(folder)
-        if s.key in upstream
-    ]
+    origins = _origins(store.get(snapshot, skill), snapshot, skill)
     _place(folder, target)
     remix = Remix(name, skill, source, target, origins)
     save(m, remix)

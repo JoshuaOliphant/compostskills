@@ -61,3 +61,10 @@ def compost_pile_toml(tmp_path: Path) -> Path:
 def compost_pile_py() -> Path:
     """compost's own `pile.py`, as copied from `COMPOST_FIXTURE_VERSION`."""
     return COMPOST_FIXTURE_DIR / "pile.py"
+
+
+def tree_state(folder: Path) -> list[tuple[str, bytes]]:
+    """Every file under `folder`, by relative path, with its bytes."""
+    return sorted(
+        (str(p.relative_to(folder)), p.read_bytes()) for p in folder.rglob("*") if p.is_file()
+    )

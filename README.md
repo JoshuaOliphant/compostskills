@@ -30,11 +30,14 @@ From a checkout: `uv run compostskills scan`.
   leads outside it, or anything that isn't a plain file, is refused and nothing is added. Each
   snapshot is checked whenever it is read; one whose files no longer match is reported as damaged
   and never used.
-- `compostskills add --path <folder> --from owner/repo/path/to/skill [--name <name>]` links a
-  skill you copied and edited by hand to where it came from. It brings in the upstream skill at
-  its newest version, as `add owner/repo` does, and records a copy of your folder as a remix of it,
-  named after your folder, in `remixes/<name>/`. Sections whose text still matches upstream show
-  as unchanged in `lineage`, the rest as edited or yours. Your own folder is never changed.
+- `compostskills add --path <folder> --from owner/repo/path/to/skill [--as <remix>] [--name <source>]`
+  links a skill you copied and edited by hand to where it came from (`--from owner/repo` for a
+  skill at the top of a repo). It brings in the upstream skill at its newest version, as
+  `add owner/repo` does, and records a copy of your folder as a remix of it in
+  `remixes/<remix>/`, named after your folder unless `--as` names it; `--name` names the source.
+  In `lineage`, sections whose text still matches upstream show as unchanged and the rest as
+  edited or yours; upstream sections your copy doesn't have show as gone, so their later changes
+  still reach you. Your own folder is never changed, and its `.git` is never copied.
 - `compostskills remix <skill> --as <name>` makes your own editable copy of a skill, from its
   newest snapshot, in `remixes/<name>/`, and records where each section came from. A section is
   the frontmatter, the text before the first heading, each heading with its text, or any other

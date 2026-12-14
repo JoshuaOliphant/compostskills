@@ -29,6 +29,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="with --path: the skill on GitHub that this folder is an edited copy of",
     )
     parser.add_argument("--name", help="what to call this source (default: the repo or folder)")
+    parser.add_argument(
+        "--as",
+        dest="remix_name",
+        metavar="NAME",
+        help="with --from: what to call the remix (default: the folder's name)",
+    )
     parser.set_defaults(func=run)
 
 
@@ -107,13 +113,16 @@ def _github(args: argparse.Namespace, ctx: Context) -> tuple[sources.Source, lis
 
 
 def _upstream_skill(text: str) -> tuple[str, str]:
-    """`owner/repo` and the skill's path inside it, from `owner/repo/path/to/skill`."""
+    """`owner/repo` and the skill's path inside it ("." for the top) from `owner/repo[/path]`."""
     parts = text.strip().strip("/").split("/")
-    if len(parts) < 3 or any(part in ("", ".", "..") for part in parts):
-        raise Refusal(
-            f"'{text}' is not a skill in a GitHub repo. Give it as owner/repo/path/to/skill."
-        )
-    return upstream.parse_repo("/".join(parts[:2])), "/".join(parts[2:])
+    bad = Refusal(f"'{text}' is not a skill in a GitHub repo. Give it as owner/repo/path/to/skill.")
+    if any(part in ("", ".", "..") for part in parts):  # parse_repo refuses a lone part
+        raise bad
+    try:
+        repo = upstream.parse_repo("/".join(parts[:2]))
+    except Refusal:
+        raise bad from None
+    return repo, "/".join(parts[2:]) or "."
 
 
 def _link(args: argparse.Namespace, ctx: Context) -> int:
@@ -131,12 +140,14 @@ def _link(args: argparse.Namespace, ctx: Context) -> int:
     except UnsafePath as unsafe:
         raise unsafe.in_skill(folder.name) from unsafe
     source, tree, origin = _fetch(args, ctx, repo)
+    top = tree.resolve()
     found = (tree / inside).resolve()
-    if not (found / sections.SKILL_FILE).is_file() or tree.resolve() not in found.parents:
+    if not (found / sections.SKILL_FILE).is_file() or not found.is_relative_to(top):
         raise Refusal(
             f"No skill at {inside} in {repo}: no folder there holds a SKILL.md. Nothing was added."
         )
-    skill = PurePosixPath(inside).name
+    inside = found.relative_to(top).as_posix()  # where a link inside the repo really leads
+    skill = repo.partition("/")[2] if inside == "." else PurePosixPath(inside).name
     m = manifest.open(ctx)
     sources.add(m, source)
     store = Store(ctx.home)
@@ -148,8 +159,8 @@ def _link(args: argparse.Namespace, ctx: Context) -> int:
         snapshots.record(
             m, snapshots.SnapshotRecord(sid, source.name, skill, inside, source.version)
         )
-        remix = remixes.adopt_folder(
-            m, store, ctx.home, folder, sid, skill, source.name, folder.name
+        remix = remixes.link_folder(
+            m, store, ctx.home, folder, sid, skill, source.name, args.remix_name or folder.name
         )
         try:
             m.save()
@@ -184,6 +195,8 @@ def _warn_unlicensed(source: sources.Source, ctx: Context) -> None:
 def run(args: argparse.Namespace, ctx: Context) -> int:
     if args.link is not None:
         return _link(args, ctx)
+    if args.remix_name is not None:
+        raise Refusal("--as names the remix that --from makes: give it with --from.")
     if args.repo is None and args.path is None:
         raise Refusal("Give a GitHub repo as owner/repo, or a folder with --path.")
     if args.repo is not None and args.path is not None:
