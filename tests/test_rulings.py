@@ -14,7 +14,7 @@ from compostskills.manifest import Manifest
 from compostskills.store import Store
 from tests.conftest import RunCli, tree_state
 from tests.fixtures.acme import SKILL_X, acme, ok, status, v
-from tests.fixtures.repos import commit
+from tests.fixtures.repos import MIT, commit, make_repo
 
 NOTE = "Upstream's wording is clearer."
 
@@ -673,3 +673,74 @@ def test_adopting_a_change_to_a_heading_the_person_renamed_is_refused(
     else:  # a section the person removed comes back where upstream has it
         rule(run, "myx", "Steps", "adopt")
         assert skill_md.read_text() == outcome
+
+
+def test_two_skills_with_the_same_files_each_get_their_own_cards(
+    run: RunCli, upstreams: Path, home: Path
+) -> None:  # their snapshot ids match; a change to one must still reach its remix
+    same = "# Steps\nDo it.\n"
+    twins = make_repo(
+        upstreams,
+        "acme/twins",
+        {"LICENSE": MIT, "skills/a/SKILL.md": same, "skills/b/SKILL.md": same},
+    )
+    ok(run, "add", "acme/twins")
+    ok(run, "remix", "a", "--as", "mya")
+    commit(twins, {"skills/a/SKILL.md": "# Steps\nDo it twice.\n"})
+
+    out = run("status")
+
+    assert out.code == OK, out.err
+    assert "  mya, Steps: changed upstream" in out.out.splitlines()
+    assert "Changes that feed nothing of yours:" not in out.out
+    rule(run, "mya", "Steps", "adopt")
+    ok(run, "advance", "acme/twins")
+    assert (home / "remixes" / "mya" / "SKILL.md").read_text() == "# Steps\nDo it twice.\n"
+
+
+def test_a_remix_made_after_upstream_went_back_takes_upstreams_current_files(
+    run: RunCli, repo: Path, home: Path
+) -> None:  # the same snapshot comes back: it is the newest again
+    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.")})
+    status(run)
+    rule(run, "myx", "Steps", "ignore")
+    ok(run, "advance", "acme/skills")
+    commit(repo, {"skills/x/SKILL.md": SKILL_X})
+    status(run)
+    rule(run, "myx", "Steps", "ignore")
+    ok(run, "advance", "acme/skills")
+
+    ok(run, "remix", "x", "--as", "again")
+
+    assert (home / "remixes" / "again" / "SKILL.md").read_text() == SKILL_X
+
+
+def test_a_section_added_first_upstream_goes_first(
+    run: RunCli, upstreams: Path, home: Path
+) -> None:  # AC-35: frontmatter added upstream must open the file, not end it
+    plain = "# Title\nHi.\n"
+    with_front = "---\nname: p\ndescription: p skill\n---\n" + plain
+    made = make_repo(upstreams, "acme/plain", {"LICENSE": MIT, "skills/p/SKILL.md": plain})
+    ok(run, "add", "acme/plain")
+    ok(run, "remix", "p", "--as", "myp")
+    commit(made, {"skills/p/SKILL.md": with_front})
+    ok(run, "status")
+
+    rule(run, "myp", "frontmatter", "adopt")
+
+    assert (home / "remixes" / "myp" / "SKILL.md").read_text() == with_front
+
+
+def test_a_list_of_open_cards_names_the_code_they_add(run: RunCli, repo: Path) -> None:  # Q4
+    commit(
+        repo, {"skills/x/scripts/fetch.sh": "curl it\n"}, executable={"skills/x/scripts/fetch.sh"}
+    )
+    status(run)
+
+    assert refused(run, "rule", "myx", "Nope", "adopt", "--note", NOTE).splitlines() == [
+        "No update card for 'Nope' in remix 'myx'. Its open cards:",
+        "  myx, scripts/fetch.sh: new in upstream. Adds or changes code: scripts/fetch.sh",
+    ]
+    assert refused(run, "advance", "acme/skills").splitlines()[1] == (
+        "  myx, scripts/fetch.sh: new in upstream. Adds or changes code: scripts/fetch.sh"
+    )

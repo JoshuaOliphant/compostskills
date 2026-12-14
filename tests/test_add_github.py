@@ -641,3 +641,26 @@ def test_a_local_folder_takes_skills_from_any_depth(
 
     [record] = for_source(Manifest.load(home / "pile.toml"), "pack")
     assert (record.skill, record.path, record.id) == ("deep", "group/deep", snapshot_id(deep))
+
+
+def test_a_repo_git_is_pointed_at_from_outside_is_left_alone(
+    tmp_path: Path, upstreams: Path
+) -> None:  # a git hook exports GIT_DIR for its own repo; the download must not use it
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+    mine = make_repo(tmp_path / "work", "me/project", {"README.md": "Mine.\n"})
+    outside = {"GIT_DIR": str(mine / ".git"), "GIT_WORK_TREE": str(mine)}
+
+    found = adapter(tmp_path, upstreams, **outside).current_version("acme/r")
+
+    assert found == git(repo, "rev-parse", "HEAD")
+    assert git(mine, "remote") == ""
+
+
+@pytest.mark.parametrize("repo", ["acme/skills/extra", "../evil", "acme/.."])
+def test_a_repo_that_is_not_owner_slash_name_is_refused(
+    tmp_path: Path, upstreams: Path, repo: str
+) -> None:  # the manifest can be edited by hand; nothing may land outside the cache
+    with pytest.raises(Refusal, match="is not a GitHub repo"):
+        adapter(tmp_path, upstreams).current_version(repo)
+
+    assert not (tmp_path / "evil").exists()

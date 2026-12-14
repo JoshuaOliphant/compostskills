@@ -15,7 +15,8 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
-from compostskills.upstream import UpstreamUnreachable
+from compostskills.errors import Refusal
+from compostskills.upstream import UpstreamUnreachable, is_repo
 
 TIMEOUT_SECONDS = 300
 _EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -27,6 +28,20 @@ _EXACT = [
     "-c", f"core.attributesFile={os.devnull}",
     f"--attr-source={_EMPTY_TREE}",
 ]  # fmt: skip
+# Variables that name a repo for git; set by a hook or script, they would override `-C <copy>`.
+_REPO_ENV = frozenset(
+    {
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR",
+        "GIT_NAMESPACE",
+        "GIT_CEILING_DIRECTORIES",
+        "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+    }
+)
 _VERSION = re.compile(r"^[0-9a-f]{40}$")
 NOT_FOUND = "it was not found, or this computer has no access to it"
 OFFLINE = "it could not be reached: check this computer's network connection"
@@ -89,7 +104,9 @@ class GitHubAdapter:
         exe = shutil.which("git", path=self.env.get("PATH", ""))
         if exe is None:
             raise UpstreamUnreachable(repo, "git is needed to download it and is not installed")
-        full_env = self.env | {"GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"} | dict(env or {})
+        # A git hook or a script can set these for its own repo; they would point git there.
+        kept = {k: v for k, v in self.env.items() if k not in _REPO_ENV}
+        full_env = kept | {"GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"} | dict(env or {})
         try:
             result = subprocess.run(
                 [exe, *args],
@@ -111,6 +128,8 @@ class GitHubAdapter:
         return result.stdout
 
     def _place(self, repo: str) -> Path:
+        if not is_repo(repo):  # the manifest is hand-editable: never a path outside the cache
+            raise Refusal(f"'{repo}' is not a GitHub repo. Give it as owner/repo.")
         owner, name = repo.split("/")
         return self.cache_dir / owner / name
 

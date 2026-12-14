@@ -13,6 +13,8 @@ uvx --from git+https://github.com/JoshuaOliphant/compostskills compostskills sca
 
 From a checkout: `uv run compostskills scan`.
 
+Bringing skills in from GitHub needs git 2.40 or newer on the computer.
+
 ## Commands
 
 - `compostskills scan [--project <folder>]... [--json]` lists the skills Claude Code can see on
