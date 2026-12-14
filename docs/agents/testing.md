@@ -10,6 +10,7 @@ plain `uv run` has pytest, ruff and pyright.
   `make_skill` writes a skill folder.
 - Sample skills, plugins and upstream repos used as input live in `tests/fixtures/`.
   `tests/fixtures/repos.py` builds local git repos (`make_repo`, `commit`) that answer at
+- `tests/fixtures/licenses/`: GPL-3, LGPL-2.1 and Apache-2.0 texts copied verbatim (as they allow), for license detection against the real wording.
   `file://<root>/owner/repo.git`; point `COMPOSTSKILLS_GITHUB_BASE` at `file://<root>`.
 - Delete `__pycache__` before trusting a run after a same-length edit made within one second:
   Python's bytecode check is mtime plus size, and a stale `.pyc` will run the old line.

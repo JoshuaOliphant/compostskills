@@ -18,6 +18,15 @@ from pathlib import Path
 from compostskills.upstream import UpstreamUnreachable
 
 TIMEOUT_SECONDS = 300
+_EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+# Files are written out byte for byte as the upstream holds them, on every computer: no line-ending
+# changes and no filters, whatever this computer's settings or the repo's .gitattributes say.
+_EXACT = [
+    "-c", "core.autocrlf=false",
+    "-c", "core.eol=lf",
+    "-c", f"core.attributesFile={os.devnull}",
+    f"--attr-source={_EMPTY_TREE}",
+]  # fmt: skip
 _VERSION = re.compile(r"^[0-9a-f]{40}$")
 NOT_FOUND = "it was not found, or this computer has no access to it"
 OFFLINE = "it could not be reached: check this computer's network connection"
@@ -111,13 +120,17 @@ class GitHubAdapter:
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.rmtree(copy, ignore_errors=True)  # scraps of a download that stopped part way
             url = f"{self.base_url}/{repo}.git"
+            cloned = False
             try:
                 self._git(
                     repo, "clone", "--quiet", "--filter=blob:none", "--no-checkout", url, str(copy)
                 )
+                cloned = True
             except _GitFailed as failed:
-                shutil.rmtree(copy, ignore_errors=True)
                 raise UpstreamUnreachable(repo, _reason(failed.said)) from None
+            finally:
+                if not cloned:  # also when git was stopped part way: never leave half a copy
+                    shutil.rmtree(copy, ignore_errors=True)
         elif refresh:
             try:
                 self._git(repo, "-C", str(copy), "fetch", "--quiet", "--prune", "origin")
@@ -153,24 +166,32 @@ class GitHubAdapter:
         # The copy is partial, so a version it lacks is asked for from the upstream right here.
         if not self._has(repo, copy, version):
             raise UpstreamUnreachable(repo, f"it has no version {version}")
+        try:
+            self._write_out(repo, copy, version, versions)
+        except OSError as error:
+            reason = f"version {version} could not be saved on this computer ({error.strerror})"
+            raise UpstreamUnreachable(repo, reason) from None
+        return tree
+
+    def _write_out(self, repo: str, copy: Path, version: str, versions: Path) -> None:
         versions.mkdir(parents=True, exist_ok=True)
         incoming = Path(tempfile.mkdtemp(prefix=".incoming-", dir=versions))
         try:
             work = incoming / "tree"
             work.mkdir()
-            index = {"GIT_INDEX_FILE": str(incoming / "index")}
-            git_dir = ["--git-dir", str(copy / ".git"), "--work-tree", str(work)]
+            env = {"GIT_INDEX_FILE": str(incoming / "index"), "GIT_ATTR_NOSYSTEM": "1"}
+            where = ["--git-dir", str(copy / ".git"), "--work-tree", str(work)]
             try:
-                self._git(repo, *git_dir, "read-tree", version, env=index)
-                self._git(repo, *git_dir, "checkout-index", "--all", "--force", env=index)
+                # One read-tree -u asks the upstream for every missing file at once; checkout-index
+                # would ask once per file.
+                self._git(repo, *_EXACT, *where, "read-tree", "-u", "--reset", version, env=env)
             except _GitFailed:
                 raise UpstreamUnreachable(repo, f"version {version} could not be read") from None
             _read_only(work)
             try:
-                work.rename(tree)
+                work.rename(versions / version)
             except OSError:
-                if not tree.is_dir():  # another run wrote the same version first: use that one
+                if not (versions / version).is_dir():  # another run wrote it first: use that one
                     raise
         finally:
             shutil.rmtree(incoming, ignore_errors=True)
-        return tree

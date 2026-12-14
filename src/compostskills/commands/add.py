@@ -94,8 +94,10 @@ def _github(args: argparse.Namespace, ctx: Context) -> tuple[sources.Source, lis
 
 
 def run(args: argparse.Namespace, ctx: Context) -> int:
-    if (args.repo is None) == (args.path is None):
-        raise Refusal("Give a GitHub repo as owner/repo, or a folder with --path, but not both.")
+    if args.repo is None and args.path is None:
+        raise Refusal("Give a GitHub repo as owner/repo, or a folder with --path.")
+    if args.repo is not None and args.path is not None:
+        raise Refusal("Give a GitHub repo or a folder with --path, not both.")
     source, found, origin = _github(args, ctx) if args.repo is not None else _local(args)
     for f in found:
         try:

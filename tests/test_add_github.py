@@ -216,13 +216,13 @@ def test_an_unsafe_link_in_a_repo_skill_is_refused(
         pytest.param(
             ("add",),
             {},
-            "Give a GitHub repo as owner/repo, or a folder with --path, but not both.",
+            "Give a GitHub repo as owner/repo, or a folder with --path.",
             id="neither",
         ),
         pytest.param(
             ("add", "acme/r", "--path", "."),
             {},
-            "Give a GitHub repo as owner/repo, or a folder with --path, but not both.",
+            "Give a GitHub repo or a folder with --path, not both.",
             id="both",
         ),
     ],
@@ -290,6 +290,50 @@ def test_a_version_read_out_cannot_be_changed_by_hand(tmp_path: Path, upstreams:
 
     modes = {p.name: p.stat().st_mode & 0o777 for p in (tree / "x").iterdir()}
     assert modes == {"SKILL.md": 0o444, "run.sh": 0o555}
+
+
+def test_a_version_is_read_out_byte_for_byte_whatever_the_settings(
+    tmp_path: Path, upstreams: Path
+) -> None:
+    files = {".gitattributes": "* text eol=crlf\n", "x/SKILL.md": "a\nb\n", "x/n.txt": "c\n"}
+    repo = make_repo(upstreams, "acme/r", files)
+    crlf_here = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.autocrlf"}
+    reader = adapter(tmp_path, upstreams, **crlf_here, GIT_CONFIG_VALUE_0="true")
+
+    tree = reader.fetch("acme/r", git(repo, "rev-parse", "HEAD"))
+
+    assert (tree / "x" / "SKILL.md").read_bytes() == b"a\nb\n"
+    assert (tree / "x" / "n.txt").read_bytes() == b"c\n"
+
+
+def test_a_version_is_downloaded_in_one_request(tmp_path: Path, upstreams: Path) -> None:
+    files = {f"x/{n}.md": f"{n}\n" for n in range(5)} | {"x/SKILL.md": SKILL}
+    repo = make_repo(upstreams, "acme/r", files)
+    reader = adapter(tmp_path, upstreams)
+    version = reader.current_version("acme/r")
+    packs = tmp_path / "cache" / "acme" / "r" / "copy" / ".git" / "objects" / "pack"
+    before = set(packs.glob("*.pack"))
+
+    reader.fetch("acme/r", version)
+
+    assert version == git(repo, "rev-parse", "HEAD")
+    assert len(set(packs.glob("*.pack")) - before) == 1  # one fetch for all six files
+
+
+def test_a_download_stopped_part_way_leaves_no_copy(
+    tmp_path: Path, upstreams: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copy = tmp_path / "cache" / "acme" / "r" / "copy"
+
+    def hang(args: list[str], **kwargs: object) -> object:
+        (copy / ".git").mkdir(parents=True)  # git got this far before it was stopped
+        raise subprocess.TimeoutExpired(args, github.TIMEOUT_SECONDS)
+
+    monkeypatch.setattr(github.subprocess, "run", hang)
+
+    with pytest.raises(UpstreamUnreachable, match="no answer in 300 seconds"):
+        adapter(tmp_path, upstreams).current_version("acme/r")
+    assert not copy.exists()
 
 
 @pytest.mark.parametrize(
@@ -436,7 +480,7 @@ def test_a_version_that_cannot_be_written_out_is_reported(
     real = reader._git
 
     def no_checkout(repo: str, *args: str, **kwargs: object) -> str:
-        if "checkout-index" in args:
+        if "read-tree" in args:
             raise github._GitFailed("boom")
         return real(repo, *args, **kwargs)  # type: ignore[arg-type]
 
@@ -477,8 +521,11 @@ def test_a_failed_move_into_place_is_not_hidden(
 
     monkeypatch.setattr(Path, "rename", fail)
 
-    with pytest.raises(OSError, match="No space left"):
+    with pytest.raises(UpstreamUnreachable) as raised:
         adapter(tmp_path, upstreams).fetch("acme/r", version)
+    assert raised.value.reason == (
+        f"version {version} could not be saved on this computer (No space left on device)"
+    )
 
 
 def test_find_lists_every_skill_folder(tmp_path: Path) -> None:
@@ -524,6 +571,7 @@ def test_find_refuses_a_folder_it_cannot_read(
     assert raised.value.message == "Refused: the folder could not be read. Nothing was added."
 
 
+LICENSES = Path(__file__).parent / "fixtures" / "licenses"  # verbatim, as the licenses allow
 APACHE = "Apache License\nVersion 2.0, January 2004\n\nCopyright [yyyy] [name of copyright owner]\n"
 GPL3 = (
     "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n"
@@ -558,9 +606,21 @@ GPL3 = (
         ),
         pytest.param(
             "LICENSE",
-            "Attribution 4.0 International\nCopyright Skill Makers\n",
-            ("CC-BY-4.0", "Copyright Skill Makers"),
-            id="cc-by",
+            "Attribution 4.0 International\nCopyright and Similar Rights means\nCopyright 2026 S\n",
+            ("CC-BY-4.0", "Copyright 2026 S"),
+            id="cc-by-prose-skipped",
+        ),
+        pytest.param("LICENCE", MIT, ("MIT", "Copyright (c) 2026 Skill Makers"), id="licence"),
+        pytest.param("copying.txt", GPL3, ("GPL-3.0", None), id="copying-txt"),
+        *(
+            pytest.param(
+                "LICENSE", (LICENSES / name).read_text(), (expected, None), id=f"real-{name}"
+            )
+            for name, expected in [
+                ("GPL-3", "GPL-3.0"),  # names the Affero and Lesser licenses further down
+                ("LGPL-2.1", "LGPL-2.1"),  # names the GPL throughout
+                ("Apache-2.0", "Apache-2.0"),  # has a line starting "copyright notice that"
+            ]
         ),
         *(
             pytest.param("LICENSE", text, (name, None), id=name)
@@ -589,6 +649,14 @@ def test_detect_names_the_license_and_its_copyright_line(
     (tmp_path / file_name).write_text(text)
 
     assert license.detect(tmp_path) == expected
+
+
+def test_detect_names_every_license_of_a_repo_with_several(tmp_path: Path) -> None:
+    (tmp_path / "LICENSE-APACHE").write_text(APACHE)
+    (tmp_path / "LICENSE-MIT").write_text(MIT)
+    (tmp_path / "UNLICENSE").write_text(MIT.replace("Skill Makers", "Others"))  # named once
+
+    assert license.detect(tmp_path) == ("Apache-2.0 and MIT", "Copyright (c) 2026 Skill Makers")
 
 
 def test_detect_finds_none_without_a_plain_license_file(tmp_path: Path) -> None:
