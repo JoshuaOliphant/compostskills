@@ -57,5 +57,5 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     for skill in result.skills:
         print(f"{skill.name}  [{skill.place}]  origin: {skill.origin or 'unknown'}", file=ctx.out)
     for note in result.notes:
-        print(note, file=ctx.out)
+        print(note, file=ctx.err)
     return OK

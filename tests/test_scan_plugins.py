@@ -56,7 +56,7 @@ def plugins(tmp_path: Path) -> Plugins:
     return Plugins(root, [], [])
 
 
-def test_plugin_skills_show_their_upstream_from_the_catalog_entry(
+def test_plugin_skills_show_their_origin_from_the_catalog_entry(
     run_cli: RunCli, plugins: Plugins
 ) -> None:  # AC-3
     plugins.marketplace(
@@ -135,7 +135,7 @@ def test_plugin_skills_show_their_upstream_from_the_catalog_entry(
         "no-source",
     ],
 )
-def test_a_catalog_entry_resolves_to_its_upstream_folder(
+def test_a_catalog_entry_resolves_to_its_origin_folder(
     entry: dict[str, Any], marketplace_repo: str | None, plugin_root: str, origin: str | None
 ) -> None:  # AC-3
     assert entry_origin(entry, marketplace_repo, plugin_root) == origin
@@ -217,20 +217,26 @@ def test_scan_without_the_claude_cli_lists_the_rest_and_says_why(
     result = run_cli("scan")  # run_cli's PATH is empty
 
     assert result.code == OK
-    assert result.out.splitlines() == [
-        "alpha  [Claude Code, personal]  origin: unknown",
-        "Plugin skills could not be read: the Claude Code CLI (claude) was not found.",
+    assert result.out.splitlines() == ["alpha  [Claude Code, personal]  origin: unknown"]
+    assert result.err.splitlines() == [
+        "Plugin skills could not be read: the Claude Code CLI (claude) was not found."
     ]
 
 
 @pytest.mark.parametrize(
     ("fail", "plugins_json", "reason"),
     [
-        ("boom", "[]", "claude plugin list failed: boom"),
+        ("boom\nsecond line", "[]", "claude plugin list failed: boom."),
+        (" ", "[]", "claude plugin list failed: no message."),
         ("", "{not json", "claude plugin list printed no JSON"),
         ("", '{"id": "p@mk"}', "claude plugin list did not print a list"),
     ],
-    ids=["cli-fails", "cli-prints-no-json", "cli-prints-no-list"],
+    ids=[
+        "cli-fails-first-line-only",
+        "cli-fails-silently",
+        "cli-prints-no-json",
+        "cli-prints-no-list",
+    ],
 )
 def test_a_failing_claude_cli_is_a_note_not_a_crash(
     run_cli: RunCli, plugins: Plugins, fail: str, plugins_json: str, reason: str
@@ -241,7 +247,9 @@ def test_a_failing_claude_cli_is_a_note_not_a_crash(
     result = run_cli("scan", env=env)
 
     assert result.code == OK
-    assert f"Plugin skills could not be read: {reason}" in result.out
+    assert "could not be read" not in result.out
+    assert result.err.startswith(f"Plugin skills could not be read: {reason}")
+    assert len(result.err.splitlines()) == 1
 
 
 def test_scan_json_is_one_document_on_stdout(

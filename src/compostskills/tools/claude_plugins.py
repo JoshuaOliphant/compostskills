@@ -1,4 +1,4 @@
-"""Skills inside installed Claude Code plugins, and the upstream each one came from.
+"""Skills inside installed Claude Code plugins, and the origin of each one.
 
 Plugins and marketplaces are read the way compost's `claude_config.py` reads them: `claude plugin
 list --json` for installed plugins, `claude plugin marketplace list --json` for each marketplace's
@@ -40,7 +40,8 @@ def _claude_json(env: Mapping[str, str], *args: str) -> list[dict[str, Any]]:
     )
     command = " ".join(["claude", *args])
     if result.returncode != 0:
-        raise ClaudeCliFailed(f"{command} failed: {result.stderr.strip() or result.stdout.strip()}")
+        said = (result.stderr.strip() or result.stdout.strip()).splitlines()
+        raise ClaudeCliFailed(f"{command} failed: {said[0] if said else 'no message'}")
     try:
         data = json.loads(result.stdout)
     except json.JSONDecodeError as error:
