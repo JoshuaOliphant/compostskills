@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Boot compostskills against a throwaway home with one skill: scan finds it, add snapshots it.
+# Boot compostskills against a throwaway home with one skill: scan finds it, add snapshots it,
+# and add owner/repo snapshots a skill from a local repo standing in for GitHub.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 home=$(mktemp -d)
@@ -13,4 +14,14 @@ out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet comp
 echo "$out"
 grep -q "  smoke-skill  sha256:" <<<"$out" || { echo "smoke: add did not keep a snapshot of smoke-skill" >&2; exit 1; }
 grep -q 'name = "skills"' "$home/.compostskills/pile.toml" || { echo "smoke: add did not record the source" >&2; exit 1; }
+# add owner/repo, against a local repo standing in for GitHub (no network)
+upstream="$home/upstreams/acme/skills.git"
+mkdir -p "$upstream/skills/smoke-remote"
+cp "$home/.claude/skills/smoke-skill/SKILL.md" "$upstream/skills/smoke-remote/SKILL.md"
+git -C "$upstream" init --quiet --initial-branch main
+git -C "$upstream" add --all
+git -C "$upstream" -c user.name=smoke -c user.email=smoke@example.com commit --quiet -m smoke
+out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" COMPOSTSKILLS_GITHUB_BASE="file://$home/upstreams" uv run --quiet compostskills add acme/skills 2>&1)
+echo "$out"
+grep -q "  smoke-remote  sha256:" <<<"$out" || { echo "smoke: add acme/skills did not keep a snapshot of smoke-remote" >&2; exit 1; }
 echo "smoke: ok"

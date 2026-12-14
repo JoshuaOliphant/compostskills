@@ -1,0 +1,519 @@
+"""`compostskills add owner/repo`, the GitHub upstream adapter, licenses and skill finding."""
+
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from compostskills import license, skills, sources, upstream
+from compostskills.context import Context
+from compostskills.errors import OK, REFUSED, Refusal
+from compostskills.manifest import Manifest
+from compostskills.snapshots import for_source
+from compostskills.store import Store, snapshot_id
+from compostskills.upstream import UpstreamUnreachable, github
+from compostskills.upstream.github import GitHubAdapter
+from tests.conftest import RunCli, make_skill
+from tests.fixtures.repos import commit, git, make_repo
+
+MIT = """MIT License
+
+Copyright (c) 2026 Skill Makers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files.
+"""
+SKILL = "---\nname: x\ndescription: x skill\n---\n# Steps\n"
+
+
+@pytest.fixture
+def upstreams(tmp_path: Path) -> Path:
+    return tmp_path / "upstreams"
+
+
+@pytest.fixture
+def home(tmp_path: Path) -> Path:
+    return tmp_path / "cs-home"
+
+
+@pytest.fixture
+def run(run_cli: RunCli, home: Path, upstreams: Path) -> RunCli:
+    def run_in_home(*argv: str, env: dict[str, str] | None = None):
+        base = {
+            "COMPOSTSKILLS_HOME": str(home),
+            "COMPOSTSKILLS_GITHUB_BASE": f"file://{upstreams}",
+            "PATH": os.environ["PATH"],
+        }
+        return run_cli(*argv, env=base | (env or {}))
+
+    return run_in_home
+
+
+def adapter(tmp_path: Path, upstreams: Path, **env: str) -> GitHubAdapter:
+    return GitHubAdapter(
+        tmp_path / "cache", f"file://{upstreams}/", env={"PATH": os.environ["PATH"]} | env
+    )
+
+
+def tree_state(folder: Path) -> list[tuple[str, bytes]]:
+    return sorted((str(p.relative_to(folder)), p.read_bytes()) for p in folder.rglob("*.md"))
+
+
+def test_add_a_github_repo_keeps_every_skill_at_its_version(
+    run: RunCli, home: Path, upstreams: Path, user_home: Path
+) -> None:  # AC-7
+    repo = make_repo(
+        upstreams,
+        "acme/skills",
+        {"LICENSE": MIT, "skills/x/SKILL.md": SKILL, "skills/x/run.sh": "echo hi\n"},
+        executable={"skills/x/run.sh"},
+    )
+    version = git(repo, "rev-parse", "HEAD")
+    tool_skills = make_skill(user_home / ".claude" / "skills", "mine").parent
+    before = tree_state(tool_skills)
+
+    result = run("add", "acme/skills")
+
+    assert result.code == OK, result.err
+    m = Manifest.load(home / "pile.toml")
+    assert sources.all(m) == [
+        sources.Source(
+            "acme/skills",
+            "github",
+            "acme/skills",
+            version,
+            "MIT",
+            "Copyright (c) 2026 Skill Makers",
+        )
+    ]
+    assert re.fullmatch(r"[0-9a-f]{40}", version)
+    [record] = for_source(m, "acme/skills")
+    assert (record.skill, record.path, record.version) == ("x", "skills/x", version)
+    assert re.fullmatch(r"sha256:[0-9a-f]{64}", record.id)
+    kept = Store(home).get(record.id)
+    assert (kept / "SKILL.md").read_text() == SKILL
+    assert os.access(kept / "run.sh", os.X_OK)
+    assert tree_state(tool_skills) == before
+    assert result.out.splitlines() == [
+        f"Added 'acme/skills' from acme/skills at version {version[:12]}, license MIT:",
+        f"  x  {record.id}",
+    ]
+    assert result.err == ""
+    copy = home / "cache" / "upstream" / "acme" / "skills" / "copy"
+    assert git(copy, "config", "remote.origin.promisor") == "true"  # a blobless copy
+
+
+def test_a_source_with_no_license_is_added_with_a_warning(
+    run: RunCli, home: Path, upstreams: Path
+) -> None:  # AC-10
+    make_repo(upstreams, "acme/bare", {"x/SKILL.md": SKILL})
+
+    result = run("add", "acme/bare")
+
+    assert result.code == OK, result.err
+    [source] = sources.all(Manifest.load(home / "pile.toml"))
+    assert (source.license, source.copyright) == ("none found", None)
+    assert result.err == (
+        "Warning: 'acme/bare' has no license file. You can remix its skills for yourself, "
+        "but remixes of it cannot be shared.\n"
+    )
+
+
+def test_a_later_add_reads_the_newest_version(run: RunCli, home: Path, upstreams: Path) -> None:
+    repo = make_repo(upstreams, "acme/skills", {"LICENSE": MIT, "x/SKILL.md": SKILL})
+    assert run("add", "acme/skills", "--name", "first").code == OK
+    newer = commit(repo, {"x/SKILL.md": SKILL + "More.\n"})
+
+    result = run("add", "https://github.com/acme/skills.git", "--name", "second")
+
+    assert result.code == OK, result.err
+    m = Manifest.load(home / "pile.toml")
+    assert sources.get(m, "second").version == newer
+    [record] = for_source(m, "second")
+    assert (Store(home).get(record.id) / "SKILL.md").read_text() == SKILL + "More.\n"
+
+
+def test_a_skill_at_the_top_of_a_repo_takes_the_repo_name(
+    run: RunCli, home: Path, upstreams: Path
+) -> None:
+    make_repo(upstreams, "acme/solo", {"SKILL.md": SKILL, "notes/SKILL.md": SKILL})
+
+    assert run("add", "acme/solo").code == OK
+
+    [record] = for_source(Manifest.load(home / "pile.toml"), "acme/solo")
+    assert (record.skill, record.path) == ("solo", ".")
+
+
+@pytest.mark.parametrize(
+    ("files", "message"),
+    [
+        pytest.param(
+            {"README.md": "no skills"},
+            "No skills in acme/r: no folder in it holds a SKILL.md. Nothing was added.",
+            id="no-skills",
+        ),
+        pytest.param(
+            {"a/x/SKILL.md": SKILL, "b/x/SKILL.md": SKILL},
+            "Two skills are both named 'x' (a/x and b/x). Nothing was added.",
+            id="same-name-twice",
+        ),
+    ],
+)
+def test_a_repo_that_cannot_be_added_changes_nothing(
+    run: RunCli, home: Path, upstreams: Path, files: dict[str, str], message: str
+) -> None:
+    make_repo(upstreams, "acme/r", files)
+
+    result = run("add", "acme/r")
+
+    assert (result.code, result.err) == (REFUSED, message + "\n")
+    assert not (home / "pile.toml").exists()
+
+
+def test_an_unsafe_link_in_a_repo_skill_is_refused(
+    run: RunCli, home: Path, upstreams: Path
+) -> None:
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+    (repo / "x" / "secret").symlink_to("/etc/hostname")
+    commit(repo, {})
+
+    result = run("add", "acme/r")
+
+    assert result.code == REFUSED
+    assert result.err == (
+        "Refused: secret in skill 'x' points outside the skill folder. Nothing was added.\n"
+    )
+    assert not (home / "pile.toml").exists()
+
+
+@pytest.mark.parametrize(
+    ("argv", "env", "message"),
+    [
+        pytest.param(
+            ("add", "acme/missing"),
+            {},
+            "Could not read acme/missing: it was not found, or this computer has no access to "
+            "it. Nothing was added.",
+            id="not-found",
+        ),
+        pytest.param(
+            ("add", "acme/missing"),
+            {"PATH": ""},
+            "Could not read acme/missing: git is needed to download it and is not installed. "
+            "Nothing was added.",
+            id="no-git",
+        ),
+        pytest.param(
+            ("add", "acme/a/b"),
+            {},
+            "'acme/a/b' is not a GitHub repo. Give it as owner/repo, or use --path.",
+            id="not-a-repo",
+        ),
+        pytest.param(
+            ("add",),
+            {},
+            "Give a GitHub repo as owner/repo, or a folder with --path, but not both.",
+            id="neither",
+        ),
+        pytest.param(
+            ("add", "acme/r", "--path", "."),
+            {},
+            "Give a GitHub repo as owner/repo, or a folder with --path, but not both.",
+            id="both",
+        ),
+    ],
+)
+def test_add_refuses_what_it_cannot_read(
+    run: RunCli, home: Path, argv: tuple[str, ...], env: dict[str, str], message: str
+) -> None:
+    result = run(*argv, env=env)
+
+    assert (result.code, result.err) == (REFUSED, message + "\n")
+    assert not (home / "pile.toml").exists()
+    assert not (home / "cache" / "upstream" / "acme" / "missing" / "copy").exists()
+
+
+@pytest.mark.parametrize(
+    ("text", "repo"),
+    [
+        pytest.param("acme/skills", "acme/skills", id="short"),
+        pytest.param("acme/skills.git", "acme/skills", id="dot-git"),
+        pytest.param("https://github.com/acme/my.skills", "acme/my.skills", id="address"),
+        pytest.param("git@github.com:acme/skills.git", "acme/skills", id="ssh-address"),
+    ],
+)
+def test_parse_repo_takes_the_forms_people_paste(text: str, repo: str) -> None:
+    assert upstream.parse_repo(text) == repo
+
+
+@pytest.mark.parametrize("text", ["acme", "acme/..", "-acme/skills", "acme/sk ills", "/skills"])
+def test_parse_repo_refuses_anything_else(text: str) -> None:
+    with pytest.raises(Refusal, match="is not a GitHub repo"):
+        upstream.parse_repo(text)
+
+
+def test_adapter_for_picks_by_kind(tmp_path: Path) -> None:
+    ctx = Context(tmp_path, tmp_path, {}, None, None)  # type: ignore[arg-type]
+    local = sources.Source("l", "local", None, None, "unknown", None)
+    hub = sources.Source("g", "github", "a/b", None, "MIT", None)
+
+    assert upstream.adapter_for(local, ctx) is None
+    found = upstream.adapter_for(hub, ctx)
+    assert isinstance(found, GitHubAdapter)
+    assert (found.cache_dir, found.base_url) == (
+        tmp_path / "cache" / "upstream",
+        "https://github.com",
+    )
+
+
+def test_fetch_reuses_a_version_it_already_wrote(tmp_path: Path, upstreams: Path) -> None:
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+    version = git(repo, "rev-parse", "HEAD")
+    reader = adapter(tmp_path, upstreams)
+    tree = reader.fetch("acme/r", version)
+
+    offline = adapter(tmp_path, upstreams, PATH="")
+
+    assert offline.fetch("acme/r", version) == tree
+    assert (tree / "x" / "SKILL.md").read_text() == SKILL
+
+
+def test_fetch_downloads_a_version_newer_than_its_copy(tmp_path: Path, upstreams: Path) -> None:
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+    reader = adapter(tmp_path, upstreams)
+    reader.current_version("acme/r")
+    newer = commit(repo, {"x/SKILL.md": "new\n"})
+
+    assert (reader.fetch("acme/r", newer) / "x" / "SKILL.md").read_text() == "new\n"
+
+
+@pytest.mark.parametrize(
+    ("version", "reason"),
+    [
+        pytest.param("abc", "'abc' is not a full version", id="short"),
+        pytest.param("0" * 40, f"it has no version {'0' * 40}", id="unknown"),
+    ],
+)
+def test_fetch_refuses_a_version_it_cannot_find(
+    tmp_path: Path, upstreams: Path, version: str, reason: str
+) -> None:
+    make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+
+    with pytest.raises(UpstreamUnreachable) as caught:
+        adapter(tmp_path, upstreams).fetch("acme/r", version)
+
+    assert caught.value.reason == reason
+
+
+def test_an_empty_repo_has_no_version(tmp_path: Path, upstreams: Path) -> None:
+    repo = upstreams / "acme" / "empty.git"
+    repo.mkdir(parents=True)
+    git(repo, "init", "--quiet")
+
+    with pytest.raises(UpstreamUnreachable, match="it has nothing in it yet"):
+        adapter(tmp_path, upstreams).current_version("acme/empty")
+
+
+def test_a_repo_that_goes_away_is_reported(tmp_path: Path, upstreams: Path) -> None:
+    make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+    reader = adapter(tmp_path, upstreams)
+    reader.current_version("acme/r")
+    (upstreams / "acme" / "r.git").rename(upstreams / "acme" / "gone.git")
+
+    with pytest.raises(UpstreamUnreachable, match="this computer has no access to it"):
+        reader.current_version("acme/r")
+
+
+def test_scraps_of_a_stopped_download_are_cleared(tmp_path: Path, upstreams: Path) -> None:
+    make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+    scraps = tmp_path / "cache" / "acme" / "r" / "copy"
+    scraps.mkdir(parents=True)
+    (scraps / "half").write_text("")
+
+    assert adapter(tmp_path, upstreams).current_version("acme/r")
+    assert not (scraps / "half").exists()
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        pytest.param(subprocess.TimeoutExpired("git", 1), "no answer in 300 seconds", id="timeout"),
+        pytest.param(
+            PermissionError(13, "Permission denied"),
+            "git could not be run (Permission denied)",
+            id="cannot-run",
+        ),
+    ],
+)
+def test_git_that_hangs_or_cannot_start_is_reported(
+    tmp_path: Path, upstreams: Path, monkeypatch: pytest.MonkeyPatch, error: Exception, reason: str
+) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
+        raise error
+
+    monkeypatch.setattr(github.subprocess, "run", fail)
+
+    with pytest.raises(UpstreamUnreachable) as caught:
+        adapter(tmp_path, upstreams).current_version("acme/r")
+
+    assert caught.value.reason == reason
+
+
+def test_a_version_that_cannot_be_written_out_is_reported(
+    tmp_path: Path, upstreams: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+    version = git(repo, "rev-parse", "HEAD")
+    reader = adapter(tmp_path, upstreams)
+    real = reader._git
+
+    def no_checkout(repo: str, *args: str, **kwargs: object) -> str:
+        if "checkout-index" in args:
+            raise github._GitFailed("boom")
+        return real(repo, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(reader, "_git", no_checkout)
+
+    with pytest.raises(UpstreamUnreachable, match=f"version {version} could not be read"):
+        reader.fetch("acme/r", version)
+    assert [p.name for p in (tmp_path / "cache" / "acme" / "r" / "versions").iterdir()] == []
+
+
+def test_two_runs_writing_the_same_version_share_it(
+    tmp_path: Path, upstreams: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+    version = git(repo, "rev-parse", "HEAD")
+    reader = adapter(tmp_path, upstreams)
+    real_rename = Path.rename
+
+    def other_run_first(self: Path, target: Path) -> Path:
+        real_rename(self, target)  # the other run's tree lands first
+        raise FileExistsError(target)
+
+    monkeypatch.setattr(Path, "rename", other_run_first)
+    tree = reader.fetch("acme/r", version)
+
+    assert (tree / "x" / "SKILL.md").read_text() == SKILL
+    assert sorted(p.name for p in tree.parent.iterdir()) == [version]
+
+
+def test_a_failed_move_into_place_is_not_hidden(
+    tmp_path: Path, upstreams: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+    version = git(repo, "rev-parse", "HEAD")
+
+    def fail(self: Path, target: Path) -> Path:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Path, "rename", fail)
+
+    with pytest.raises(OSError, match="No space left"):
+        adapter(tmp_path, upstreams).fetch("acme/r", version)
+
+
+def test_find_lists_every_skill_folder(tmp_path: Path) -> None:
+    tree = tmp_path / "tree"
+    make_skill(tree / "skills", "a")
+    make_skill(tree / "skills" / "a" / "examples", "inner")  # part of skill a
+    make_skill(tree / ".claude" / "skills", "b")
+    make_skill(tree / ".git", "never")
+    outside = make_skill(tmp_path / "outside", "linked")
+    (tree / "skills" / "linked").symlink_to(outside)
+    (tree / "deep").symlink_to(tmp_path / "outside")  # a linked folder is not searched
+
+    assert skills.find(tree) == [
+        tree / ".claude" / "skills" / "b",
+        tree / "skills" / "a",
+        tree / "skills" / "linked",
+    ]
+
+
+APACHE = "Apache License\nVersion 2.0, January 2004\n\nCopyright [yyyy] [name of copyright owner]\n"
+GPL3 = (
+    "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n"
+    "Copyright (C) 2007 Free Software Foundation\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("file_name", "text", "expected"),
+    [
+        pytest.param("LICENSE", MIT, ("MIT", "Copyright (c) 2026 Skill Makers"), id="mit"),
+        pytest.param("LICENSE.md", APACHE, ("Apache-2.0", None), id="apache-placeholder"),
+        pytest.param("COPYING", GPL3, ("GPL-3.0", None), id="gpl3-fsf-line"),
+        pytest.param(
+            "license",
+            "GNU LESSER GENERAL PUBLIC LICENSE\nVersion 2.1, February 1999\n",
+            ("LGPL-2.1", None),
+            id="lgpl-lowercase-name",
+        ),
+        pytest.param(
+            "LICENSE.txt",
+            "Redistribution and use in source and binary forms ...\nNeither the name of\n"
+            "© 2025 Someone\n",
+            ("BSD-3-Clause", "© 2025 Someone"),
+            id="bsd3-symbol",
+        ),
+        pytest.param(
+            "LICENSE",
+            "Redistribution and use in source and binary forms,\nwith or without",
+            ("BSD-2-Clause", None),
+            id="bsd2",
+        ),
+        pytest.param(
+            "LICENSE",
+            "Attribution 4.0 International\nCopyright Skill Makers\n",
+            ("CC-BY-4.0", "Copyright Skill Makers"),
+            id="cc-by",
+        ),
+        *(
+            pytest.param("LICENSE", text, (name, None), id=name)
+            for name, text in [
+                ("AGPL-3.0", "GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3, 19 November 2007"),
+                ("LGPL-3.0", "GNU LESSER GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007"),
+                ("GPL-2.0", "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"),
+                ("MPL-2.0", "Mozilla Public License Version 2.0"),
+                ("CC0-1.0", "Creative Commons Legal Code\n\nCC0 1.0 Universal"),
+                ("CC-BY-SA-4.0", "Attribution-ShareAlike 4.0 International"),
+                (
+                    "Unlicense",
+                    "This is free and unencumbered software released into the public domain.",
+                ),
+                ("ISC", "Permission to use, copy, modify, and/or distribute this software for any"),
+            ]
+        ),
+        pytest.param(
+            "LICENSE", "All rights reserved.\n", ("unrecognized (see LICENSE)", None), id="other"
+        ),
+    ],
+)
+def test_detect_names_the_license_and_its_copyright_line(
+    tmp_path: Path, file_name: str, text: str, expected: tuple[str, str | None]
+) -> None:
+    (tmp_path / file_name).write_text(text)
+
+    assert license.detect(tmp_path) == expected
+
+
+def test_detect_finds_none_without_a_plain_license_file(tmp_path: Path) -> None:
+    (tmp_path / "elsewhere").write_text(MIT)
+    (tmp_path / "LICENSE").symlink_to(tmp_path / "elsewhere")  # could point anywhere
+
+    assert license.detect(tmp_path) == ("none found", None)
+    assert license.detect(tmp_path / "missing") == ("none found", None)
+
+
+def test_a_local_folder_takes_skills_from_any_depth(
+    run: RunCli, home: Path, tmp_path: Path
+) -> None:
+    pack = tmp_path / "pack"
+    deep = make_skill(pack / "group", "deep")
+
+    assert run("add", "--path", str(pack)).code == OK
+
+    [record] = for_source(Manifest.load(home / "pile.toml"), "pack")
+    assert (record.skill, record.path, record.id) == ("deep", "group/deep", snapshot_id(deep))

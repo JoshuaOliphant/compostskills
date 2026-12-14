@@ -9,6 +9,8 @@ plain `uv run` has pytest, ruff and pyright.
   in-process with a temporary `HOME` and captured output; `user_home` is that home;
   `make_skill` writes a skill folder.
 - Sample skills, plugins and upstream repos used as input live in `tests/fixtures/`.
+  `tests/fixtures/repos.py` builds local git repos (`make_repo`, `commit`) that answer at
+  `file://<root>/owner/repo.git`; point `COMPOSTSKILLS_GITHUB_BASE` at `file://<root>`.
 - Delete `__pycache__` before trusting a run after a same-length edit made within one second:
   Python's bytecode check is mtime plus size, and a stale `.pyc` will run the old line.
 - Each acceptance criterion AC-N maps to a test node id or parametrize id, recorded in the
@@ -32,13 +34,15 @@ plain `uv run` has pytest, ruff and pyright.
 ## Run
 
 Smoke command: `scripts/smoke`. It runs `compostskills scan` against a throwaway home holding one
-skill, then `compostskills add --path` on that skills folder, and exits non-zero when the skill
-isn't listed or no snapshot is kept. Later slices extend it as commands land.
+skill, then `compostskills add --path` on that skills folder, then `compostskills add acme/skills` against a
+local repo standing in for GitHub, and exits non-zero when a skill isn't listed or no snapshot is
+kept. Later slices extend it as commands land.
 
 | Feature | How to reach it | Expected result |
 |---|---|---|
 | scan | `HOME=<tmp> uv run compostskills scan` | each skill listed with its place and origin |
 | add | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills add --path <folder>` | each skill listed with its snapshot id; `pile.toml` records the source |
+| add from GitHub | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add owner/repo` | each skill listed; the source records its version and license |
 
 ## Coverage
 
