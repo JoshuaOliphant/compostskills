@@ -164,7 +164,7 @@ def _uncovered(skill: str, old: Path, new: Path, carded: set[str]) -> list[str]:
         if key in carded or (before.get(key) == after.get(key) and (ran == runs or not is_file)):
             continue  # SKILL.md's own mode is one note for the skill, below
         if key not in after:
-            what, code = "was removed upstream", False
+            what, code = "was removed upstream", not is_file and ran  # SKILL.md itself changed
         elif key not in before:
             what, code = "is new upstream", code_flag(rel, added=True, executable=runs)
         else:

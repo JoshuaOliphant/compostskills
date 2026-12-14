@@ -329,13 +329,30 @@ def test_an_unreachable_upstream_takes_one_line_and_the_rest_still_show(
 
 
 def test_every_source_up_to_date(run: RunCli, repo: Path, home: Path) -> None:  # AC-23
-    before = (home / "pile.toml").stat().st_mtime_ns
+    before = _written(home)
 
     assert status(run) == [
         f"acme/skills: up to date at version {v(repo)[:12]}",
         "pack: no upstream to watch",
     ]
-    assert (home / "pile.toml").stat().st_mtime_ns == before  # nothing to record or clear
+    assert _written(home) == before  # nothing to record or clear
+
+
+def _written(home: Path) -> tuple[int, int]:
+    """Which file pile.toml is, and when it was written: a save replaces the file."""
+    found = (home / "pile.toml").stat()
+    return found.st_ino, found.st_mtime_ns
+
+
+def test_a_second_status_on_the_same_upstream_version_writes_nothing(
+    run: RunCli, repo: Path, home: Path
+) -> None:
+    commit(repo, {"README.md": "More.\n"})
+    first = status(run)
+    before = _written(home)
+
+    assert status(run) == first
+    assert _written(home) == before  # the same pending version, already recorded
 
 
 def test_a_local_folder_has_no_upstream_to_watch(run: RunCli, tmp_path: Path, home: Path) -> None:
@@ -417,16 +434,18 @@ def test_skills_the_source_was_not_taken_for_can_hold_anything(run: RunCli, repo
 
 def test_a_section_or_skill_gone_upstream_makes_no_changed_card(run: RunCli, repo: Path) -> None:
     v1 = v(repo)
-    v2 = commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("# Notes\nKeep.\n", "")})
+    v2 = commit(
+        repo,
+        {"skills/x/SKILL.md": SKILL_X.replace("# Notes\nKeep.\n", ""), "skills/x/run.sh": None},
+    )
     assert status(run) == [
         moved(v1, v2, "no update cards"),
         "  x: Notes was removed upstream.",  # a note until OLI-444's removed cards
+        "  x: run.sh was removed upstream.",  # taking code away adds none
         "pack: no upstream to watch",
     ]
 
-    v3 = commit(
-        repo, {"skills/x/SKILL.md": None, "skills/x/run.sh": None, "skills/x/notes.txt": None}
-    )
+    v3 = commit(repo, {"skills/x/SKILL.md": None, "skills/x/notes.txt": None})
     assert status(run) == [
         moved(v1, v3, "no update cards"),
         "  x, which remix 'myx' came from, is no longer at skills/x upstream.",
@@ -600,6 +619,12 @@ SKILL_R = "---\nname: r\ndescription: r skill\n---\n# Steps\nGo.\n# Notes\nKeep.
             "  r: New is new upstream. It adds or changes code.",
         ),
         (
+            None,
+            {"skills/r/SKILL.md": SKILL_R.replace("# Notes\nKeep.\n", "")},
+            {"skills/r/SKILL.md"},
+            "  r: Notes was removed upstream. It adds or changes code.",
+        ),
+        (
             "Notes",
             {"skills/r/SKILL.md": SKILL_R.replace("Keep.", "Keep it.")},
             {"skills/r/SKILL.md"},
@@ -613,7 +638,12 @@ SKILL_R = "---\nname: r\ndescription: r skill\n---\n# Steps\nGo.\n# Notes\nKeep.
             "  r: whether SKILL.md can run changed: it no longer can. It adds or changes code.",
         ),
     ],
-    ids=["a-section-added", "a-section-no-remix-took", "skill-md-can-no-longer-run"],
+    ids=[
+        "a-section-added",
+        "a-section-removed",
+        "a-section-no-remix-took",
+        "skill-md-can-no-longer-run",
+    ],
 )
 def test_a_note_on_a_skill_md_that_can_run_names_it_as_code(
     upstreams: Path,

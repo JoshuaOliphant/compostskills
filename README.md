@@ -49,7 +49,7 @@ From a checkout: `uv run compostskills scan`.
   changed upstream since the version you brought in, it shows an update card: upstream's change,
   whether you edited that section, and "Adds or changes code" naming any changed file that can
   run. Any other change inside a skill a remix came from (a section or file added or removed, or
-  one your remix never took) gets a one-line note, also naming code it adds. Changed files
+  one your remix never took) gets a one-line note, also naming code it adds or changes. Changed files
   outside those skills are listed once under "Changes that feed nothing of yours". A local
   folder shows "no upstream to watch". It reads only the skills the source was brought in for,
   records the version it compared against, for rulings later, and moves nothing on by itself.
