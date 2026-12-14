@@ -203,7 +203,7 @@ def test_replace_keeps_the_old_folder_as_a_snapshot_then_installs(  # AC-30, --r
     assert m.items("snapshot")[-1] == {
         "id": sid,
         "source": "replaced:claude-code:personal:myx",
-        "skill": "myx",
+        "skill": "replaced:claude-code:personal:myx",
         "path": ".",
     }
 
@@ -324,6 +324,11 @@ def link_out(remix: Path) -> None:
     (remix / "out").symlink_to("/etc/hosts")
 
 
+def notice_folder(remix: Path) -> None:
+    (remix / "NOTICE").mkdir()
+    (remix / "NOTICE" / "a").write_text("a\n")
+
+
 def own_marker(remix: Path) -> None:
     (remix / MARKER).write_text("{}")
 
@@ -346,6 +351,12 @@ def own_marker(remix: Path) -> None:
             "Can't install remix 'myx': it holds .compostskills.json, which an install writes "
             "for itself. Rename or remove that file. Nothing was installed.",
             id="holds-the-marker",
+        ),
+        pytest.param(
+            notice_folder,
+            "Can't install remix 'myx': it holds a folder named NOTICE, where an install writes "
+            "the NOTICE file. Rename that folder. Nothing was installed.",
+            id="holds-a-notice-folder",
         ),
     ],
 )
@@ -629,3 +640,17 @@ def test_an_old_install_that_cannot_be_cleared_away_still_leaves_the_new_one_rec
     monkeypatch.setattr(shutil, "rmtree", rmtree)
     assert without_install_files(personal / "myx") == everything(remix)
     assert len(installs_recorded(home)) == 1
+
+
+def test_a_replaced_folder_never_stands_in_for_a_skill_of_the_same_name(
+    run: RunCli, repo: Path, personal: Path, home: Path
+) -> None:
+    ok(run, "remix", "x", "--as", "x")
+    store = Store(home)
+    upstream_x = Manifest.load(home / "pile.toml").items("snapshot")[0]["id"]
+    shutil.copytree(store.get(upstream_x), personal / "x")  # the same files, so the same id
+    ok(run, "install", "x", "--tool", "claude-code", "--replace")
+    ok(run, "install", "x", "--tool", "claude-code")
+    assert "replaced:" not in (personal / "x" / "NOTICE").read_text()
+    ok(run, "remix", "x", "--as", "x2")
+    assert ok(run, "lineage", "x2").startswith("x2, a remix of x from acme/skills:")

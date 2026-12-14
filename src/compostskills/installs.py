@@ -75,7 +75,9 @@ def _keep(m: Manifest, store: Store, tool: str, place: tools.Place, dest: Path) 
     name = _source_name(m, f"replaced:{tool}:{place.label()}:{dest.name}")
     try:
         sources.add(m, sources.Source(name, "local", None, None, "unknown", None))
-        snapshots.record(m, snapshots.SnapshotRecord(sid, name, dest.name, ".", None))
+        # recorded under the source's own name, so a skill brought in as dest.name never
+        # picks this snapshot up as its newest, and no remix's NOTICE takes this source in
+        snapshots.record(m, snapshots.SnapshotRecord(sid, name, name, ".", None))
         m.save()
     except BaseException:
         if created:
@@ -145,6 +147,11 @@ def install(
                 f"Can't install remix '{r.name}': it holds {name}, which an install writes for "
                 "itself. Rename or remove that file. Nothing was installed."
             )
+    if (r.folder / "NOTICE").is_dir():
+        raise Refusal(
+            f"Can't install remix '{r.name}': it holds a folder named NOTICE, where an install "
+            "writes the NOTICE file. Rename that folder. Nothing was installed."
+        )
     place = tools.Place("personal") if project is None else tools.Place("project", project)
     dest = adapter.skill_folder(ctx.user_home, place, r.name)
     text = notice.render(_sources(m, r))
