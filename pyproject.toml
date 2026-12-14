@@ -42,10 +42,13 @@ exclude_also = ["if __name__ == .__main__.:", "if TYPE_CHECKING:"]
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]
+# compost's own files, copied unedited as reference fixtures: never reformatted or linted here
+extend-exclude = ["tests/fixtures/compost"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.pyright]
 include = ["src", "tests"]
+exclude = ["tests/fixtures/compost"]
 pythonVersion = "3.12"

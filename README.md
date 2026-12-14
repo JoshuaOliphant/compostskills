@@ -35,3 +35,7 @@ Everything compostskills keeps lives in `~/.compostskills`, or in the folder `CO
 names: snapshots in `snapshots/`, downloaded repos in `cache/upstream/`, and each source and the
 snapshots taken from it in `pile.toml`, under its
 `[compostskills]` table. Anything else in `pile.toml` (compost's own settings) is left as it was.
+
+`compostskills --manifest <path> <command>` uses another `pile.toml`, such as compost's own,
+which must already exist. compostskills adds only its `[compostskills]` table, refuses to save if
+any other line of the file would change, and compost's `pile.py` still reads the file.

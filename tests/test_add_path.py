@@ -344,7 +344,8 @@ def test_a_failed_save_leaves_the_old_manifest_and_no_scraps(
     path = tmp_path / "pile.toml"
     path.write_text("# old\n")
     m = Manifest.load(path)
-    monkeypatch.setattr(tomlkit, "dumps", lambda doc: 1 / 0)
+    sources.add(m, sources.Source("new", "local", None, None, "unknown", None))
+    monkeypatch.setattr(os, "replace", lambda source, target: 1 / 0)
 
     with pytest.raises(ZeroDivisionError):
         m.save()

@@ -10,6 +10,7 @@ import os
 import pkgutil
 import sys
 from collections.abc import Mapping
+from pathlib import Path
 from typing import TextIO
 
 from compostskills import commands
@@ -21,6 +22,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="compostskills",
         description="Bring in agent skills, remix them, install your versions, see what changed.",
+    )
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        metavar="PATH",
+        help="use this pile.toml, such as compost's own, instead of the one in compostskills' home",
     )
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="command")
     for module_info in sorted(pkgutil.iter_modules(commands.__path__), key=lambda m: m.name):
@@ -44,7 +51,9 @@ def main(
             args = parser.parse_args(argv)
     except SystemExit as exit_:  # --help exits 0; a usage error is a user error, exit 1
         return OK if exit_.code in (0, None) else REFUSED
-    ctx = Context.from_env(env if env is not None else os.environ, out, err)
+    ctx = Context.from_env(
+        env if env is not None else os.environ, out, err, manifest_path=args.manifest
+    )
     try:
         return args.func(args, ctx)
     except Refusal as refusal:
