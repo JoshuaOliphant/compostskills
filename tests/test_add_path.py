@@ -1,11 +1,17 @@
 """`compostskills add --path`, and the manifest and records it writes."""
 
+import io
+import os
+import shutil
+import stat
 from pathlib import Path
 
 import pytest
 import tomlkit
 
 from compostskills import manifest, snapshots, sources
+from compostskills.commands import add as add_command
+from compostskills.context import Context
 from compostskills.errors import OK, REFUSED, Refusal
 from compostskills.manifest import Manifest
 from compostskills.store import Store, snapshot_id
@@ -93,8 +99,19 @@ def test_the_same_skill_from_two_sources_shares_one_snapshot(
             lambda skill, outside: (skill / "notes").symlink_to(outside.parent),
             "Refused: notes in skill 'beta' points outside the skill folder. Nothing was added.\n",
         ),
+        (
+            lambda skill, outside: (skill / "up").symlink_to(".."),
+            "Refused: up in skill 'beta' points outside the skill folder. Nothing was added.\n",
+        ),
+        (
+            lambda skill, outside: (
+                shutil.rmtree(skill),
+                skill.symlink_to(make_skill(outside.parent / "elsewhere", "beta")),
+            ),
+            "Refused: skill 'beta' is a link to a folder. Nothing was added.\n",
+        ),
     ],
-    ids=["link-to-outside-file", "link-to-outside-folder"],
+    ids=["link-to-outside-file", "link-to-outside-folder", "dot-dot-link", "skill-is-a-link"],
 )
 def test_unsafe_paths_are_refused_and_nothing_changes(
     run: RunCli, home: Path, tmp_path: Path, make_unsafe, refusal: str
@@ -123,11 +140,10 @@ def test_a_damaged_snapshot_is_reported_and_not_used(
     sid = snapshot_id(alpha)
     stored = home / "snapshots" / sid.removeprefix("sha256:")
     (stored / "SKILL.md").write_text("edited by hand")
-    shutil_copy = tmp_path / "two" / "alpha"
     make_skill(tmp_path / "two", "alpha")
     before = (home / "pile.toml").read_bytes()
 
-    result = run("add", "--path", str(shutil_copy.parent))
+    result = run("add", "--path", str(tmp_path / "two"))
 
     assert result.code == REFUSED
     assert result.err == (
@@ -199,14 +215,35 @@ def test_manifest_tables_can_be_replaced_and_emptied(tmp_path: Path) -> None:
     assert Manifest.load(tmp_path / "pile.toml").items("thing") == []
 
 
+GOOD_ID = "sha256:" + "0" * 64
+
+
 @pytest.mark.parametrize(
     ("text", "message"),
     [
         ("not = [valid", "is not valid TOML"),
-        ('compostskills = "a string"', "that is not a table"),
+        ('compostskills = "a string"', "'compostskills' that is not a table"),
         ('[compostskills]\nsource = "a string"', "'compostskills.source' that is not a list"),
+        ('[[compostskills.source]]\nkind = "local"', "'compostskills.source' entry with no 'name'"),
+        ('[[compostskills.source]]\nname = "s"\nkind = "ftp"', "source of unknown kind 'ftp'"),
+        (
+            '[[compostskills.snapshot]]\nsource = "s"\nskill = "x"\npath = "x"',
+            "'compostskills.snapshot' entry with no 'id'",
+        ),
+        (
+            '[[compostskills.snapshot]]\nid = "sha256:../x"\nsource = "s"\nskill = "x"\npath = "x"',
+            "snapshot record with a bad id 'sha256:../x'",
+        ),
     ],
-    ids=["not-toml", "root-not-a-table", "table-not-a-list"],
+    ids=[
+        "not-toml",
+        "root-not-a-table",
+        "table-not-a-list",
+        "source-without-name",
+        "source-of-unknown-kind",
+        "snapshot-without-id",
+        "snapshot-with-bad-id",
+    ],
 )
 def test_a_broken_manifest_is_refused(tmp_path: Path, text: str, message: str) -> None:
     path = tmp_path / "pile.toml"
@@ -215,7 +252,80 @@ def test_a_broken_manifest_is_refused(tmp_path: Path, text: str, message: str) -
     with pytest.raises(Refusal, match=message):
         m = Manifest.load(path)
         sources.all(m)
-        sources.add(m, sources.Source("s", "local", None, None, "unknown", None))
+        snapshots.for_skill(m, "x")
+
+
+def test_a_broken_manifest_stops_add_cleanly(run: RunCli, home: Path, tmp_path: Path) -> None:
+    home.mkdir()
+    (home / "pile.toml").write_text('[[compostskills.source]]\nkind = "local"\n')
+
+    result = run("add", "--path", str(make_skill(tmp_path, "alpha")))
+
+    assert result.code == REFUSED
+    assert result.err.endswith("has a 'compostskills.source' entry with no 'name'.\n")
+    assert not (home / "snapshots").exists()
+
+
+def test_a_refused_skill_takes_back_what_this_run_stored(
+    run: RunCli, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = make_skill(tmp_path / "earlier", "kept")
+    assert run("add", "--path", str(kept.parent)).code == OK
+    pack = tmp_path / "pack"
+    shutil.copytree(kept, pack / "kept")
+    make_skill(pack, "new")
+    bad = make_skill(pack, "zeta")
+    (bad / "leak").symlink_to(tmp_path / "secret")
+    (tmp_path / "secret").write_text("private")
+    # The links appear after the up-front check, as if the folder changed while add ran.
+    monkeypatch.setattr(add_command, "check_tree", lambda folder: None)
+    before = ((home / "pile.toml").read_bytes(), snapshot_files(home))
+
+    result = run("add", "--path", str(pack))
+
+    assert result.code == REFUSED
+    assert result.err == (
+        "Refused: leak in skill 'zeta' points outside the skill folder. Nothing was added.\n"
+    )
+    assert ((home / "pile.toml").read_bytes(), snapshot_files(home)) == before
+
+
+def test_saving_keeps_the_manifests_mode_and_link(tmp_path: Path) -> None:
+    real = tmp_path / "dotfiles" / "pile.toml"
+    real.parent.mkdir()
+    real.write_text("# mine\n")
+    real.chmod(0o600)
+    link = tmp_path / "home" / "pile.toml"
+    link.parent.mkdir()
+    link.symlink_to(real)
+
+    m = Manifest.load(link)
+    sources.add(m, sources.Source("s", "local", None, None, "unknown", None))
+    m.save()
+
+    assert link.is_symlink()
+    assert stat.S_IMODE(real.stat().st_mode) == 0o600
+    assert sources.get(Manifest.load(link), "s").kind == "local"
+
+
+def test_a_new_manifest_is_readable_by_others_like_any_config(tmp_path: Path) -> None:
+    m = Manifest.load(tmp_path / "pile.toml")
+    m.save()
+    assert stat.S_IMODE((tmp_path / "pile.toml").stat().st_mode) == 0o644
+
+
+def test_a_failed_save_leaves_the_old_manifest_and_no_scraps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "pile.toml"
+    path.write_text("# old\n")
+    m = Manifest.load(path)
+    monkeypatch.setattr(tomlkit, "dumps", lambda doc: 1 / 0)
+
+    with pytest.raises(ZeroDivisionError):
+        m.save()
+    assert path.read_text() == "# old\n"
+    assert os.listdir(tmp_path) == ["pile.toml"]
 
 
 def test_an_unknown_source_is_refused(tmp_path: Path) -> None:
@@ -225,9 +335,7 @@ def test_an_unknown_source_is_refused(tmp_path: Path) -> None:
         sources.get(m, "ghost")
 
 
-def test_the_default_manifest_lives_in_the_home(run_cli: RunCli, tmp_path: Path) -> None:
-    from compostskills.context import Context
-
-    ctx = Context.from_env({"HOME": str(tmp_path)}, None, None)  # type: ignore[arg-type]
+def test_the_default_manifest_lives_in_the_home(tmp_path: Path) -> None:
+    ctx = Context.from_env({"HOME": str(tmp_path)}, io.StringIO(), io.StringIO())
     assert manifest.default_path(ctx) == tmp_path / ".compostskills" / "pile.toml"
     assert manifest.open(ctx).path == manifest.default_path(ctx)

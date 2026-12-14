@@ -54,6 +54,10 @@ def _add_dot_git(f: Path) -> None:
     (f / ".git" / "HEAD").write_text("ref: x\n")
 
 
+def _add_dot_git_file(f: Path) -> None:
+    (f / ".git").write_text("gitdir: ../.git/modules/tidy\n")  # a vendored submodule's pointer
+
+
 def _unchanged(f: Path) -> None:
     pass
 
@@ -70,6 +74,7 @@ def _drop_execute_bit(f: Path) -> None:
         (_rename_a_file, False),
         (_add_ds_store, True),
         (_add_dot_git, True),
+        (_add_dot_git_file, True),
         (_drop_execute_bit, False),
     ],
     ids=[
@@ -78,6 +83,7 @@ def _drop_execute_bit(f: Path) -> None:
         "one-file-renamed",
         "plus-ds-store",
         "plus-dot-git",
+        "plus-dot-git-file",
         "execute-bit-dropped",
     ],
 )
@@ -137,6 +143,72 @@ def test_unsafe_trees_are_refused_naming_the_path(
     with pytest.raises(UnsafePath, match=why) as refused:
         check_tree(skill)
     assert refused.value.path in {"leak", "up", "loop", "dangling", "pipe"}
+
+
+def test_a_skill_folder_that_is_itself_a_link_is_refused(skill: Path, tmp_path: Path) -> None:
+    link = tmp_path / "linked-skill"  # AC-11: a fetched repo could point a skill at any folder
+    link.symlink_to(skill)
+
+    with pytest.raises(UnsafePath) as refused:
+        check_tree(link)
+    assert str(refused.value) == (
+        "Refused: the skill folder is a link to a folder. Nothing was added."
+    )
+    assert str(refused.value.in_skill("tidy")) == (
+        "Refused: skill 'tidy' is a link to a folder. Nothing was added."
+    )
+
+
+def test_a_file_name_that_is_not_utf8_is_refused(skill: Path) -> None:
+    os.close(os.open(bytes(skill / "scripts") + b"/caf\xe9.md", os.O_CREAT | os.O_WRONLY))
+
+    with pytest.raises(UnsafePath) as refused:
+        check_tree(skill)
+    assert str(refused.value) == (
+        "Refused: scripts/caf\\udce9.md has a name that is not UTF-8. Nothing was added."
+    )
+
+
+def test_an_unreadable_folder_is_refused_not_skipped(
+    skill: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = os.scandir
+
+    def scandir(path):  # what os.walk sees when a folder has no read permission
+        if Path(path) == skill / "scripts":
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+
+    with pytest.raises(UnsafePath, match=r"^Refused: scripts could not be read\."):
+        snapshot_id(skill)
+
+
+def test_an_unreadable_file_is_refused_not_a_crash(
+    skill: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = Path.read_bytes
+
+    def read_bytes(self: Path) -> bytes:
+        if self.name == "run.sh":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+
+    with pytest.raises(UnsafePath, match=r"^Refused: scripts/run.sh could not be read\."):
+        snapshot_id(skill)
+
+
+@pytest.mark.parametrize(
+    "sid",
+    ["sha256:../../etc", "sha256:" + "A" * 64, "md5:" + "0" * 64, ""],
+    ids=["steps-out", "upper-case", "other-hash", "empty"],
+)
+def test_only_well_formed_ids_reach_the_store(tmp_path: Path, sid: str) -> None:
+    with pytest.raises(Refusal, match="is not a snapshot id"):
+        Store(tmp_path / "home").get(SnapshotId(sid))
 
 
 def test_a_link_to_a_file_inside_is_stored_as_that_file(skill: Path, tmp_path: Path) -> None:
@@ -217,3 +289,36 @@ def test_a_folder_that_changes_while_it_is_stored_is_refused(
     with pytest.raises(Refusal, match="changed while it was being stored"):
         store.put(skill)
     assert list((tmp_path / "home" / "snapshots").iterdir()) == []
+
+
+def test_two_runs_storing_the_same_skill_at_once_both_succeed(
+    skill: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = Store(tmp_path / "home")
+    sid = snapshot_id(skill)
+    real = Path.rename
+
+    def rename(self: Path, target: Path) -> Path:
+        shutil.copytree(self, target)  # the other run finished first
+        return real(self, target)  # fails: the target is a folder that is not empty
+
+    monkeypatch.setattr(Path, "rename", rename)
+
+    assert store.put(skill) == sid
+    monkeypatch.undo()
+    assert store.get(sid).joinpath("SKILL.md").read_bytes() == (skill / "SKILL.md").read_bytes()
+    assert [p.name for p in store.root.iterdir()] == [sid.removeprefix("sha256:")]
+
+
+def test_a_failed_move_into_place_is_not_hidden(
+    skill: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def rename(self: Path, target: Path) -> Path:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Path, "rename", rename)
+    store = Store(tmp_path / "home")
+
+    with pytest.raises(OSError, match="No space left"):
+        store.put(skill)
+    assert list(store.root.iterdir()) == []

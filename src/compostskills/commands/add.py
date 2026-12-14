@@ -6,7 +6,7 @@ from pathlib import Path
 from compostskills import manifest, snapshots, sources
 from compostskills.context import Context
 from compostskills.errors import OK, Refusal
-from compostskills.store import Store, UnsafePath, check_tree
+from compostskills.store import SnapshotId, Store, UnsafePath, check_tree, snapshot_id
 from compostskills.tools import skill_folders
 
 
@@ -53,12 +53,24 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     )
     sources.add(m, source)
     store = Store(ctx.home)
-    taken = []
-    for name, skill_folder, path in found:
-        sid = store.put(skill_folder, name)
-        snapshots.record(m, snapshots.SnapshotRecord(sid, source.name, name, path, None))
-        taken.append((name, sid))
-    m.save()
+    taken: list[tuple[str, SnapshotId]] = []
+    new: list[SnapshotId] = []  # stored by this run: removed again if a later skill is refused
+    try:
+        for name, skill_folder, path in found:
+            try:
+                existed = store.has(snapshot_id(skill_folder))
+                sid = store.put(skill_folder, name)
+            except UnsafePath as unsafe:  # the folder changed after it was checked
+                raise unsafe.in_skill(name) from unsafe
+            if not existed:
+                new.append(sid)
+            snapshots.record(m, snapshots.SnapshotRecord(sid, source.name, name, path, None))
+            taken.append((name, sid))
+        m.save()
+    except BaseException:
+        for sid in new:
+            store.discard(sid)
+        raise
     print(f"Added '{source.name}' from {folder}:", file=ctx.out)
     for name, sid in taken:
         print(f"  {name}  {sid}", file=ctx.out)

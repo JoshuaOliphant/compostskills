@@ -3,8 +3,9 @@
 
 from dataclasses import asdict, dataclass
 
-from compostskills.manifest import Manifest
-from compostskills.store import SnapshotId
+from compostskills.errors import Refusal
+from compostskills.manifest import Manifest, field
+from compostskills.store import SnapshotId, is_snapshot_id
 
 TABLE = "snapshot"
 
@@ -18,12 +19,15 @@ class SnapshotRecord:
     version: str | None
 
 
-def _from(item: dict) -> SnapshotRecord:
+def _from(m: Manifest, item: dict) -> SnapshotRecord:
+    sid = field(m, TABLE, item, "id")
+    if not is_snapshot_id(sid):
+        raise Refusal(f"The manifest {m.path} has a snapshot record with a bad id '{sid}'.")
     return SnapshotRecord(
-        id=SnapshotId(item["id"]),
-        source=item["source"],
-        skill=item["skill"],
-        path=item["path"],
+        id=SnapshotId(sid),
+        source=field(m, TABLE, item, "source"),
+        skill=field(m, TABLE, item, "skill"),
+        path=field(m, TABLE, item, "path"),
         version=item.get("version"),
     )
 
@@ -33,7 +37,7 @@ def record(m: Manifest, r: SnapshotRecord) -> None:
 
 
 def _all(m: Manifest) -> list[SnapshotRecord]:
-    return [_from(item) for item in m.items(TABLE)]
+    return [_from(m, item) for item in m.items(TABLE)]
 
 
 def for_skill(m: Manifest, skill: str) -> list[SnapshotRecord]:

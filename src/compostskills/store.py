@@ -6,8 +6,9 @@ strings), each line the UTF-8 bytes of
 
     <relative path> NUL <"x" if any execute bit is set, else "-"> NUL <hex SHA-256 of the bytes> LF
 
-Files named `.DS_Store` and anything under a `.git` folder are left out; file bytes are never
-normalized. Ids are stored in manifests, so this format can never change.
+Anything named `.git` (a folder and everything under it, or a file) and files named `.DS_Store`
+are left out; file bytes are never normalized. Ids are stored in manifests, so this format can
+never change.
 
 Snapshots live under `<home>/snapshots/<hex>/` and are checked against their id every time they
 are read, so a file changed by hand after the snapshot was taken is caught, never used.
@@ -15,6 +16,7 @@ are read, so a file changed by hand after the snapshot was taken is caught, neve
 
 import hashlib
 import os
+import re
 import shutil
 import stat
 import tempfile
@@ -27,6 +29,7 @@ SnapshotId = NewType("SnapshotId", str)
 PREFIX = "sha256:"
 IGNORED_FILES = frozenset({".DS_Store"})
 IGNORED_FOLDERS = frozenset({".git"})
+_ID = re.compile(r"sha256:[0-9a-f]{64}")
 
 
 class UnsafePath(Refusal):
@@ -35,8 +38,11 @@ class UnsafePath(Refusal):
     def __init__(
         self, path: str, why: str = "points outside the skill folder", skill: str | None = None
     ) -> None:
-        where = f" in skill '{skill}'" if skill else ""
-        super().__init__(f"Refused: {path}{where} {why}. Nothing was added.")
+        if path == ".":  # the skill folder itself
+            what = f"skill '{skill}'" if skill else "the skill folder"
+        else:
+            what = f"{path} in skill '{skill}'" if skill else path
+        super().__init__(f"Refused: {what} {why}. Nothing was added.")
         self.path = path
         self.why = why
 
@@ -58,23 +64,49 @@ class DamagedSnapshot(Refusal):
         self.skill = skill
 
 
+def is_snapshot_id(value: object) -> bool:
+    return isinstance(value, str) and _ID.fullmatch(value) is not None
+
+
 def check_relpath(path: str) -> None:
-    """Refuse a relative path that is absolute or steps up with `..`."""
+    """Refuse a relative path that is absolute, steps up with `..`, or is not UTF-8."""
+    try:
+        path.encode("utf-8")
+    except UnicodeEncodeError:
+        shown = path.encode("utf-8", "backslashreplace").decode("utf-8")
+        raise UnsafePath(shown, "has a name that is not UTF-8") from None
     pure = PurePosixPath(path)
     if pure.is_absolute() or ".." in pure.parts or "\\" in path:
         raise UnsafePath(path, "is not a plain path inside the skill folder")
 
 
+def _rel(folder: Path, path: str | os.PathLike[str]) -> str:
+    return Path(path).relative_to(folder).as_posix()
+
+
+def _read(folder: Path, path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError:
+        raise UnsafePath(_rel(folder, path), "could not be read") from None
+
+
 def _files(folder: Path) -> list[tuple[str, Path]]:
     """`(relative path, path)` for every file to snapshot, sorted, after checking the tree."""
+    if folder.is_symlink():
+        raise UnsafePath(".", "is a link to a folder")
     root = folder.resolve()
     found: list[tuple[str, Path]] = []
-    for dirpath, dirnames, filenames in os.walk(folder):
+
+    def unreadable(error: OSError) -> None:
+        raise UnsafePath(_rel(folder, error.filename), "could not be read")
+
+    for dirpath, dirnames, filenames in os.walk(folder, onerror=unreadable):
         here = Path(dirpath)
         dirnames[:] = sorted(d for d in dirnames if d not in IGNORED_FOLDERS)
         for name in [*dirnames, *filenames]:
             path = here / name
-            rel = path.relative_to(folder).as_posix()
+            rel = _rel(folder, path)
             check_relpath(rel)
             if path.is_symlink():
                 target = path.resolve()
@@ -84,7 +116,7 @@ def _files(folder: Path) -> list[tuple[str, Path]]:
                     raise UnsafePath(rel, "is a link to a folder")
         for name in filenames:
             path = here / name
-            rel = path.relative_to(folder).as_posix()
+            rel = _rel(folder, path)
             if name in IGNORED_FILES or name in IGNORED_FOLDERS:
                 continue
             if not path.resolve().is_file():
@@ -105,7 +137,7 @@ def _executable(path: Path) -> bool:
 def snapshot_id(folder: Path) -> SnapshotId:
     listing = hashlib.sha256()
     for rel, path in _files(folder):
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest = hashlib.sha256(_read(folder, path)).hexdigest()
         flag = "x" if _executable(path) else "-"
         listing.update(f"{rel}\0{flag}\0{digest}\n".encode())
     return SnapshotId(PREFIX + listing.hexdigest())
@@ -116,7 +148,16 @@ class Store:
         self.root = home / "snapshots"
 
     def _path(self, sid: SnapshotId) -> Path:
+        if not is_snapshot_id(sid):
+            raise Refusal(f"'{sid}' is not a snapshot id.")
         return self.root / sid.removeprefix(PREFIX)
+
+    def has(self, sid: SnapshotId) -> bool:
+        return self._path(sid).exists()
+
+    def discard(self, sid: SnapshotId) -> None:
+        """Remove a snapshot this run just stored and nothing records yet."""
+        shutil.rmtree(self._path(sid), ignore_errors=True)
 
     def put(self, folder: Path, skill: str | None = None) -> SnapshotId:
         """Store `folder` and return its id; storing the same content again changes nothing."""
@@ -130,11 +171,16 @@ class Store:
             for rel, path in _files(folder):
                 dest = staging / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(path.read_bytes())
+                dest.write_bytes(_read(folder, path))
                 dest.chmod(0o755 if _executable(path) else 0o644)
             if snapshot_id(staging) != sid:  # the folder changed while it was being copied
                 raise Refusal(f"{folder} changed while it was being stored. Nothing was added.")
-            staging.rename(self._path(sid))
+            try:
+                staging.rename(self._path(sid))
+            except OSError:
+                if not self._path(sid).exists():
+                    raise
+                self.get(sid, skill)  # another run stored the same content first
         finally:
             shutil.rmtree(staging, ignore_errors=True)
         return sid

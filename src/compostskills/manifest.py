@@ -6,6 +6,7 @@ file is left exactly as it was: tomlkit keeps comments, order and formatting.
 """
 
 import os
+import stat
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -73,11 +74,26 @@ class Manifest:
             root.append(table, array)
 
     def save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temp = tempfile.mkstemp(prefix=".pile-", suffix=".toml", dir=self.path.parent)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(tomlkit.dumps(self._doc))
-        os.replace(temp, self.path)
+        """Write the manifest in one step, keeping the file's mode and any link to it."""
+        target = self.path.resolve()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        mode = stat.S_IMODE(target.stat().st_mode) if target.exists() else 0o644
+        fd, temp = tempfile.mkstemp(prefix=".pile-", suffix=".toml", dir=target.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(tomlkit.dumps(self._doc))
+            os.chmod(temp, mode)
+            os.replace(temp, target)
+        except BaseException:
+            Path(temp).unlink(missing_ok=True)
+            raise
+
+
+def field(m: "Manifest", table: str, item: dict[str, Any], key: str) -> Any:
+    """`item[key]`, refusing a hand-edited record that lacks it."""
+    if key not in item:
+        raise Refusal(f"The manifest {m.path} has a '{ROOT}.{table}' entry with no '{key}'.")
+    return item[key]
 
 
 def _table(item: dict[str, Any]) -> Table:

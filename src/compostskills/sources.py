@@ -1,28 +1,33 @@
 """Sources: where skills are brought in from, recorded as `[[compostskills.source]]`."""
 
 from dataclasses import asdict, dataclass
-from typing import Literal
+from typing import Literal, get_args
 
 from compostskills.errors import Refusal
-from compostskills.manifest import Manifest
+from compostskills.manifest import Manifest, field
 
 TABLE = "source"
+Kind = Literal["local", "github"]
+KINDS = get_args(Kind)
 
 
 @dataclass(frozen=True)
 class Source:
     name: str
-    kind: Literal["local", "github"]
+    kind: Kind
     repo: str | None
     version: str | None
     license: str
     copyright: str | None
 
 
-def _from(item: dict) -> Source:
+def _from(m: Manifest, item: dict) -> Source:
+    kind = field(m, TABLE, item, "kind")
+    if kind not in KINDS:
+        raise Refusal(f"The manifest {m.path} has a source of unknown kind '{kind}'.")
     return Source(
-        name=item["name"],
-        kind=item["kind"],
+        name=field(m, TABLE, item, "name"),
+        kind=kind,
         repo=item.get("repo"),
         version=item.get("version"),
         license=item.get("license", "unknown"),
@@ -31,7 +36,7 @@ def _from(item: dict) -> Source:
 
 
 def all(m: Manifest) -> list[Source]:  # noqa: A001 - the interface names it `all`
-    return [_from(item) for item in m.items(TABLE)]
+    return [_from(m, item) for item in m.items(TABLE)]
 
 
 def get(m: Manifest, name: str) -> Source:
