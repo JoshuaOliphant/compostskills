@@ -2,7 +2,7 @@
 
 import argparse
 
-from compostskills import drift, manifest, sections, sources
+from compostskills import drift, manifest, pending, sections, sources
 from compostskills.context import Context
 from compostskills.errors import OK, PARTIAL
 from compostskills.store import Store
@@ -65,8 +65,12 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         print("No sources yet. Bring skills in with 'compostskills add'.", file=ctx.out)
         return OK
     store = Store(ctx.home)
+    had_pending = {s.name for s in found if pending.get(m, s.name) is not None}
     reports = [drift.check_source(ctx, m, store, s) for s in found]
-    if any(r.state in ("changed", "up_to_date") for r in reports):
+    if any(
+        r.state == "changed" or (r.state == "up_to_date" and r.source in had_pending)
+        for r in reports
+    ):
         m.save()  # a pending version recorded, or one cleared
     for report in reports:
         _show(report, ctx)

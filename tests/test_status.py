@@ -328,11 +328,14 @@ def test_an_unreachable_upstream_takes_one_line_and_the_rest_still_show(
     assert line.startswith("acme/other: Could not read acme/other: ")
 
 
-def test_every_source_up_to_date(run: RunCli, repo: Path) -> None:  # AC-23
+def test_every_source_up_to_date(run: RunCli, repo: Path, home: Path) -> None:  # AC-23
+    before = (home / "pile.toml").stat().st_mtime_ns
+
     assert status(run) == [
         f"acme/skills: up to date at version {v(repo)[:12]}",
         "pack: no upstream to watch",
     ]
+    assert (home / "pile.toml").stat().st_mtime_ns == before  # nothing to record or clear
 
 
 def test_a_local_folder_has_no_upstream_to_watch(run: RunCli, tmp_path: Path, home: Path) -> None:
@@ -360,6 +363,11 @@ def _y_as_a_link(repo: Path) -> None:
     (repo / "skills/y").symlink_to("x")
 
 
+def _y_as_a_link_to_a_folder_without_a_skill(repo: Path) -> None:
+    shutil.rmtree(repo / "skills/y")
+    (repo / "skills/y").symlink_to("..")
+
+
 def _skills_under_a_link(repo: Path) -> None:
     (repo / "skills").rename(repo / "real")
     (repo / "skills").symlink_to("real")
@@ -369,10 +377,16 @@ def _skills_under_a_link(repo: Path) -> None:
     ("make", "why"),
     [
         (_link_out_of_y, "link in skill 'y' points outside the skill folder"),
-        (_y_as_a_link, "skill 'y' is a link to a folder"),
+        (_y_as_a_link, "skill 'y' is a link"),
+        (_y_as_a_link_to_a_folder_without_a_skill, "skill 'y' is a link"),
         (_skills_under_a_link, "skill 'x' sits under a link"),
     ],
-    ids=["link-out-of-a-skill", "skill-is-a-link", "skill-under-a-link"],
+    ids=[
+        "link-out-of-a-skill",
+        "skill-is-a-link",
+        "skill-is-a-link-to-no-skill",
+        "skill-under-a-link",
+    ],
 )
 def test_a_new_version_whose_skills_cant_be_read_is_one_line(
     run: RunCli, repo: Path, home: Path, make, why: str
@@ -491,7 +505,7 @@ def test_a_pending_version_is_cleared_when_upstream_goes_back(
         (
             {"skills/x/SKILL.md": SKILL_X},
             {"skills/x/SKILL.md"},
-            "  x: whether SKILL.md can run changed: it now can. It is code.",
+            "  x: whether SKILL.md can run changed: it now can. It adds or changes code.",
         ),
     ],
     ids=["adds-under-scripts", "adds-py", "adds-executable", "makes-skill-md-executable"],
@@ -523,7 +537,7 @@ def test_a_change_to_an_executable_skill_md_names_it_as_code(run: RunCli, repo: 
         DIFF_HEAD[0],  # the change to whether it can run is the skill's note, not this section's
     ]
     assert shown[-2:] == [
-        "  x: whether SKILL.md can run changed: it now can. It is code.",
+        "  x: whether SKILL.md can run changed: it now can. It adds or changes code.",
         "pack: no upstream to watch",
     ]
 
@@ -571,6 +585,67 @@ def test_a_part_no_remix_took_still_shows(
         note,
         "pack: no upstream to watch",
     ]
+
+
+SKILL_R = "---\nname: r\ndescription: r skill\n---\n# Steps\nGo.\n# Notes\nKeep.\n"
+
+
+@pytest.mark.parametrize(
+    ("untaken", "change", "executable", "note"),
+    [
+        (
+            None,
+            {"skills/r/SKILL.md": SKILL_R + "# New\nMore.\n"},
+            {"skills/r/SKILL.md"},
+            "  r: New is new upstream. It adds or changes code.",
+        ),
+        (
+            "Notes",
+            {"skills/r/SKILL.md": SKILL_R.replace("Keep.", "Keep it.")},
+            {"skills/r/SKILL.md"},
+            "  r: Notes changed upstream, in a part no remix of yours took. "
+            "It adds or changes code.",
+        ),
+        (
+            None,
+            {"skills/r/SKILL.md": SKILL_R},
+            set(),
+            "  r: whether SKILL.md can run changed: it no longer can. It adds or changes code.",
+        ),
+    ],
+    ids=["a-section-added", "a-section-no-remix-took", "skill-md-can-no-longer-run"],
+)
+def test_a_note_on_a_skill_md_that_can_run_names_it_as_code(
+    upstreams: Path,
+    run: RunCli,
+    home: Path,
+    untaken: str | None,
+    change: dict,
+    executable: set[str],
+    note: str,
+) -> None:  # AC-21 (Q4): SKILL.md can run at both versions, or only at the first
+    made = make_repo(
+        upstreams,
+        "acme/run",
+        {"LICENSE": MIT, "skills/r/SKILL.md": SKILL_R},
+        executable={"skills/r/SKILL.md"},
+    )
+    ok(run, "add", "acme/run")
+    ok(run, "remix", "r", "--as", "myr")
+    m = Manifest.load(home / "pile.toml")
+    m.replace(
+        "remix",
+        [
+            i | {"lineage": [o for o in i["lineage"] if o["source_key"] != untaken]}
+            for i in m.items("remix")
+        ],
+    )
+    m.save()
+    v1 = v(made)
+    (made / "skills/r/SKILL.md").chmod(0o644)  # commit marks only `executable` as able to run
+    v2 = commit(made, change, executable=executable)
+
+    assert status(run) == [f"acme/run: version {v1[:12]} to {v2[:12]}, no update cards", note]
 
 
 SID_A = SnapshotId("sha256:" + "a" * 64)

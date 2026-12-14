@@ -57,6 +57,9 @@ class SourceReport:
     notes: list[str] = field(default_factory=list)
 
 
+CODE_NOTE = " It adds or changes code."
+
+
 def code_flag(rel: str, *, added: bool, executable: bool) -> bool:
     """Whether a file change adds or changes code (Q4).
 
@@ -154,22 +157,23 @@ def _uncovered(skill: str, old: Path, new: Path, carded: set[str]) -> list[str]:
     notes: list[str] = []
     for key in dict.fromkeys([*before, *after]):
         is_file = key.startswith(sections.FILE_PREFIX)
-        rel = key.removeprefix(sections.FILE_PREFIX)
-        ran = is_file and key in before and _executable(old, rel)
-        runs = is_file and key in after and _executable(new, rel)
-        if key in carded or (before.get(key) == after.get(key) and ran == runs):
-            continue
+        name = key.removeprefix(sections.FILE_PREFIX)
+        rel = name if is_file else SKILL_FILE  # a heading lives in SKILL.md, which can run too
+        ran = key in before and _executable(old, rel)
+        runs = key in after and _executable(new, rel)
+        if key in carded or (before.get(key) == after.get(key) and (ran == runs or not is_file)):
+            continue  # SKILL.md's own mode is one note for the skill, below
         if key not in after:
             what, code = "was removed upstream", False
         elif key not in before:
-            what, code = "is new upstream", is_file and code_flag(rel, added=True, executable=runs)
+            what, code = "is new upstream", code_flag(rel, added=True, executable=runs)
         else:
             what = "changed upstream, in a part no remix of yours took"
-            code = is_file and code_flag(rel, added=False, executable=ran or runs)
-        notes.append(f"{skill}: {rel} {what}." + (" It adds or changes code." if code else ""))
+            code = code_flag(rel, added=False, executable=ran or runs)
+        notes.append(f"{skill}: {name} {what}." + (CODE_NOTE if code else ""))
     if _executable(old, SKILL_FILE) != _executable(new, SKILL_FILE):
         can = "now can" if _executable(new, SKILL_FILE) else "no longer can"
-        notes.append(f"{skill}: whether {SKILL_FILE} can run changed: it {can}. It is code.")
+        notes.append(f"{skill}: whether {SKILL_FILE} can run changed: it {can}." + CODE_NOTE)
     return notes
 
 
@@ -221,6 +225,10 @@ def _keep(
         if any(p.is_symlink() for p in under[1:]):
             raise upstream.UpstreamUnreachable(
                 repo, f"at version {version[:12]}, skill '{name}' sits under a link"
+            )
+        if folder.is_symlink():  # checked before SKILL.md, which a link would be followed to
+            raise upstream.UpstreamUnreachable(
+                repo, f"at version {version[:12]}, skill '{name}' is a link"
             )
         if not (folder / SKILL_FILE).is_file():
             continue
