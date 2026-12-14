@@ -588,18 +588,36 @@ def test_a_failed_write_leaves_the_file_as_it_was(
     assert target.read_text() == "mine\n"
 
 
-@pytest.mark.parametrize("ruling", ["adopt", "adapt"])
+@pytest.mark.parametrize(
+    ("section", "ruling"),
+    [
+        pytest.param("Steps", "adopt", id="section-changed"),
+        pytest.param("extra.txt", "adopt", id="file-added"),
+        pytest.param("notes.txt", "adopt", id="file-removed"),
+        pytest.param("Steps", "adapt", id="adapt"),
+    ],
+)
 def test_a_failed_save_leaves_the_remix_as_it_was(
     run: RunCli,
     repo: Path,
     home: Path,
     remixed: Path,
     monkeypatch: pytest.MonkeyPatch,
+    section: str,
     ruling: str,
 ) -> None:
-    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.") + "# More\nX.\n"})
+    (remixed / "SKILL.md").chmod(0o640)
+    commit(
+        repo,
+        {
+            "skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice."),
+            "skills/x/extra.txt": "new\n",
+            "skills/x/notes.txt": None,
+        },
+    )
     status(run)
     before = tree_state(remixed)
+    modes = {p.name: p.stat().st_mode for p in remixed.iterdir()}
     pile = (home / "pile.toml").read_bytes()
 
     def save(self: Manifest) -> None:
@@ -607,9 +625,10 @@ def test_a_failed_save_leaves_the_remix_as_it_was(
 
     monkeypatch.setattr(Manifest, "save", save)
     with pytest.raises(OSError, match="No space left"):
-        run("rule", "myx", "Steps", ruling, "--note", NOTE)
+        run("rule", "myx", section, ruling, "--note", NOTE)
 
     assert tree_state(remixed) == before
+    assert {p.name: p.stat().st_mode for p in remixed.iterdir()} == modes
     assert (home / "pile.toml").read_bytes() == pile
 
 
@@ -644,8 +663,9 @@ def test_adopting_a_change_to_a_heading_the_person_renamed_is_refused(
 
     if outcome is None:
         assert refused(run, "rule", "myx", "Steps", "adopt", "--note", NOTE) == (
-            "Refused: Steps in remix 'myx' is a heading you renamed, so adopt can't tell which "
-            "of your sections to change. Rule adapt and edit your renamed section yourself, or "
+            "Refused: Steps in remix 'myx' looks like a heading you renamed, so adopt can't "
+            "tell which of your sections to change. Rule adapt and edit your renamed section "
+            "yourself, or "
             "rename it back first. Nothing was changed.\n"
         )
         assert (tree_state(remixed), (home / "pile.toml").read_bytes()) == (before, pile)

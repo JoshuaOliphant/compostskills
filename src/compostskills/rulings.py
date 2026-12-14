@@ -10,6 +10,7 @@ Once every card is ruled, `advance` moves the source to its pending version.
 import os
 import stat
 import tempfile
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,6 +29,13 @@ TABLE = "ruling"
 Ruling = Literal["adopt", "adapt", "ignore"]
 RULINGS: tuple[str, ...] = get_args(Ruling)
 KINDS: tuple[str, ...] = get_args(CardKind)
+
+
+Undo = Callable[[], None]
+
+
+def _nothing() -> None:
+    """Undo for a ruling that changed no file."""
 
 
 @dataclass(frozen=True)
@@ -107,11 +115,12 @@ def _no_pending(source: str) -> Refusal:
 
 def rule(
     ctx: Context, m: Manifest, store: Store, remix: str, section: str, ruling: Ruling, note: str
-) -> RulingRecord:
+) -> tuple[RulingRecord, Undo]:
     """Record `ruling` on the open card for `section` of `remix`, applying it if it is adopt.
 
     `section` is the card's key or, when no key matches, its label (a file by its path). The
-    record goes into `m` unsaved; the caller saves it.
+    record goes into `m` unsaved; the caller saves it, and calls the returned undo if the save
+    fails, which puts back the one file adopt changed.
     """
     if ruling not in RULINGS:
         raise Refusal(f"'{ruling}' is not a ruling. Rule adopt, adapt or ignore.")
@@ -137,8 +146,6 @@ def rule(
         listed = "".join(f"\n  {describe(c)}" for c in left) or " none."
         raise Refusal(f"No update card for '{section}' in remix '{remix}'. Its open cards:{listed}")
     card = waiting[0]  # keys are unique in a snapshot, and a key beats a file's label
-    if ruling == "adopt":
-        _adopt(store, r, card)
     record = RulingRecord(
         remix=remix,
         section=card.section,
@@ -149,8 +156,8 @@ def rule(
         old_snapshot=card.old_snapshot,
         new_snapshot=card.new_snapshot,
     )
-    m.append(TABLE, asdict(record))
-    return record
+    m.append(TABLE, asdict(record))  # in memory only: a refusal below leaves nothing saved
+    return record, _adopt(store, r, card) if ruling == "adopt" else _nothing
 
 
 def _remix_key(r: Remix, card: UpdateCard, key: str) -> str:
@@ -186,8 +193,16 @@ def _target(r: Remix, rel: str) -> Path:
     return path
 
 
-def _adopt(store: Store, r: Remix, card: UpdateCard) -> None:
-    """Make the remix match upstream's new version of the card's section."""
+def _keep(path: Path) -> Undo:
+    """An undo that puts `path` back as it is now, or takes it away if it is not there."""
+    if not path.exists():
+        return lambda: path.unlink(missing_ok=True)
+    data, mode = path.read_bytes(), stat.S_IMODE(path.stat().st_mode)
+    return lambda: _write(path, data, mode)
+
+
+def _adopt(store: Store, r: Remix, card: UpdateCard) -> Undo:
+    """Make the remix match upstream's new version of the card's section; return its undo."""
     new = store.get(card.new_snapshot, r.skill)
     if card.section.startswith(sections.FILE_PREFIX):
         rel = label(card.section)
@@ -198,12 +213,14 @@ def _adopt(store: Store, r: Remix, card: UpdateCard) -> None:
                     f"Refused: {rel} in remix '{r.name}' is a folder, so adopt won't remove it. "
                     "Nothing was changed."
                 )
+            undo = _keep(path)
             path.unlink(missing_ok=True)
-            return
+            return undo
         source = new / rel
         runs = source.stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        undo = _keep(path)
         _write(path, source.read_bytes(), 0o755 if runs else 0o644)
-        return
+        return undo
     path = _target(r, SKILL_FILE)
     mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
     text = path.read_bytes().decode("utf-8", "surrogateescape") if path.exists() else ""
@@ -214,9 +231,9 @@ def _adopt(store: Store, r: Remix, card: UpdateCard) -> None:
         renamed = {e.key for e in lineage.classify(r) if e.status == "no_longer"}
         if key in renamed:
             raise Refusal(
-                f"Refused: {key} in remix '{r.name}' is a heading you renamed, so adopt can't "
-                "tell which of your sections to change. Rule adapt and edit your renamed "
-                "section yourself, or rename it back first. Nothing was changed."
+                f"Refused: {key} in remix '{r.name}' looks like a heading you renamed, so "
+                "adopt can't tell which of your sections to change. Rule adapt and edit your "
+                "renamed section yourself, or rename it back first. Nothing was changed."
             )
     if card.kind == "removed":
         mine = [s for s in mine if s.key != key]
@@ -232,7 +249,9 @@ def _adopt(store: Store, r: Remix, card: UpdateCard) -> None:
         s if i == len(mine) - 1 or s.text.endswith("\n") else replace(s, text=s.text + "\n")
         for i, s in enumerate(mine)
     ]
+    undo = _keep(path)
     _write(path, sections.join(ended).encode("utf-8", "surrogateescape"), mode)
+    return undo
 
 
 def _place(r: Remix, card: UpdateCard, order: list[str], keys: list[str]) -> int:
