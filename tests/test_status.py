@@ -6,64 +6,18 @@ from pathlib import Path
 import pytest
 
 from compostskills import drift, pending, snapshots, sources
-from compostskills.errors import OK, PARTIAL, Refusal
+from compostskills.errors import PARTIAL, Refusal
 from compostskills.manifest import Manifest
 from compostskills.store import SnapshotId, Store
 from tests.conftest import RunCli, make_skill
+from tests.fixtures.acme import DIFF_HEAD, SKILL_X, SKILL_Y, acme, moved, ok, status, v
 from tests.fixtures.repos import MIT, commit, git, make_repo
-
-SKILL_X = (
-    "---\nname: x\ndescription: x skill\n---\nRead me first.\n# Steps\nDo it.\n# Notes\nKeep.\n"
-)
-SKILL_Y = "---\nname: y\ndescription: y skill\n---\n# Steps\nWhy.\n"
-
-
-def ok(run: RunCli, *argv: str) -> None:
-    result = run(*argv)
-    assert result.code == OK, result.err
 
 
 @pytest.fixture
 def repo(upstreams: Path, run: RunCli, tmp_path: Path) -> Path:
     """acme/skills at V1, brought in, with remix `myx` of `x`; and a local source with a remix."""
-    made = make_repo(
-        upstreams,
-        "acme/skills",
-        {
-            "LICENSE": MIT,
-            "README.md": "Skills.\n",
-            "skills/x/SKILL.md": SKILL_X,
-            "skills/x/run.sh": "echo hi\n",
-            "skills/x/notes.txt": "plain\n",
-            "skills/y/SKILL.md": SKILL_Y,
-        },
-        executable={"skills/x/run.sh"},
-    )
-    ok(run, "add", "acme/skills")
-    ok(run, "remix", "x", "--as", "myx")
-    make_skill(tmp_path / "pack", "local", "# Steps\nMine.\n")
-    ok(run, "add", "--path", str(tmp_path / "pack"))
-    ok(run, "remix", "local", "--as", "mylocal")
-    return made
-
-
-def v(repo: Path) -> str:
-    return git(repo, "rev-parse", "HEAD")
-
-
-def moved(old: str, new: str, cards: str) -> str:
-    return f"acme/skills: version {old[:12]} to {new[:12]}, {cards}"
-
-
-DIFF_HEAD = ["    --- x as your remix took it", "    +++ x upstream now"]
-
-
-def status(run: RunCli, code: int = OK, err: list[str] | None = None) -> list[str]:
-    """What status prints, after checking its exit code and that it prints `err` and no more."""
-    result = run("status")
-    assert result.code == code, result.err
-    assert result.err.splitlines() == (err or [])
-    return result.out.splitlines()
+    return acme(upstreams, run, tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -121,13 +75,16 @@ def test_changes_that_feed_no_remix_are_listed_once_without_a_card(
             "docs/new.md": "New.\n",
             "skills/x.md": "Beside x, not in it.\n",
             ".DS_Store": "junk\n",
-            "skills/x/later.md": "A section for later.\n",  # inside x: a note, not listed here
+            "skills/x/later.md": "A section for later.\n",  # inside x: a card, not listed here
         },
     )
 
     assert status(run) == [
-        moved(v1, v2, "no update cards"),
-        "  x: later.md is new upstream.",
+        moved(v1, v2, "1 update card"),
+        "  myx, later.md: new in upstream",
+        *DIFF_HEAD,
+        "    @@ -0,0 +1 @@",
+        "    +A section for later.",
         "  Changes that feed nothing of yours:",
         "    README.md",
         "    docs/new.md",
@@ -148,8 +105,12 @@ def test_a_remix_of_the_whole_repo_leaves_nothing_that_feeds_nothing(
     v2 = commit(solo, {"extra.md": "More.\n"})
 
     assert status(run) == [
-        f"acme/solo: version {v1[:12]} to {v2[:12]}, no update cards",
-        "  solo: extra.md is new upstream.",
+        f"acme/solo: version {v1[:12]} to {v2[:12]}, 1 update card",
+        "  mysolo, extra.md: new in upstream",
+        "    --- solo as your remix took it",
+        "    +++ solo upstream now",
+        "    @@ -0,0 +1 @@",
+        "    +More.",
     ]
 
 
@@ -432,16 +393,27 @@ def test_skills_the_source_was_not_taken_for_can_hold_anything(run: RunCli, repo
     ]
 
 
-def test_a_section_or_skill_gone_upstream_makes_no_changed_card(run: RunCli, repo: Path) -> None:
+def test_a_section_gone_upstream_is_a_removed_card_and_a_skill_gone_a_note(
+    run: RunCli, repo: Path
+) -> None:  # AC-35
     v1 = v(repo)
     v2 = commit(
         repo,
         {"skills/x/SKILL.md": SKILL_X.replace("# Notes\nKeep.\n", ""), "skills/x/run.sh": None},
     )
     assert status(run) == [
-        moved(v1, v2, "no update cards"),
-        "  x: Notes was removed upstream.",  # a note until OLI-444's removed cards
-        "  x: run.sh was removed upstream.",  # taking code away adds none
+        moved(v1, v2, "2 update cards"),
+        "  myx, Notes: removed upstream",
+        "    You have not edited this section in your remix.",
+        *DIFF_HEAD,
+        "    @@ -1,2 +0,0 @@",
+        "    -# Notes",
+        "    -Keep.",
+        "  myx, run.sh: removed upstream",  # taking code away adds none
+        "    You have not edited this section in your remix.",
+        *DIFF_HEAD,
+        "    @@ -1 +0,0 @@",
+        "    -echo hi",
         "pack: no upstream to watch",
     ]
 
@@ -504,38 +476,43 @@ def test_a_pending_version_is_cleared_when_upstream_goes_back(
 
 
 @pytest.mark.parametrize(
-    ("change", "executable", "note"),
+    ("rel", "executable", "code"),
     [
-        (
-            {"skills/x/scripts/fetch.txt": "get\n"},
-            set(),
-            "  x: scripts/fetch.txt is new upstream. It adds or changes code.",
-        ),
-        (
-            {"skills/x/tool.py": "print()\n"},
-            set(),
-            "  x: tool.py is new upstream. It adds or changes code.",
-        ),
-        (
-            {"skills/x/go": "run\n"},
-            {"skills/x/go"},
-            "  x: go is new upstream. It adds or changes code.",
-        ),
-        (
-            {"skills/x/SKILL.md": SKILL_X},
-            {"skills/x/SKILL.md"},
-            "  x: whether SKILL.md can run changed: it now can. It adds or changes code.",
-        ),
+        ("scripts/fetch.txt", False, True),
+        ("tool.py", False, True),
+        ("go", True, True),
+        ("plain.txt", False, False),
     ],
-    ids=["adds-under-scripts", "adds-py", "adds-executable", "makes-skill-md-executable"],
+    ids=["adds-under-scripts", "adds-py", "adds-executable", "adds-plain-text"],
 )
 def test_code_added_to_a_remixed_skill_is_named(
-    run: RunCli, repo: Path, change: dict, executable: set[str], note: str
-) -> None:  # AC-21, end to end for the rows that add a file
+    run: RunCli, repo: Path, rel: str, executable: bool, code: bool
+) -> None:  # AC-21 and AC-35, end to end for the rows that add a file
     v1 = v(repo)
-    v2 = commit(repo, change, executable=executable)
+    v2 = commit(
+        repo, {f"skills/x/{rel}": "run\n"}, executable={f"skills/x/{rel}"} if executable else set()
+    )
 
-    assert status(run) == [moved(v1, v2, "no update cards"), note, "pack: no upstream to watch"]
+    assert status(run) == [
+        moved(v1, v2, "1 update card"),
+        f"  myx, {rel}: new in upstream",
+        *([f"    Adds or changes code: {rel}"] if code else []),
+        *DIFF_HEAD,
+        "    @@ -0,0 +1 @@",
+        "    +run",
+        "pack: no upstream to watch",
+    ]
+
+
+def test_making_skill_md_executable_is_a_note(run: RunCli, repo: Path) -> None:  # AC-21
+    v1 = v(repo)
+    v2 = commit(repo, {"skills/x/SKILL.md": SKILL_X}, executable={"skills/x/SKILL.md"})
+
+    assert status(run) == [
+        moved(v1, v2, "no update cards"),
+        "  x: whether SKILL.md can run changed: it now can. It adds or changes code.",
+        "pack: no upstream to watch",
+    ]
 
 
 def test_a_change_to_an_executable_skill_md_names_it_as_code(run: RunCli, repo: Path) -> None:
@@ -613,13 +590,7 @@ SKILL_R = "---\nname: r\ndescription: r skill\n---\n# Steps\nGo.\n# Notes\nKeep.
     ("untaken", "change", "executable", "note"),
     [
         (
-            None,
-            {"skills/r/SKILL.md": SKILL_R + "# New\nMore.\n"},
-            {"skills/r/SKILL.md"},
-            "  r: New is new upstream. It adds or changes code.",
-        ),
-        (
-            None,
+            "Notes",
             {"skills/r/SKILL.md": SKILL_R.replace("# Notes\nKeep.\n", "")},
             {"skills/r/SKILL.md"},
             "  r: Notes was removed upstream. It adds or changes code.",
@@ -639,8 +610,7 @@ SKILL_R = "---\nname: r\ndescription: r skill\n---\n# Steps\nGo.\n# Notes\nKeep.
         ),
     ],
     ids=[
-        "a-section-added",
-        "a-section-removed",
+        "a-section-no-remix-took-removed",
         "a-section-no-remix-took",
         "skill-md-can-no-longer-run",
     ],
@@ -704,3 +674,45 @@ def test_a_hand_edited_pending_version_is_refused(tmp_path: Path, snaps: object)
 
     with pytest.raises(Refusal, match="pending version for 'one' whose snapshots"):
         pending.get(m, "one")
+
+
+def test_a_section_an_executable_skill_md_gains_or_loses_is_code(
+    upstreams: Path, run: RunCli, home: Path
+) -> None:  # AC-21, AC-35: an added or removed heading changes what SKILL.md runs
+    made = make_repo(
+        upstreams,
+        "acme/run",
+        {"LICENSE": MIT, "skills/r/SKILL.md": SKILL_R},
+        executable={"skills/r/SKILL.md"},
+    )
+    ok(run, "add", "acme/run")
+    ok(run, "remix", "r", "--as", "myr")
+    mine = home / "remixes" / "myr" / "SKILL.md"
+    mine.write_text(mine.read_text().replace("Keep.", "Keep mine."))
+    v1 = v(made)
+    v2 = commit(
+        made,
+        {"skills/r/SKILL.md": SKILL_R.replace("# Notes\nKeep.\n", "# Later\nThen.\n")},
+        executable={"skills/r/SKILL.md"},
+    )
+
+    shown = status(run)
+
+    assert shown[0] == f"acme/run: version {v1[:12]} to {v2[:12]}, 2 update cards"
+    assert shown[1:4] == [
+        "  myr, Notes: removed upstream",
+        "    You have edited this section in your remix.",
+        "    Adds or changes code: SKILL.md",
+    ]
+    later = shown.index("  myr, Later: new in upstream")
+    assert shown[later + 1] == "    Adds or changes code: SKILL.md"
+
+
+def test_a_remix_of_a_skill_that_did_not_change_is_not_read(
+    run: RunCli, repo: Path, home: Path
+) -> None:
+    shutil.rmtree(home / "remixes" / "myx")  # a remix status would refuse to read
+    v1 = v(repo)
+    v2 = commit(repo, {"README.md": "Changed.\n"})
+
+    assert status(run)[0] == moved(v1, v2, "no update cards")

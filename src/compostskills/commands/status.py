@@ -2,17 +2,11 @@
 
 import argparse
 
-from compostskills import drift, manifest, paths, pending, sections, sources
+from compostskills import drift, manifest, paths, pending, rulings, sources
 from compostskills.context import Context
 from compostskills.errors import OK, PARTIAL
 from compostskills.store import Store
 from compostskills.upstream import UpstreamUnreachable
-
-HEADERS: dict[drift.CardKind, str] = {
-    "changed": "changed upstream",
-    "added": "new in upstream",
-    "removed": "removed upstream",
-}
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -26,16 +20,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     parser.set_defaults(func=run)
 
 
-def label(section: str) -> str:
-    """How a section is named to a person: a file by its path, anything else by its key."""
-    return section.removeprefix(sections.FILE_PREFIX)
-
-
 def _count(n: int) -> str:
     return "no update cards" if n == 0 else f"{n} update card{'' if n == 1 else 's'}"
 
 
-def _show(report: drift.SourceReport, ctx: Context) -> None:
+def _show(report: drift.SourceReport, ruled: list[rulings.RulingRecord], ctx: Context) -> None:
     out = ctx.out
     if report.state == "local":
         print(f"{report.source}: no upstream to watch", file=out)
@@ -50,9 +39,17 @@ def _show(report: drift.SourceReport, ctx: Context) -> None:
     new = (report.new_version or "")[:12]
     print(f"{report.source}: version {old} to {new}, {_count(len(report.cards))}", file=out)
     for card in report.cards:
-        print(f"  {card.remix}, {label(card.section)}: {HEADERS[card.kind]}", file=out)
-        edited = "You have edited" if card.user_edited else "You have not edited"
-        print(f"    {edited} this section in your remix.", file=out)
+        print(f"  {drift.describe(card)}", file=out)
+        done = rulings.ruling_for(ruled, card)
+        if done is not None:
+            print(f"    Ruled: {done.ruling}.", file=out)
+        if card.kind != "added":
+            edited = "You have edited" if card.user_edited else "You have not edited"
+            print(f"    {edited} this section in your remix.", file=out)
+        elif card.user_edited:
+            print(
+                "    Your remix already has a section with this name. Adopt replaces it.", file=out
+            )
         if card.code_files:
             print(f"    Adds or changes code: {', '.join(card.code_files)}", file=out)
         for line in card.diff.splitlines():
@@ -111,6 +108,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     reports = [drift.check_source(ctx, m, store, s) for s in found]
     if m.items(pending.TABLE) != before:
         m.save()  # a new pending version recorded, or one cleared
+    ruled = rulings.all(m)
     for report in reports:
-        _show(report, ctx)
+        _show(report, ruled, ctx)
     return PARTIAL if any(r.state == "unreachable" for r in reports) else OK

@@ -48,13 +48,26 @@ From a checkout: `uv run compostskills scan`.
 - `compostskills status` checks every source's upstream. For each section a remix took that
   changed upstream since the version you brought in, it shows an update card: upstream's change,
   whether you edited that section, and "Adds or changes code" naming any changed file that can
-  run. Any other change inside a skill a remix came from (a section or file added or removed, or
-  one your remix never took) gets a one-line note, also naming code it adds or changes. Changed files
+  run. A section or file upstream added, or removed from what your remix took, gets a card too
+  ("new in upstream", "removed upstream"); a renamed heading is two cards, one of each. A change
+  to a part your remix never took, or a whole skill gone upstream, gets a one-line note, also
+  naming code it adds or changes. A card you have ruled on shows "Ruled: adopt." (or adapt,
+  ignore) under it. Changed files
   outside those skills are listed once under "Changes that feed nothing of yours". A local
   folder shows "no upstream to watch". It reads only the skills the source was brought in for,
   records the version it compared against, for rulings later, and moves nothing on by itself.
   A source it can't check takes one line on stderr, the rest still show, and it exits 2.
   compostskills never runs a file it fetched.
+- `compostskills rule <remix> <section> adopt|adapt|ignore --note "<why>"` rules on one update
+  card. Adopt puts upstream's version in your remix (a new section goes after the one before it
+  upstream, or at the end; a removed one goes); adapt and ignore leave your remix as it is, for
+  you to edit or not. Each ruling is logged with its note, the date and both versions, and is
+  never changed. A section is named by its heading, or a file by its path (`file:<path>` when a
+  heading has the same name).
+- `compostskills advance <source>` moves a source on to the version status last compared
+  against, once every card for it has a ruling; it lists the cards still waiting and refuses
+  otherwise. Your remixes' lineage then follows that version, so the next status shows only
+  what changed after it.
 - `compostskills --manifest <pile.toml> status --paths` is compost's own view of its upstreams:
   for each source with role `input`, the files changed since the version it was brought in at,
   under each target they feed, then the ones that feed nothing in compost. It finds the same

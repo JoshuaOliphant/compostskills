@@ -50,3 +50,14 @@ def add(m: Manifest, s: Source) -> None:
     if any(existing.name == s.name for existing in all(m)):
         raise Refusal(f"A source named '{s.name}' is already recorded. Choose another name.")
     m.append(TABLE, asdict(s))
+
+
+def set_version(m: Manifest, name: str, version: str) -> None:
+    """Record that source `name` is now at `version`."""
+    m.replace(
+        TABLE,
+        [
+            item | {"version": version} if field(m, TABLE, item, "name") == name else item
+            for item in m.items(TABLE)
+        ],
+    )

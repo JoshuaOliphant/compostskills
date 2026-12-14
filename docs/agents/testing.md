@@ -12,6 +12,8 @@ plain `uv run` has pytest, ruff and pyright.
 - Sample skills, plugins and upstream repos used as input live in `tests/fixtures/`.
   `tests/fixtures/repos.py` builds local git repos (`make_repo`, `commit`) that answer at
   `file://<root>/owner/repo.git`; point `COMPOSTSKILLS_GITHUB_BASE` at `file://<root>`.
+  `tests/fixtures/acme.py` holds the acme/skills repo that status and rulings tests share
+  (`acme`, the skill texts, `moved` for a new upstream version, `status` to run it).
 - `tests/fixtures/compost/` holds compost's own `pile.toml`, `pile.py` (with `claude_config.py`,
   which it imports) and MIT LICENSE, copied unedited from the compost version in its `VERSION`.
   `tests/fixtures/compost_reference.py` names the folder and version, and its `load_pile_py()`
@@ -52,8 +54,8 @@ plain `uv run` has pytest, ruff and pyright.
 Smoke command: `scripts/smoke`. It runs `compostskills scan` against a throwaway home holding one
 skill, then `compostskills add --path` on that skills folder, then `compostskills add acme/skills` against a
 local repo standing in for GitHub, then `compostskills remix` and `compostskills lineage` on the
-local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, then `compostskills install` of the remix into Claude Code, then `compostskills status --paths` on a compost-style `pile.toml`, and exits non-zero when a skill isn't listed, no snapshot is kept, lineage doesn't
-show an unchanged and an added section, status shows no card for the changed section, the local source isn't shown as having no upstream to watch, the installed remix or its NOTICE is missing, or `status --paths` doesn't map the change to its target. Later slices extend it as commands land.
+local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, then `compostskills rule` and `compostskills advance` on its card, then `compostskills install` of the remix into Claude Code, then `compostskills status --paths` on a compost-style `pile.toml`, and exits non-zero when a skill isn't listed, no snapshot is kept, lineage doesn't
+show an unchanged and an added section, status shows no card for the changed section, rule doesn't adopt it or advance doesn't leave the source up to date, the local source isn't shown as having no upstream to watch, the installed remix or its NOTICE is missing, or `status --paths` doesn't map the change to its target. Later slices extend it as commands land.
 
 | Feature | How to reach it | Expected result |
 |---|---|---|
@@ -61,8 +63,10 @@ show an unchanged and an added section, status shows no card for the changed sec
 | add | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills add --path <folder>` | each skill listed with its snapshot id; `pile.toml` records the source |
 | add from GitHub | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add owner/repo` | each skill listed; the source records its version and license |
 | add --from | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add --path <edited copy> --from owner/repo/<path to skill>`, then `uv run compostskills lineage <folder name>` | the upstream skill listed with its snapshot id; a remix named for the folder, matching sections unchanged, the rest edited or yours |
-| status | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills status`, after a new version upstream | one update card per changed section a remix took, edited or not and any code named; other changes inside a skill a remix came from as one-line notes, naming code; changes elsewhere under "Changes that feed nothing of yours"; a local source as "no upstream to watch"; a source it can't check as one line on stderr, with exit 2 |
+| status | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills status`, after a new version upstream | one update card per section a remix took that changed or was removed, and per section added upstream, edited or not and any code named; a ruled card shows its ruling; other changes inside a skill a remix came from (a part no remix took, whether SKILL.md can run) as one-line notes, naming code; changes elsewhere under "Changes that feed nothing of yours"; a local source as "no upstream to watch"; a source it can't check as one line on stderr, with exit 2 |
 | status --paths | `COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills --manifest <compost pile.toml> status --paths` | for each compost source with role `input`: the files changed since its pin, under each target they feed, then "Feeds nothing in compost:"; the same changes as `pile.py status`, with targets in name order and every unmapped file listed |
+| rule | `COMPOSTSKILLS_HOME=<tmp> ... uv run compostskills rule <remix> <section> adopt --note why`, after status shows a card | "Ruled adopt on <remix>, <section>: <kind>." and what it did; the remix holds upstream's section; how many cards are left, or the advance command when none are |
+| advance | `COMPOSTSKILLS_HOME=<tmp> ... uv run compostskills advance <source>` | with cards unruled: the waiting cards on stderr, exit 1, nothing changed; with all ruled: "<source> is now at version <v>." and the next status shows it up to date |
 | install | `HOME=<tmp> COMPOSTSKILLS_HOME=<tmp> uv run compostskills install <remix> --tool claude-code [--project <folder>] [--replace]` | the remix's files in `<home or project>/.claude/skills/<remix>` with a NOTICE naming each source and its license and a `.compostskills.json` marker; a folder compostskills didn't install, or one changed since, refused unless `--replace`, which keeps it as a snapshot first |
 | remix and lineage | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills remix <skill> --as <name>`, edit `<tmp>/remixes/<name>/SKILL.md`, then `uv run compostskills lineage <name>` | each section listed as unchanged, edited, yours, removed from your remix, or no longer in your remix |
 

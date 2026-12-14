@@ -2,7 +2,7 @@
 # Boot compostskills against a throwaway home with one skill: scan finds it, add snapshots it,
 # add owner/repo snapshots a skill from a local repo standing in for GitHub, remix and lineage
 # follow a remix, add --from links a loose edited copy to its upstream, status shows an update
-# card, install writes the remix into Claude Code, and status --paths reads a compost pile.toml.
+# card, rule and advance settle it, install writes the remix into Claude Code, and status --paths reads a compost pile.toml.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 home=$(mktemp -d)
@@ -54,6 +54,18 @@ out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" COMPOSTSKILLS_GITHU
 echo "$out"
 grep -q "  smoke-remote, Steps: changed upstream" <<<"$out" || { echo "smoke: status did not show a card for Steps" >&2; exit 1; }
 grep -q "^skills: no upstream to watch" <<<"$out" || { echo "smoke: status did not show the local source" >&2; exit 1; }
+# rule on the card, move acme-linked on, and see nothing left to rule
+cs() { HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" COMPOSTSKILLS_GITHUB_BASE="file://$home/upstreams" uv run --quiet compostskills "$@" 2>&1; }
+out=$(cs rule smoke-remote Steps adopt --note "smoke")
+echo "$out"
+grep -q "^Ruled adopt on smoke-remote, Steps: changed upstream" <<<"$out" || { echo "smoke: rule did not rule on Steps" >&2; exit 1; }
+grep -q "Do it upstream." "$home/.compostskills/remixes/smoke-remote/SKILL.md" || { echo "smoke: adopt did not take upstream's Steps" >&2; exit 1; }
+out=$(cs advance acme-linked)
+echo "$out"
+grep -q "^acme-linked is now at version " <<<"$out" || { echo "smoke: advance did not move acme-linked on" >&2; exit 1; }
+out=$(cs status)
+echo "$out"
+grep -q "^acme-linked: up to date" <<<"$out" || { echo "smoke: status still shows cards after advance" >&2; exit 1; }
 # install the remix into Claude Code, personal, and see it there with its NOTICE
 out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet compostskills install smoke-mine --tool claude-code)
 echo "$out"
