@@ -42,8 +42,8 @@ QUOTED_FIELDS: tuple[str, ...] = ("'pin'",)
 # such as `.changeset/remove-setup-pre-commit.md`, not compostskills' wording. A git ref, such
 # as `origin/HEAD` or `refs/heads/main`, is not a path and is still caught.
 _PATH = re.compile(r"\S*/\S*")
-_REF = re.compile(r"\b(?:refs|origin)/\S*")
-_LONG_ID = re.compile(r"(?<!sha256:)\b[0-9a-f]{13,}\b")
+_REF = re.compile(r"(?<!\S)(?:refs/\S+|origin/HEAD\b)")
+_LONG_ID = re.compile(r"(?<!sha256:)\b(?=[0-9]*[a-f])[0-9a-f]{13,}\b")
 _ECHO = re.compile(r"'[^'\s]*'")
 
 
@@ -89,6 +89,9 @@ def git_words(text: str) -> list[str]:
         pytest.param("version " + "a" * 12, [], id="short-version"),
         pytest.param("snapshot sha256:" + "a" * 64, [], id="full-snapshot-id"),
         pytest.param("'" + "a" * 40 + "' is not a skill", [], id="echoed-input"),
+        pytest.param("  docs/refs/api.md and skills/origin/SKILL.md", [], id="ref-named-folders"),
+        pytest.param("from origin/skills", [], id="owner-named-origin"),
+        pytest.param("saved 1734567890123 bytes", [], id="long-number"),
     ],
 )
 def test_git_words_are_matched_whole_and_in_any_case(text: str, found: list[str]) -> None:
