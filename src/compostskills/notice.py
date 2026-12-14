@@ -39,7 +39,7 @@ def render(sources: list[Source]) -> str:
     for source in sources:
         lines.append(f"- {source.name}: {_where(source)}")
         lines.append(f"  {source.copyright or 'No copyright line was found.'}")
-    if any(source.license == "MIT" for source in sources):
+    if any("MIT" in source.license.split(" and ") for source in sources):  # see license.detect
         lines += [
             "",
             "The MIT License that those marked MIT carry, under their copyright lines above:",

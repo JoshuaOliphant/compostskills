@@ -24,7 +24,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--replace",
         action="store_true",
-        help="replace a same-named folder compostskills didn't install, keeping a snapshot of it",
+        help=(
+            "replace a same-named folder compostskills didn't install, or one it installed "
+            "that was changed since, keeping a snapshot of it first"
+        ),
     )
     parser.set_defaults(func=run)
 

@@ -64,11 +64,6 @@ def _source_name(m: Manifest, base: str) -> str:
 
 def _keep(m: Manifest, store: Store, tool: str, place: tools.Place, dest: Path) -> Kept:
     """Store `dest` as a snapshot of a new local source, and save the manifest recording it."""
-    if holds_unkept(dest):
-        raise Refusal(
-            f"{dest} holds a .git, which a snapshot can't keep, so it can't be replaced safely. "
-            "Nothing was changed. Move the folder away yourself to install here."
-        )
     try:
         sid, created = store.keep(dest, dest.name)
     except UnsafePath as unsafe:
@@ -101,6 +96,11 @@ def _check_dest(adapter: tools.ToolAdapter, dest: Path, replace: bool) -> bool:
         return False
     if adapter.owns(dest) and not adapter.edited(dest):
         return False
+    if holds_unkept(dest):  # before any advice to use --replace, which couldn't keep it either
+        raise Refusal(
+            f"{dest} holds a .git, which a snapshot can't keep, so it can't be replaced safely. "
+            "Nothing was changed. Move the folder away yourself to install here."
+        )
     if replace:
         return True
     why = (

@@ -18,6 +18,7 @@ from tests.fixtures.repos import MIT, git, make_repo
 
 SKILL_X = "---\nname: x\ndescription: x skill\n---\nRead me first.\n# Steps\nDo it.\n"
 MARKER = ".compostskills.json"
+RUN_SH = 'touch "$HOME/ran"\n'  # leaves a trace if anything ever runs it
 HEADER = [
     "This skill is made from other people's skills, reworked. Each source below keeps its",
     "license; their copyright notices apply to the parts of this skill derived from them.",
@@ -57,7 +58,7 @@ def repo(upstreams: Path, run: RunCli) -> Path:
         {
             "LICENSE": MIT,
             "skills/x/SKILL.md": SKILL_X,
-            "skills/x/scripts/run.sh": "echo hi\n",
+            "skills/x/scripts/run.sh": RUN_SH,
             "skills/x/notes.txt": "plain\n",
         },
         executable={"skills/x/scripts/run.sh"},
@@ -101,7 +102,8 @@ def test_install_into_claude_code(  # AC-27
     dest = personal / "myx"
     assert out == f"Installed remix 'myx' into Claude Code, personal, at {dest}\n"
     assert without_install_files(dest) == everything(remix)
-    assert ("scripts/run.sh", b"echo hi\n", True) in everything(dest)  # copied as is, never run
+    assert ("scripts/run.sh", RUN_SH.encode(), True) in everything(dest)  # copied as is
+    assert not (personal.parent.parent / "ran").exists()  # and never run (Q4)
     assert stat.S_IMODE(dest.stat().st_mode) == 0o755  # read like any skill folder
     assert (dest / "NOTICE").read_text() == expected_notice(repo)
     marker = json.loads((dest / MARKER).read_text())
@@ -217,11 +219,6 @@ def corrupt_marker(dest: Path) -> None:
         pytest.param(lambda d: (d / "extra.md").write_text("new\n"), id="a-file-added"),
         pytest.param(lambda d: (d / "notes.txt").unlink(), id="a-file-deleted"),
         pytest.param(lambda d: (d / "NOTICE").write_text("mine\n"), id="the-notice-edited"),
-        pytest.param(lambda d: (d / ".git").mkdir(), id="a-git-folder-added"),
-        pytest.param(
-            lambda d: (d / "sub").mkdir() or (d / "sub" / ".git").write_text("gitdir: x\n"),
-            id="a-git-file-added",
-        ),
         pytest.param(corrupt_marker, id="marker-not-json"),
         pytest.param(lambda d: (d / MARKER).write_text("[]"), id="marker-not-an-object"),
         pytest.param(lambda d: (d / "link").symlink_to("/etc/hosts"), id="a-link-out-added"),
@@ -294,15 +291,18 @@ def test_a_copied_home_installs_the_same_on_another_computer(  # AC-32
     run: RunCli, run_cli: RunCli, remix: Path, personal: Path, home: Path, tmp_path: Path
 ) -> None:
     ok(run, "install", "myx", "--tool", "claude-code")
+    first = everything(personal / "myx")
     copy = tmp_path / "synced" / "cs-home"
     shutil.copytree(home, copy, symlinks=True)
+    shutil.rmtree(home)  # nothing of the first computer is left to reach back into
+    shutil.rmtree(personal)
     second = tmp_path / "second"
     second.mkdir()
     env = {"HOME": str(second), "COMPOSTSKILLS_HOME": str(copy)}
     result = run_cli("install", "myx", "--tool", "claude-code", env=env)
     assert result.code == OK, result.err
     there = second / ".claude" / "skills" / "myx"
-    assert everything(there) == everything(personal / "myx")
+    assert everything(there) == first
 
 
 def test_an_unknown_remix_is_refused(run: RunCli, remix: Path) -> None:
@@ -396,14 +396,30 @@ def test_a_link_or_file_where_the_skill_goes_is_never_replaced(
     assert everything(personal) == before
 
 
-def test_replace_refuses_a_folder_holding_a_git_and_changes_nothing(
-    run: RunCli, remix: Path, personal: Path, home: Path
+def add_git_folder(folder: Path) -> None:
+    (folder / ".git").mkdir()
+    (folder / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+
+
+def add_git_file(folder: Path) -> None:
+    (folder / "sub").mkdir()
+    (folder / "sub" / ".git").write_text("gitdir: elsewhere\n")
+
+
+@pytest.mark.parametrize("replace", [[], ["--replace"]], ids=["plain", "with-replace"])
+@pytest.mark.parametrize("add_git", [add_git_folder, add_git_file], ids=["a-folder", "a-file"])
+@pytest.mark.parametrize("ours", [False, True], ids=["theirs", "installed-before"])
+def test_a_folder_holding_a_git_is_never_replaced_and_no_replace_is_offered(
+    run: RunCli, remix: Path, personal: Path, home: Path, replace: list[str], add_git, ours: bool
 ) -> None:
-    theirs = make_skill(personal, "myx", "# Steps\nTheirs.\n")
-    (theirs / ".git").mkdir()
-    (theirs / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+    if ours:
+        ok(run, "install", "myx", "--tool", "claude-code")
+        theirs = personal / "myx"
+    else:
+        theirs = make_skill(personal, "myx", "# Steps\nTheirs.\n")
+    add_git(theirs)
     before = everything(theirs)
-    result = run("install", "myx", "--tool", "claude-code", "--replace")
+    result = run("install", "myx", "--tool", "claude-code", *replace)
     assert (result.code, result.err) == (
         REFUSED,
         f"{theirs} holds a .git, which a snapshot can't keep, so it can't be replaced safely. "
@@ -580,3 +596,36 @@ def test_render_names_a_repo_with_no_version_recorded() -> None:
         "- s: https://github.com/o/r (Apache-2.0)",
         "  Copyright 2026 O",
     ]
+
+
+@pytest.mark.parametrize(
+    ("license", "carries_mit"),
+    [
+        pytest.param("MIT and Apache-2.0", True, id="mit-among-several"),
+        pytest.param("Apache-2.0 and MIT", True, id="mit-named-last"),
+        pytest.param("MIT-0", False, id="a-name-that-only-starts-with-mit"),
+    ],
+)
+def test_the_mit_text_comes_with_any_source_that_carries_mit(
+    license: str, carries_mit: bool
+) -> None:
+    source = Source("s", "github", "o/r", None, license, "Copyright 2026 O")
+    assert (notice.MIT_PERMISSION in notice.render([source])) is carries_mit
+
+
+def test_an_old_install_that_cannot_be_cleared_away_still_leaves_the_new_one_recorded(
+    run: RunCli, remix: Path, personal: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ok(run, "install", "myx", "--tool", "claude-code")
+    (remix / "notes.txt").write_text("changed\n")
+    rmtree = shutil.rmtree
+
+    def stuck(path: Path, ignore_errors: bool = False, **kwargs: object) -> None:
+        if Path(path).name.startswith(".outgoing-") and not ignore_errors:
+            raise PermissionError("read-only")
+
+    monkeypatch.setattr(shutil, "rmtree", stuck)
+    ok(run, "install", "myx", "--tool", "claude-code")
+    monkeypatch.setattr(shutil, "rmtree", rmtree)
+    assert without_install_files(personal / "myx") == everything(remix)
+    assert len(installs_recorded(home)) == 1

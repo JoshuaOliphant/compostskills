@@ -68,7 +68,7 @@ class ClaudeCode:
                     old.rmdir()
                 raise
             if old is not None:
-                shutil.rmtree(old)
+                shutil.rmtree(old, ignore_errors=True)  # the install is in place: never undo it
         except BaseException:
             shutil.rmtree(staging, ignore_errors=True)
             raise
