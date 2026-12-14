@@ -18,7 +18,13 @@ from tests.fixtures.repos import MIT, git, make_repo
 
 SKILL_X = "---\nname: x\ndescription: x skill\n---\nRead me first.\n# Steps\nDo it.\n"
 MARKER = ".compostskills.json"
-RUN_SH = 'touch "$HOME/ran"\n'  # leaves a trace if anything ever runs it
+
+
+def run_sh(upstreams: Path) -> str:
+    """A script that leaves a trace beside the test's folders if anything ever runs it."""
+    return f'touch "{upstreams.parent / "ran"}"\n'
+
+
 HEADER = [
     "This skill is made from other people's skills, reworked. Each source below keeps its",
     "license; their copyright notices apply to the parts of this skill derived from them.",
@@ -58,7 +64,7 @@ def repo(upstreams: Path, run: RunCli) -> Path:
         {
             "LICENSE": MIT,
             "skills/x/SKILL.md": SKILL_X,
-            "skills/x/scripts/run.sh": RUN_SH,
+            "skills/x/scripts/run.sh": run_sh(upstreams),
             "skills/x/notes.txt": "plain\n",
         },
         executable={"skills/x/scripts/run.sh"},
@@ -96,14 +102,14 @@ def installs_recorded(home: Path) -> list[dict]:
 
 
 def test_install_into_claude_code(  # AC-27
-    run: RunCli, repo: Path, remix: Path, personal: Path, home: Path
+    run: RunCli, repo: Path, remix: Path, personal: Path, home: Path, upstreams: Path
 ) -> None:
     out = ok(run, "install", "myx", "--tool", "claude-code")
     dest = personal / "myx"
     assert out == f"Installed remix 'myx' into Claude Code, personal, at {dest}\n"
     assert without_install_files(dest) == everything(remix)
-    assert ("scripts/run.sh", RUN_SH.encode(), True) in everything(dest)  # copied as is
-    assert not (personal.parent.parent / "ran").exists()  # and never run (Q4)
+    assert ("scripts/run.sh", run_sh(upstreams).encode(), True) in everything(dest)  # as is
+    assert not (upstreams.parent / "ran").exists()  # and never run (Q4)
     assert stat.S_IMODE(dest.stat().st_mode) == 0o755  # read like any skill folder
     assert (dest / "NOTICE").read_text() == expected_notice(repo)
     marker = json.loads((dest / MARKER).read_text())
