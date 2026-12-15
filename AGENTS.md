@@ -40,7 +40,9 @@ None (local CLI). See `docs/agents/observability.md`.
 
 ## Release
 
-Bump `version` in `pyproject.toml` and add its entry to `CHANGELOG.md` in a PR. Once that PR is on
-main, push the tag `v<version>` on main's commit. `.github/workflows/release.yml` checks the tag
-matches the version and is on main, runs the CI gates, then publishes to PyPI through trusted
-publishing (the `pypi` environment); the repo holds no PyPI token.
+Bump `version` in `pyproject.toml` and add its entry to `CHANGELOG.md` in a PR. Merging it is the
+release: on every push to main, `.github/workflows/release.yml` runs `scripts/release-check`, and
+when that version isn't on PyPI yet it runs the CI gates, publishes through trusted publishing (the
+`pypi` environment; the repo holds no PyPI token), and tags the commit `v<version>`. A push whose
+version is already on PyPI publishes nothing. Nobody pushes tags by hand: if the Tag job fails
+after a publish, re-run that failed job from the Actions page, since later pushes skip it.

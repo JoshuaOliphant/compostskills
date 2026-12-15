@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Decide whether this commit is a release. Prints version=<version> and publish=true when the
+# version in pyproject.toml is not on PyPI yet, publish=false when it is. Any other answer from
+# PyPI fails the check, so an outage never reads as "not published". Writes the same lines to
+# $GITHUB_OUTPUT when it is set. PYPI_BASE points it at a stand-in PyPI for tests.
+set -euo pipefail
+read -r name version < <(python3 -c "
+import tomllib
+p = tomllib.load(open('pyproject.toml', 'rb'))['project']
+print(p['name'], p['version'])")
+url="${PYPI_BASE:-https://pypi.org}/pypi/$name/$version/json"
+code=$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output /dev/null --write-out '%{http_code}' "$url")
+case "$code" in
+  200) publish=false ;;
+  404) publish=true ;;
+  *) echo "release-check: PyPI answered $code for $name $version, so I can't tell if it's published" >&2; exit 1 ;;
+esac
+out="version=$version
+publish=$publish"
+echo "$out"
+if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "$out" >> "$GITHUB_OUTPUT"; fi
