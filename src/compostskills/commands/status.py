@@ -17,6 +17,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="for compost's own sources in the manifest: the files changed upstream since each "
         "version, by what they feed in compost",
     )
+    parser.add_argument(
+        "--references",
+        action="store_true",
+        help="with --paths: list compost's reference sources too, whose changes all feed nothing",
+    )
     parser.set_defaults(func=run)
 
 
@@ -64,10 +69,11 @@ def _show(report: drift.SourceReport, ruled: list[rulings.RulingRecord], ctx: Co
 
 def _show_paths(found: paths.PathReport, ctx: Context) -> None:
     out = ctx.out
+    label = f"{found.source} ({found.repo}{', reference' if found.role == 'reference' else ''})"
     if not found.by_target and not found.unmapped:
-        print(f"{found.source} ({found.repo}): up to date at version {found.old[:12]}", file=out)
+        print(f"{label}: up to date at version {found.old[:12]}", file=out)
         return
-    print(f"{found.source} ({found.repo}): version {found.old[:12]} to {found.new[:12]}", file=out)
+    print(f"{label}: version {found.old[:12]} to {found.new[:12]}", file=out)
     for target in sorted(found.by_target):
         print(f"  Feeds {target}:", file=out)
         for path in found.by_target[target]:
@@ -78,10 +84,12 @@ def _show_paths(found: paths.PathReport, ctx: Context) -> None:
             print(f"    {path}", file=out)
 
 
-def run_paths(m: manifest.Manifest, ctx: Context) -> int:
-    sources = paths.inputs(m)
+def run_paths(m: manifest.Manifest, ctx: Context, *, references: bool = False) -> int:
+    roles = (paths.ROLE, "reference") if references else (paths.ROLE,)
+    sources = paths.sources(m, roles)
     if not sources:
-        print(f"No compost input sources in {m.path}.", file=ctx.out)
+        which = "input or reference" if references else "input"
+        print(f"No compost {which} sources in {m.path}.", file=ctx.out)
         return OK
     unreachable = False
     for source in sources:
@@ -97,8 +105,8 @@ def run_paths(m: manifest.Manifest, ctx: Context) -> int:
 
 def run(args: argparse.Namespace, ctx: Context) -> int:
     m = manifest.open(ctx)
-    if args.paths:
-        return run_paths(m, ctx)
+    if args.paths or args.references:  # --references alone means the compost view too
+        return run_paths(m, ctx, references=args.references)
     found = sources.all(m)
     if not found:
         print("No sources yet. Bring skills in with 'compostskills add'.", file=ctx.out)

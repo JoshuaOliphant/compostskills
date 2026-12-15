@@ -7,9 +7,7 @@ they are needed. Adopt changes the remix folder; adapt and ignore leave it to th
 Once every card is ruled, `advance` moves the source to its pending version.
 """
 
-import os
 import stat
-import tempfile
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
@@ -20,6 +18,7 @@ from compostskills import drift, lineage, pending, remixes, sections, snapshots,
 from compostskills.context import Context
 from compostskills.drift import CardKind, UpdateCard, describe, headline, label
 from compostskills.errors import Refusal
+from compostskills.files import replace_whole
 from compostskills.manifest import Manifest, field
 from compostskills.remixes import Remix, SectionOrigin
 from compostskills.sections import SKILL_FILE, Section
@@ -167,20 +166,6 @@ def _remix_key(r: Remix, card: UpdateCard, key: str) -> str:
     )
 
 
-def _write(path: Path, data: bytes, mode: int) -> None:
-    """Replace `path` with `data`, whole or not at all."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp = tempfile.mkstemp(prefix=".adopt-", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.chmod(temp, mode)
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
-
-
 def _target(r: Remix, rel: str) -> Path:
     """`rel` in the remix folder, refused when a link on the way could lead outside it."""
     path = r.folder / rel
@@ -198,7 +183,7 @@ def _keep(path: Path) -> Undo:
     if not path.exists():
         return lambda: path.unlink(missing_ok=True)
     data, mode = path.read_bytes(), stat.S_IMODE(path.stat().st_mode)
-    return lambda: _write(path, data, mode)
+    return lambda: replace_whole(path, data, mode)
 
 
 def _adopt(store: Store, r: Remix, card: UpdateCard) -> Undo:
@@ -219,7 +204,7 @@ def _adopt(store: Store, r: Remix, card: UpdateCard) -> Undo:
         source = new / rel
         runs = source.stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         undo = _keep(path)
-        _write(path, source.read_bytes(), 0o755 if runs else 0o644)
+        replace_whole(path, source.read_bytes(), 0o755 if runs else 0o644)
         return undo
     path = _target(r, SKILL_FILE)
     mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
@@ -250,7 +235,7 @@ def _adopt(store: Store, r: Remix, card: UpdateCard) -> Undo:
         for i, s in enumerate(mine)
     ]
     undo = _keep(path)
-    _write(path, sections.join(ended).encode("utf-8", "surrogateescape"), mode)
+    replace_whole(path, sections.join(ended).encode("utf-8", "surrogateescape"), mode)
     return undo
 
 

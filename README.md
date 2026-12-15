@@ -71,13 +71,28 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   against, once every card for it has a ruling; it lists the cards still waiting and refuses
   otherwise. Your remixes' lineage then follows that version, so the next status shows only
   what changed after it.
-- `compostskills --manifest <pile.toml> status --paths` is compost's own view of its upstreams:
-  for each source with role `input`, the files changed since the version it was brought in at,
-  under each target they feed, then the ones that feed nothing in compost. It finds the same
-  changes as compost's `pile.py status`; it lists targets by name and every file that feeds
-  nothing, where `pile.py` puts skills first and stops at 20. A manifest it can't read (a
-  source with no name or an unknown role, an input source with no `repo` or whose version isn't
-  a full one, or `feeds` that isn't a table of lists) is refused before any upstream is read.
+- `compostskills --manifest <pile.toml> status --paths [--references]` is compost's own view of
+  its upstreams: for each source with role `input`, the files changed since the version it was
+  brought in at, under each target they feed, then the ones that feed nothing in compost. With
+  `--references` the reference sources join, labelled as such. It finds the same changes as
+  compost's `pile.py status`; it lists targets by name and every file that feeds nothing, where
+  `pile.py` puts skills first and stops at 20. Every compost source is checked first, whatever
+  its role: every field `pile.py` requires, a known role and a copyright line for input and
+  frozen sources, as `pile.py` checks, and also the form of each, which `pile.py` doesn't check
+  (`repo` as `owner/repo`, `pin` as a full version, a license that isn't empty, `feeds` as a
+  table of lists); a manifest that fails is refused before any upstream is read.
+- `compostskills --manifest <pile.toml> diff <source> <path> [--to <version>]` shows how one file
+  of a compost source changed upstream since the source's version, up to the newest or to
+  `--to`, as a unified diff headed with both versions. A new or removed file shows against
+  nothing, an unchanged one says so, and a file that isn't text says it changed.
+- `compostskills --manifest <pile.toml> advance <source> --to <version>` moves one of compost's
+  own sources on to `<version>`, given as `status --paths` shows it (12 characters) or in full.
+  It rewrites only that source's version line, as `pile.py advance` does, and refuses a version
+  upstream doesn't have, one that could mean more than one, or a line it can't find once.
+- `compostskills --manifest <pile.toml> notice [--check]` writes compost's `NOTICE` beside the
+  manifest, byte for byte as `pile.py notice` does: each input and frozen source with its
+  license and copyright line, then the MIT text when any is MIT. `--check` writes nothing and
+  exits 1 when the `NOTICE` is missing or out of date.
 - `compostskills install <remix> --tool claude-code [--project <folder>] [--replace]` writes a
   remix into Claude Code's skills: your personal skills in `~/.claude/skills/<remix>`, or a
   project's in `<folder>/.claude/skills/<remix>`. Beside the remix's files it writes a `NOTICE`

@@ -344,8 +344,8 @@ def test_a_failed_download_is_reported_with_its_reason(
     if has_copy:
         (tmp_path / "cache" / "acme" / "r" / "copy" / ".git").mkdir(parents=True)
 
-    def offline(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess([], 128, "", "fatal: Could not resolve host: x")
+    def offline(*args: object, **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess([], 128, b"", b"fatal: Could not resolve host: x")
 
     monkeypatch.setattr(github.subprocess, "run", offline)
 

@@ -571,23 +571,6 @@ def test_a_hand_edited_ruling_is_refused(run: RunCli, repo: Path, home: Path, it
     )
 
 
-def test_a_failed_write_leaves_the_file_as_it_was(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    target = tmp_path / "SKILL.md"
-    target.write_text("mine\n")
-
-    def fail(*_: object) -> None:
-        raise OSError("disk full")
-
-    monkeypatch.setattr(rulings.os, "replace", fail)
-    with pytest.raises(OSError, match="disk full"):
-        rulings._write(target, b"theirs\n", 0o644)  # pyright: ignore[reportPrivateUsage]
-
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["SKILL.md"]
-    assert target.read_text() == "mine\n"
-
-
 @pytest.mark.parametrize(
     ("section", "ruling"),
     [
