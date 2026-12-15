@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "website/index.html"
+        ],
+        "createdAt": "2026-12-15T05:17:46.357Z",
+        "reason": "Full-bleed ledger and promises bands: content sits in a centered width var(--page) column, so text is inset 1rem+ from the viewport edge at every width (checked in rendered screenshots at desktop and 500px)."
+      }
+    ]
+  }
+}
