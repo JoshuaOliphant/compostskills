@@ -1,32 +1,44 @@
 name: Release
 
-# Publishes to PyPI when a version tag (v0.1.0, v0.2.0, ...) is pushed.
-# Uses PyPI trusted publishing, so the repo holds no PyPI token: the project's
-# publisher on pypi.org names this repo, this workflow, and the `pypi` environment.
+# Publishes to PyPI when a push to main carries a version that isn't on PyPI yet, so merging a
+# version bump is the whole release. A push whose version is already published stops after the
+# check. Uses PyPI trusted publishing, so the repo holds no PyPI token: the project's publisher on
+# pypi.org names this repo, this workflow, and the `pypi` environment.
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+
+# One release run at a time, in order, so two quick merges can't publish together.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
+  check:
+    name: Is this version on PyPI?
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: scripts/release-check
+
   build:
     name: Check and build
+    needs: check
+    if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: The tagged commit is on main
-        run: |
-          git fetch --no-tags origin main
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "tag $GITHUB_REF_NAME points at a commit that is not on main"; exit 1; }
       - name: Install uv
         uses: astral-sh/setup-uv@v4
-      - name: The tag matches the version in pyproject.toml
-        run: |
-          version=$(uv run --no-project python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
-          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
-      # The same gates as ci.yml, in its order, so a tag can't publish what CI would reject.
+      # The same gates as ci.yml, in its order, so a release can't publish what CI would reject.
       - name: Tests with the 100% coverage gate
         run: uv run pytest
       - name: Integration tests (the parity check against compost's real upstreams)
@@ -57,3 +69,22 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  tag:
+    name: Tag the release
+    needs: [check, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the commit v<version>, unless that tag exists
+        env:
+          TAG: v${{ needs.check.outputs.version }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "$TAG already exists"
+            exit 0
+          fi
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
