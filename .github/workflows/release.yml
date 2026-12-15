@@ -9,7 +9,9 @@ on:
   push:
     branches: [main]
 
-# One release run at a time, in order, so two quick merges can't publish together.
+# One release run at a time, so two quick merges can't publish together. GitHub keeps one run
+# waiting and cancels it when a newer push arrives; the newer run checks main's version afresh,
+# so the release still happens, from the newer commit. Merge version bumps one at a time.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -69,6 +71,9 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          # PyPI's answer to the check can lag a fresh upload; don't fail on a file already there.
+          skip-existing: true
 
   tag:
     name: Tag the release

@@ -46,7 +46,9 @@ def check(tmp_path: Path, pypi: str) -> Check:
             f'[project]\nname = "demo"\nversion = "{version}"\n'
         )
         env = {**os.environ, "PYPI_BASE": pypi, "GITHUB_OUTPUT": str(tmp_path / "out")}
-        return subprocess.run([str(SCRIPT)], cwd=tmp_path, env=env, capture_output=True, text=True)
+        return subprocess.run(
+            [str(SCRIPT)], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60
+        )
 
     return run
 
