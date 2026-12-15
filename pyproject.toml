@@ -3,6 +3,8 @@ name = "compostskills"
 version = "0.1.0"
 description = "Bring in agent skills from anywhere, remix them, install your versions, and see what changed upstream."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = ["tomlkit>=0.13"]
 authors = [{ name = "Joshua Oliphant" }]
@@ -21,7 +23,7 @@ classifiers = [
 compostskills = "compostskills.cli:main"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
