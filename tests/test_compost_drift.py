@@ -87,14 +87,19 @@ def test_no_input_or_reference_sources(run: RunCli, repo: Path, tmp_path: Path) 
         pytest.param({"copyright": ""}, "(acme) with no 'copyright', which NOTICE carries for "
                      "frozen sources", id="no-copyright"),
         pytest.param({"license": ""}, "(acme) with no 'license'", id="no-license"),
+        pytest.param({"role": "reference", "pin": "abc1234"}, "(acme) whose 'pin' is not a full "
+                     "version", id="reference-short-version"),
+        pytest.param({"role": "reference", "repo": "acme"}, "(acme) whose 'repo' is not "
+                     "owner/repo", id="reference-bad-repo"),
     ],
 )  # fmt: skip
-def test_a_frozen_source_is_checked_too(
+def test_a_frozen_or_reference_source_is_checked_too(
     run: RunCli, tmp_path: Path, more: dict[str, object], message: str
 ) -> None:  # AC-4
-    pile = pile_toml(tmp_path, source("acme", "acme/skills", "a" * 40, role="frozen", **more))
+    entry = source("acme", "acme/skills", "a" * 40, role="frozen") | more
+    pile = pile_toml(tmp_path, entry)
 
-    result = run("--manifest", str(pile), "status", "--paths")
+    result = run("--manifest", str(pile), "status", "--paths", "--references")
 
     assert result.code == 1
     assert result.err == f"The manifest {pile} has a compost source {message}.\n"
@@ -262,7 +267,7 @@ def test_resolve_takes_only_what_could_be_a_version(
 )  # fmt: skip
 def test_advance_to_refuses_a_version_line_it_cannot_find(
     run: RunCli, repo: Path, tmp_path: Path, pin_line: str, message: str
-) -> None:  # AC-12
+) -> None:  # AC-11
     v1 = head(repo)
     v2 = commit(repo, {"old.md": "o2\n"})
     pile = tmp_path / "pile.toml"
@@ -281,7 +286,7 @@ def test_advance_to_refuses_a_version_line_it_cannot_find(
 
 def test_advance_to_refuses_a_version_two_sources_share(
     run: RunCli, repo: Path, tmp_path: Path
-) -> None:  # AC-12
+) -> None:  # AC-11
     v1 = head(repo)
     v2 = commit(repo, {"old.md": "o2\n"})
     pile = pile_toml(
@@ -301,7 +306,7 @@ def test_advance_to_refuses_a_version_two_sources_share(
 
 def test_advance_to_refuses_a_name_that_is_no_compost_source(
     run: RunCli, repo: Path, pile_with_comments: Path
-) -> None:  # AC-12
+) -> None:  # AC-11
     result = run("--manifest", str(pile_with_comments), "advance", "nobody", "--to", "a" * 12)
 
     assert result.err == (
@@ -350,6 +355,18 @@ def test_write_beside_makes_a_new_file(tmp_path: Path) -> None:
 # ---- AC-5..8: diff.
 
 
+@pytest.mark.parametrize("given", ["main", "f" * 12])
+def test_diff_refuses_a_to_that_is_no_upstream_version(
+    run: RunCli, repo: Path, tmp_path: Path, given: str
+) -> None:  # AC-8
+    pile = pile_toml(tmp_path, source("acme", "acme/skills", head(repo)))
+
+    result = run("--manifest", str(pile), "diff", "acme", "old.md", "--to", given)
+
+    assert result.code == 1
+    assert result.out == ""
+
+
 @pytest.fixture
 def at_v1(repo: Path, tmp_path: Path) -> tuple[Path, str]:
     v1 = head(repo)
@@ -377,7 +394,7 @@ def test_diff_shows_how_a_file_changed_since_the_source_version(
 
 def test_diff_to_stops_at_the_version_given(
     run: RunCli, repo: Path, at_v1: tuple[Path, str]
-) -> None:  # AC-8
+) -> None:  # AC-6
     pile, v1 = at_v1
     v2 = commit(repo, {"skills/x/SKILL.md": "one\nthree\n"})
     commit(repo, {"skills/x/SKILL.md": "four\n"})
@@ -402,7 +419,7 @@ def test_diff_of_a_new_or_removed_file(
     at_v1: tuple[Path, str],
     files: dict[str, str | None],
     expected: list[str],
-) -> None:  # AC-6
+) -> None:  # AC-7
     pile, v1 = at_v1
     v2 = commit(repo, files)
     path = next(iter(files))
@@ -414,7 +431,7 @@ def test_diff_of_a_new_or_removed_file(
 
 def test_diff_of_an_unchanged_file_says_so(
     run: RunCli, repo: Path, at_v1: tuple[Path, str]
-) -> None:  # AC-6
+) -> None:  # AC-7
     pile, v1 = at_v1
     v2 = commit(repo, {"old.md": "o2\n"})
 
@@ -428,7 +445,7 @@ def test_diff_of_an_unchanged_file_says_so(
 )
 def test_diff_of_a_file_that_is_not_text_says_so(
     run: RunCli, repo: Path, at_v1: tuple[Path, str], content: bytes
-) -> None:  # AC-6
+) -> None:  # AC-7
     pile, v1 = at_v1
     v2 = commit(repo, {"old.md": content})
 
@@ -452,7 +469,7 @@ def test_diff_of_a_file_that_is_not_text_says_so(
 )  # fmt: skip
 def test_diff_refuses_what_is_not_a_file(
     run: RunCli, repo: Path, at_v1: tuple[Path, str], path: str, message: str
-) -> None:  # AC-7
+) -> None:  # AC-8
     pile, v1 = at_v1
     v2 = commit(repo, {"notes.md": "n\n"})
 
@@ -464,7 +481,7 @@ def test_diff_refuses_what_is_not_a_file(
 
 def test_diff_refuses_a_name_that_is_no_compost_source(
     run: RunCli, at_v1: tuple[Path, str]
-) -> None:  # AC-7
+) -> None:  # AC-8
     pile, _ = at_v1
 
     result = run("--manifest", str(pile), "diff", "nobody", "old.md")
@@ -474,7 +491,7 @@ def test_diff_refuses_a_name_that_is_no_compost_source(
 
 def test_a_file_that_cannot_be_read_is_reported(
     repo: Path, upstreams: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:  # AC-7
+) -> None:  # AC-8
     v1 = head(repo)
     adapter = github.GitHubAdapter(
         tmp_path / "cache", f"file://{upstreams}/", env={"PATH": os.environ["PATH"]}
