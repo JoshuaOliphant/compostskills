@@ -102,7 +102,7 @@ def test_the_fixed_versions_cover_every_input_and_reference_source() -> None:
 
 
 def test_composts_own_pile_toml_passes_every_check_offline(compost_pile_toml: Path) -> None:
-    found = paths.inputs(Manifest.load(compost_pile_toml))
+    found = paths.sources(Manifest.load(compost_pile_toml), (paths.ROLE,))
 
     assert [s.name for s in found] == [s["name"] for s in input_sources()]
 

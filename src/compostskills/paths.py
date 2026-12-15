@@ -1,22 +1,21 @@
-"""compost's path-level view: which files changed upstream of a compost source, by what they feed.
+"""compost's own sources in a `pile.toml`: what changed upstream of each, and moving it on.
 
-This reads compost's own `[[source]]` entries in a `pile.toml` (each with a `pin` and `feeds`)
-and maps each changed file to the compost targets it feeds, by the same rule as `pile.py`'s
-`map_changes`: a path feeds a target when it equals a `feeds` key or sits under it as a folder.
+This reads compost's `[[source]]` entries (each with a `role`, a `pin` and `feeds`). It maps each
+file changed upstream of an input or reference source to the compost targets it feeds, by the same
+rule as `pile.py`'s `map_changes`: a path feeds a target when it equals a `feeds` key or sits under
+it as a folder. It also shows one file's change (`diff`), moves a source's version on in the file
+(`advance`), and writes compost's NOTICE (`render_notice`), each as `pile.py` did.
 """
 
 import difflib
-import os
 import re
-import stat
-import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from compostskills.context import Context
 from compostskills.errors import Refusal
+from compostskills.files import replace_whole
 from compostskills.manifest import Manifest
 from compostskills.notice import MIT_PERMISSION
 from compostskills.upstream import github_adapter, is_repo
@@ -39,9 +38,9 @@ class CompostSource:
     repo: str
     pin: str
     feeds: dict[str, list[str]]
-    role: str = ROLE
-    license: str = ""
-    copyright: str = ""
+    role: str
+    license: str
+    copyright: str
 
 
 @dataclass(frozen=True)
@@ -52,7 +51,7 @@ class PathReport:
     new: str
     by_target: dict[str, list[str]]
     unmapped: list[str]
-    role: str = ROLE
+    role: str
 
 
 def under(path: str, prefix: str) -> bool:
@@ -135,11 +134,6 @@ def _optional(m: Manifest, entry: dict[str, Any], name: str, key: str) -> str:
     return value
 
 
-def inputs(m: Manifest) -> list[CompostSource]:
-    """compost's input sources in `m`, in the order the manifest lists them."""
-    return sources(m, (ROLE,))
-
-
 def named(m: Manifest, name: str) -> CompostSource:
     """The compost source called `name`, of any role. Refuses when there is none."""
     for source in sources(m):
@@ -194,22 +188,8 @@ def advance(ctx: Context, m: Manifest, name: str, given: str) -> tuple[str, str]
             "change its 'pin' there by hand."
         )
     new = resolve(ctx, source, given)
-    write_beside(m.path, text.replace(line, f'pin = "{new}"').encode("utf-8"))
+    replace_whole(m.path, text.replace(line, f'pin = "{new}"').encode("utf-8"))
     return source.pin, new
-
-
-def write_beside(path: Path, data: bytes) -> None:
-    """Write `data` to `path` whole or not at all: a file beside it, then moved over it."""
-    fd, temp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as out:
-            out.write(data)
-        if path.exists():
-            os.chmod(temp, stat.S_IMODE(path.stat().st_mode))
-        os.replace(temp, path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
 
 
 def _lines(data: bytes) -> list[str] | None:
@@ -237,6 +217,12 @@ def diff(ctx: Context, source: CompostSource, path: str, to: str | None) -> str:
     new_lines = [] if new_data is None else _lines(new_data)
     if old_lines is None or new_lines is None:
         return f"{path} changed between versions {old} and {upto}; it is not text.\n"
+    if old_lines == new_lines:
+        if old_data is None:
+            return f"{path} is new at version {upto}; it is empty.\n"
+        if new_data is None:
+            return f"{path} is gone at version {upto}; it was empty.\n"
+        return f"{path} changed only in its line endings between versions {old} and {upto}.\n"
     before = f"{path} at version {old}" if old_data is not None else f"no {path} at version {old}"
     after = f"{path} at version {upto}" if new_data is not None else f"no {path} at version {upto}"
     shown = difflib.unified_diff(old_lines, new_lines, before, after, lineterm="")

@@ -9,10 +9,7 @@ nothing, unless everything outside `[compostskills]` means what it meant before.
 `pile.py` ignores the `[compostskills]` table, so it still loads the file.
 """
 
-import os
 import re
-import stat
-import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -24,6 +21,7 @@ from tomlkit.toml_document import TOMLDocument
 
 from compostskills.context import Context
 from compostskills.errors import Refusal
+from compostskills.files import replace_whole
 
 ROOT = "compostskills"
 
@@ -110,18 +108,7 @@ class Manifest:
         differently outside `[compostskills]`, or would not read back at all.
         """
         text = self._render()
-        target = self.path.resolve()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        mode = stat.S_IMODE(target.stat().st_mode) if target.exists() else 0o644
-        fd, temp = tempfile.mkstemp(prefix=".pile-", suffix=".toml", dir=target.parent)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-                handle.write(text)
-            os.chmod(temp, mode)
-            os.replace(temp, target)
-        except BaseException:
-            Path(temp).unlink(missing_ok=True)
-            raise
+        replace_whole(self.path, text.encode("utf-8"))
         self._read = text
 
     def _render(self) -> str:

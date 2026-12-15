@@ -5,6 +5,7 @@ import argparse
 from compostskills import manifest, paths
 from compostskills.context import Context
 from compostskills.errors import OK, REFUSED, Refusal
+from compostskills.files import replace_whole
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -30,14 +31,14 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     notice = m.path.parent / paths.NOTICE
     if args.check:
         if not notice.is_file() or notice.read_bytes() != expected:
+            state = "is out of date" if notice.is_file() else "is missing"
             print(
-                f"{notice} is out of date. Rewrite it with "
-                f"'compostskills --manifest {m.path} notice'.",
+                f"{notice} {state}. Write it with 'compostskills --manifest {m.path} notice'.",
                 file=ctx.err,
             )
             return REFUSED
         print(f"{notice} is up to date.", file=ctx.out)
         return OK
-    paths.write_beside(notice, expected)
+    replace_whole(notice, expected)
     print(f"Wrote {notice}.", file=ctx.out)
     return OK

@@ -235,12 +235,24 @@ class GitHubAdapter:
             raise UpstreamUnreachable(repo, f"'{given}' is not a version")
         copy = self._copy(repo, refresh=True)
         if _VERSION.match(given):
-            return [given] if self._has(repo, copy, given) else []
+            said = given
+        else:
+            try:
+                said = self._git(repo, "-C", str(copy), "rev-parse", f"--disambiguate={given}")
+            except _GitFailed:  # git refuses a prefix that names nothing at all
+                return []
+        found = (self._commit_of(repo, copy, name) for name in said.split())
+        return sorted({version for version in found if version is not None})
+
+    def _commit_of(self, repo: str, copy: Path, name: str) -> str | None:
+        """The version `name` stands for, a tag followed to what it tags; None if it is none."""
         try:
-            said = self._git(repo, "-C", str(copy), "rev-parse", f"--disambiguate={given}")
-        except _GitFailed:  # git refuses a prefix that names nothing at all
-            return []
-        return sorted(found for found in said.split() if self._has(repo, copy, found))
+            said = self._git(
+                repo, "-C", str(copy), "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}"
+            )
+        except _GitFailed:
+            return None
+        return said.strip()
 
     def read_file(self, repo: str, version: str, path: str) -> bytes | None:
         """The bytes of the file at `path` in `version`; None when no file is there.

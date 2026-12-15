@@ -44,18 +44,26 @@ def test_references_join_on_request_and_feed_nothing(
     pile = pile_toml(
         tmp_path,
         source("frozen-one", "acme/skills", v1, role="frozen"),
-        source("ref-one", "acme/skills", v1, role="reference", feeds={"skills": ["build"]}),
-        source("current", "acme/skills", v2),
+        source("ref-one", "acme/skills", v1, role="reference"),
+        source("in-one", "acme/skills", v1, feeds={"skills": ["build"]}),
     )
 
-    result = run("--manifest", str(pile), "status", "--paths", "--references")
+    with_refs = run("--manifest", str(pile), "status", "--paths", "--references")
+    without = run("--manifest", str(pile), "status", "--paths")
 
-    assert result.code == 0, result.err
-    assert result.out == (
+    assert with_refs.code == 0, with_refs.err
+    assert with_refs.out == (
         f"ref-one (acme/skills, reference): version {v1[:12]} to {v2[:12]}\n"
+        "  Feeds nothing in compost:\n"
+        "    skills/x/SKILL.md\n"
+        f"in-one (acme/skills): version {v1[:12]} to {v2[:12]}\n"
         "  Feeds build:\n"
         "    skills/x/SKILL.md\n"
-        f"current (acme/skills): up to date at version {v2[:12]}\n"
+    )
+    assert without.out == (
+        f"in-one (acme/skills): version {v1[:12]} to {v2[:12]}\n"
+        "  Feeds build:\n"
+        "    skills/x/SKILL.md\n"
     )
 
 
@@ -307,11 +315,57 @@ def test_advance_to_refuses_a_version_two_sources_share(
 def test_advance_to_refuses_a_name_that_is_no_compost_source(
     run: RunCli, repo: Path, pile_with_comments: Path
 ) -> None:  # AC-11
+    before = pile_with_comments.read_bytes()
+
     result = run("--manifest", str(pile_with_comments), "advance", "nobody", "--to", "a" * 12)
 
+    assert result.code == 1
     assert result.err == (
         f"The manifest {pile_with_comments} has no compost source named 'nobody'.\n"
     )
+    assert pile_with_comments.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("name", "repo_name"),
+    [("mattpocock", "mattpocock/skills"), ("vercel-skills", "vercel-labs/skills")],
+    ids=["input", "reference"],
+)
+def test_advance_to_on_compost_s_own_pile_matches_pile_py(
+    run: RunCli,
+    upstreams: Path,
+    compost_pile_toml: Path,
+    tmp_path: Path,
+    name: str,
+    repo_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # AC-10
+    stand_in = make_repo(upstreams, repo_name, {"LICENSE": MIT})
+    new = head(stand_in)
+    by_pile_py = tmp_path / "by-pile-py.toml"
+    by_pile_py.write_bytes(compost_pile_toml.read_bytes())
+    pile = load_pile_py()
+    monkeypatch.setattr(pile, "sync_clone", lambda _: stand_in)
+    pile.advance(by_pile_py, name, new)
+
+    result = run("--manifest", str(compost_pile_toml), "advance", name, "--to", new[:12])
+
+    assert result.code == 0, result.err
+    assert compost_pile_toml.read_bytes() == by_pile_py.read_bytes()
+
+
+def test_advance_to_a_tag_writes_the_version_it_tags(
+    run: RunCli, repo: Path, pile_with_comments: Path
+) -> None:  # AC-9
+    v2 = commit(repo, {"old.md": "o2\n"})
+    git(repo, "tag", "--annotate", "--message", "release", "v2", v2)
+    tag = git(repo, "rev-parse", "v2")
+    assert tag != v2
+
+    result = run("--manifest", str(pile_with_comments), "advance", "acme", "--to", tag)
+
+    assert result.code == 0, result.err
+    assert f'pin = "{v2}"' in pile_with_comments.read_text()
 
 
 def test_advance_to_is_for_compost_sources_only(
@@ -327,29 +381,6 @@ def test_advance_to_is_for_compost_sources_only(
         "--to is for compost's own sources. mine moves on to the version 'status' last "
         "compared against: run advance without --to.\n"
     )
-
-
-def test_a_failed_write_leaves_the_file_and_no_temporary_beside_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:  # AC-11
-    target = tmp_path / "pile.toml"
-    target.write_text("before\n")
-
-    def broken(src: str, dst: object) -> None:
-        raise OSError("disk full")
-
-    monkeypatch.setattr(os, "replace", broken)
-    with pytest.raises(OSError, match="disk full"):
-        paths.write_beside(target, b"after\n")
-
-    assert target.read_text() == "before\n"
-    assert [p.name for p in tmp_path.iterdir()] == ["pile.toml"]
-
-
-def test_write_beside_makes_a_new_file(tmp_path: Path) -> None:
-    paths.write_beside(tmp_path / "NOTICE", b"x\n")
-
-    assert (tmp_path / "NOTICE").read_bytes() == b"x\n"
 
 
 # ---- AC-5..8: diff.
@@ -399,9 +430,12 @@ def test_diff_to_stops_at_the_version_given(
     v2 = commit(repo, {"skills/x/SKILL.md": "one\nthree\n"})
     commit(repo, {"skills/x/SKILL.md": "four\n"})
 
-    result = run("--manifest", str(pile), "diff", "acme", "skills/x/SKILL.md", "--to", v2[:12])
+    short = run("--manifest", str(pile), "diff", "acme", "skills/x/SKILL.md", "--to", v2[:12])
+    full = run("--manifest", str(pile), "diff", "acme", "skills/x/SKILL.md", "--to", v2)
 
-    assert result.out.splitlines()[-1] == "+three"
+    assert short.out == full.out
+    assert full.out.splitlines()[1] == f"+++ skills/x/SKILL.md at version {v2[:12]}"
+    assert full.out.splitlines()[-1] == "+three"
 
 
 @pytest.mark.parametrize(
@@ -438,6 +472,43 @@ def test_diff_of_an_unchanged_file_says_so(
     result = run("--manifest", str(pile), "diff", "acme", "LICENSE")
 
     assert result.out == f"LICENSE is the same at versions {v1[:12]} and {v2[:12]}.\n"
+
+
+@pytest.mark.parametrize("content", [b"o\r\n", b"o"], ids=["crlf", "no-last-line-ending"])
+def test_diff_of_a_change_only_in_line_endings_says_so(
+    run: RunCli, repo: Path, at_v1: tuple[Path, str], content: bytes
+) -> None:  # AC-7
+    pile, v1 = at_v1
+    v2 = commit(repo, {"old.md": content})
+
+    result = run("--manifest", str(pile), "diff", "acme", "old.md")
+
+    assert result.out == (
+        f"old.md changed only in its line endings between versions {v1[:12]} and {v2[:12]}.\n"
+    )
+
+
+def test_diff_of_a_new_empty_file_says_so(
+    run: RunCli, repo: Path, at_v1: tuple[Path, str]
+) -> None:  # AC-7
+    pile, _ = at_v1
+    v2 = commit(repo, {"empty.md": ""})
+
+    result = run("--manifest", str(pile), "diff", "acme", "empty.md")
+
+    assert result.out == f"empty.md is new at version {v2[:12]}; it is empty.\n"
+
+
+def test_diff_of_a_removed_empty_file_says_so(
+    run: RunCli, repo: Path, tmp_path: Path
+) -> None:  # AC-7
+    v1 = commit(repo, {"empty.md": ""})
+    v2 = commit(repo, {"empty.md": None})
+    pile = pile_toml(tmp_path, source("acme", "acme/skills", v1))
+
+    result = run("--manifest", str(pile), "diff", "acme", "empty.md")
+
+    assert result.out == f"empty.md is gone at version {v2[:12]}; it was empty.\n"
 
 
 @pytest.mark.parametrize(
@@ -586,9 +657,13 @@ def test_notice_check_passes_when_up_to_date_and_writes_nothing(
     assert notice.stat().st_mtime_ns == mtime
 
 
-@pytest.mark.parametrize("written", [None, "stale\n"], ids=["missing", "stale"])
-def test_notice_check_fails_when_out_of_date_and_writes_nothing(
-    run: RunCli, compost_pile_toml: Path, written: str | None
+@pytest.mark.parametrize(
+    ("written", "state"),
+    [(None, "is missing"), ("stale\n", "is out of date")],
+    ids=["missing", "stale"],
+)
+def test_notice_check_fails_when_missing_or_out_of_date_and_writes_nothing(
+    run: RunCli, compost_pile_toml: Path, written: str | None, state: str
 ) -> None:  # AC-14
     notice = compost_pile_toml.parent / "NOTICE"
     if written is not None:
@@ -598,8 +673,7 @@ def test_notice_check_fails_when_out_of_date_and_writes_nothing(
 
     assert result.code == 1
     assert result.err == (
-        f"{notice} is out of date. Rewrite it with "
-        f"'compostskills --manifest {compost_pile_toml} notice'.\n"
+        f"{notice} {state}. Write it with 'compostskills --manifest {compost_pile_toml} notice'.\n"
     )
     assert (notice.read_text() if notice.exists() else None) == written
 
