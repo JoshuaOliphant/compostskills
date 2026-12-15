@@ -1,5 +1,6 @@
-"""AC-13, the spec's independent check: `--manifest <compost's pile.toml> status --paths` reports
-the same changes as compost's own `pile.py status`, on compost's real upstreams.
+"""AC-13, the spec's independent check: `--manifest <compost's pile.toml> status --paths`
+(with `--references`, OLI-480 AC-3) reports the same changes as compost's own `pile.py status`,
+on compost's real upstreams.
 
 Each input source's upstream is mirrored locally from GitHub at two fixed versions, recorded in
 `tests/fixtures/compost/versions.toml`: the past one is written over the source's pin, and the
@@ -33,15 +34,20 @@ def _git(*args: str) -> str:
 
 
 def input_sources() -> list[dict[str, str]]:
+    return [s for s in tracked_sources() if s["role"] == "input"]
+
+
+def tracked_sources() -> list[dict[str, str]]:
+    """The sources `status --paths --references` reads: inputs and references."""
     sources = tomllib.loads((COMPOST_FIXTURE_DIR / "pile.toml").read_text())["source"]
-    return [s for s in sources if s["role"] == "input"]
+    return [s for s in sources if s["role"] in ("input", "reference")]
 
 
 @pytest.fixture(scope="session")
 def mirrors(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Each input source's GitHub repo, holding only its past and later versions' history."""
+    """Each tracked source's GitHub repo, holding only its past and later versions' history."""
     root = tmp_path_factory.mktemp("mirrors")
-    for source in input_sources():
+    for source in tracked_sources():
         fixed = VERSIONS[source["name"]]
         mirror = root / f"{source['repo']}.git"
         url = f"https://github.com/{source['repo']}.git"
@@ -60,10 +66,10 @@ def mirrors(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def pinned_pile(compost_pile_toml: Path) -> Path:
-    """compost's pile.toml, as committed, with each input source's pin set to its past version."""
+    """compost's pile.toml, as committed, with each tracked source's pin set to its past version."""
     doc = tomlkit.parse(compost_pile_toml.read_text())
     for entry in doc["source"]:  # type: ignore[union-attr]
-        if entry["role"] == "input":
+        if entry["role"] in ("input", "reference"):
             entry["pin"] = VERSIONS[entry["name"]]["past"]
     compost_pile_toml.write_text(tomlkit.dumps(doc))
     return compost_pile_toml
@@ -91,8 +97,8 @@ def parse_paths_report(text: str) -> dict[str, tuple[str, dict[str, list[str]], 
     return found
 
 
-def test_the_fixed_versions_cover_every_input_source() -> None:
-    assert sorted(VERSIONS) == sorted(s["name"] for s in input_sources())
+def test_the_fixed_versions_cover_every_input_and_reference_source() -> None:
+    assert sorted(VERSIONS) == sorted(s["name"] for s in tracked_sources())
 
 
 def test_composts_own_pile_toml_passes_every_check_offline(compost_pile_toml: Path) -> None:
@@ -108,7 +114,7 @@ def test_same_changes_as_pile_py_on_composts_real_pile_toml(
     pinned_pile: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-) -> None:  # AC-13
+) -> None:  # AC-13, and OLI-480 AC-3 for references
     pile = load_pile_py()
     monkeypatch.setattr(pile, "CLONES", tmp_path / "pile-clones")
     # Both sides read only the local mirrors, so neither needs this computer's own git settings.
@@ -119,7 +125,7 @@ def test_same_changes_as_pile_py_on_composts_real_pile_toml(
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", "https://github.com/")
     expected = {
         d.source.name: (d.head[:12], d.by_target, d.unmapped)
-        for d in pile.drift(pile.load(pinned_pile).sources)
+        for d in pile.drift(pile.load(pinned_pile).sources, ("input", "reference"))
     }
 
     result = run(
@@ -127,6 +133,7 @@ def test_same_changes_as_pile_py_on_composts_real_pile_toml(
         str(pinned_pile),
         "status",
         "--paths",
+        "--references",
         env={"COMPOSTSKILLS_GITHUB_BASE": f"file://{mirrors}"},
     )
 

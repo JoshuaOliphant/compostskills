@@ -35,7 +35,7 @@ plain `uv run` has pytest, ruff and pyright.
 - Tests touch no network and no real home directory: upstream repos are local fixture git repos,
   and the scan runs against a temporary home. The one exception is marked `integration` and left
   out of a plain `uv run pytest`: `tests/test_pile_parity.py` mirrors compost's nine real input
-  upstreams from GitHub and checks `compostskills --manifest <pile.toml> status --paths` against `pile.py` on
+  upstreams and three reference ones from GitHub and checks `compostskills --manifest <pile.toml> status --paths` against `pile.py` on
   them (AC-13). It pins each source to a fixed past version and compares up to a fixed later one,
   both in `tests/fixtures/compost/versions.toml`, so the answer doesn't move with upstream. The
   comparison itself reads only the local mirrors, with this computer's git settings kept out. The
@@ -60,8 +60,8 @@ plain `uv run` has pytest, ruff and pyright.
 Smoke command: `scripts/smoke`. It runs `compostskills scan` against a throwaway home holding one
 skill, then `compostskills add --path` on that skills folder, then `compostskills add acme/skills` against a
 local repo standing in for GitHub, then `compostskills remix` and `compostskills lineage` on the
-local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, then `compostskills rule` and `compostskills advance` on its card, then `compostskills install` of the remix into Claude Code, then `compostskills status --paths` on a compost-style `pile.toml`, and exits non-zero when a skill isn't listed, no snapshot is kept, lineage doesn't
-show an unchanged and an added section, status shows no card for the changed section, rule doesn't adopt it or advance doesn't leave the source up to date, the local source isn't shown as having no upstream to watch, the installed remix or its NOTICE is missing, or `status --paths` doesn't map the change to its target. Later slices extend it as commands land.
+local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, then `compostskills rule` and `compostskills advance` on its card, then `compostskills install` of the remix into Claude Code, then `compostskills status --paths`, `diff` and `notice` on a compost-style `pile.toml`, and exits non-zero when a skill isn't listed, no snapshot is kept, lineage doesn't
+show an unchanged and an added section, status shows no card for the changed section, rule doesn't adopt it or advance doesn't leave the source up to date, the local source isn't shown as having no upstream to watch, the installed remix or its NOTICE is missing, `status --paths` doesn't map the change to its target, `diff` doesn't show it, or `notice` doesn't credit the source. Later slices extend it as commands land.
 
 | Feature | How to reach it | Expected result |
 |---|---|---|

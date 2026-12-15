@@ -43,6 +43,8 @@ _REPO_ENV = frozenset(
     }
 )
 _VERSION = re.compile(r"^[0-9a-f]{40}$")
+# A version as a person is shown it (12 characters) up to in full.
+_PREFIX = re.compile(r"^[0-9a-f]{12,40}$")
 NOT_FOUND = "it was not found, or this computer has no access to it"
 OFFLINE = "it could not be reached: check this computer's network connection"
 FAILED = "the download stopped part way; try again"
@@ -84,6 +86,11 @@ class _GitFailed(Exception):
         self.said = said
 
 
+def _text(said: bytes) -> str:
+    """git's output as text, line endings made plain the way Python's text mode reads them."""
+    return said.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _read_only(tree: Path) -> None:
     """Take the write bits off every file, so a version read once can't be changed by hand."""
     for here, _, files in os.walk(tree):
@@ -101,6 +108,10 @@ class GitHubAdapter:
         self.env = dict(env)
 
     def _git(self, repo: str, *args: str, env: Mapping[str, str] | None = None) -> str:
+        return _text(self._git_bytes(repo, *args, env=env))
+
+    def _git_bytes(self, repo: str, *args: str, env: Mapping[str, str] | None = None) -> bytes:
+        """What git printed, byte for byte, as a file's contents need."""
         exe = shutil.which("git", path=self.env.get("PATH", ""))
         if exe is None:
             raise UpstreamUnreachable(repo, "git is needed to download it and is not installed")
@@ -111,9 +122,6 @@ class GitHubAdapter:
             result = subprocess.run(
                 [exe, *args],
                 capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
                 check=False,
                 env=full_env,
                 stdin=subprocess.DEVNULL,
@@ -124,7 +132,7 @@ class GitHubAdapter:
         except OSError as error:
             raise UpstreamUnreachable(repo, f"git could not be run ({error.strerror})") from error
         if result.returncode != 0:
-            raise _GitFailed(result.stderr)
+            raise _GitFailed(_text(result.stderr))
         return result.stdout
 
     def _place(self, repo: str) -> Path:
@@ -216,6 +224,50 @@ class GitHubAdapter:
                 repo, f"versions {old[:12]} and {new[:12]} could not be compared"
             ) from None
         return sorted(name for name in said.split("\0") if name)
+
+    def resolve(self, repo: str, given: str) -> list[str]:
+        """Every version upstream that `given`, a full version or its first 12 or more
+        characters, could mean: one when it is clear, none when there is no such version.
+
+        The copy is refreshed first, so a version newer than the last look is found.
+        """
+        if not _PREFIX.match(given):
+            raise UpstreamUnreachable(repo, f"'{given}' is not a version")
+        copy = self._copy(repo, refresh=True)
+        if _VERSION.match(given):
+            return [given] if self._has(repo, copy, given) else []
+        try:
+            said = self._git(repo, "-C", str(copy), "rev-parse", f"--disambiguate={given}")
+        except _GitFailed:  # git refuses a prefix that names nothing at all
+            return []
+        return sorted(found for found in said.split() if self._has(repo, copy, found))
+
+    def read_file(self, repo: str, version: str, path: str) -> bytes | None:
+        """The bytes of the file at `path` in `version`; None when no file is there.
+
+        Raises Refusal when `path` names a folder or anything else that is not a file.
+        """
+        if not _VERSION.match(version):
+            raise UpstreamUnreachable(repo, f"'{version}' is not a full version")
+        copy = self._copy(repo, refresh=False)
+        if not self._has(repo, copy, version):
+            raise UpstreamUnreachable(repo, f"it has no version {version[:12]}")
+        try:
+            listed = self._git(
+                repo, "-C", str(copy), "ls-tree", "-z", "--full-tree", version, "--", path
+            )
+            entry = listed.split("\0")[0]
+            if not entry:
+                return None
+            meta, _, listed_path = entry.partition("\t")
+            _, kind, found = meta.split(" ")
+            if kind != "blob" or listed_path != path:
+                raise Refusal(f"'{path}' is not a file at version {version[:12]} of {repo}.")
+            return self._git_bytes(repo, "-C", str(copy), "cat-file", "blob", found)
+        except _GitFailed:
+            raise UpstreamUnreachable(
+                repo, f"'{path}' could not be read at version {version[:12]}"
+            ) from None
 
     def _write_out(self, repo: str, copy: Path, version: str, versions: Path) -> None:
         versions.mkdir(parents=True, exist_ok=True)

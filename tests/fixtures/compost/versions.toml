@@ -1,4 +1,4 @@
-# AC-13's fixed versions: for each input source in pile.toml beside this file, a past version,
+# AC-13's fixed versions: for each input source, and (OLI-480 AC-3) each reference source, in pile.toml beside this file, a past version,
 # written over its pin for the test, and a later version, served as the upstream's newest.
 # Fixing both keeps the parity check comparing the same changes on every run. Each past version
 # sits up to 20 versions before compost's own pin, so every source has changes to compare.
@@ -39,3 +39,18 @@ later = "57d90c8b288b6d87787e6451f24af6e095ef4488"
 [ponytail]
 past = "842941f64272340bddde69e3b6481001c4455142"
 later = "c01848810e995f356b91dfcf5d1d24fa8c5dda67"
+
+# Reference sources (OLI-480 AC-3), chosen 2026-12-15: the past version sits 20 versions before
+# compost's own pin, and the later one is that pin.
+
+[code-guardian]
+past = "6f29c0a4a7e2d35bf5cb4f505ed3dee1822a33a3"
+later = "9a01d29befb9af5278c75bf0590e55cb385ac3bb"
+
+[anthropic-skills]
+past = "b29e7cf65e5cb78a5ac33d582270551bc74a14eb"
+later = "c82f95bc9d46711013adb11f692bcd915f559ce0"
+
+[vercel-skills]
+past = "29f4707b87f3dce6cf3ec803fa0b2d2dabd7e204"
+later = "d6a9216cb6f70efaec9906aa923dd4a3d4b1f5a3"

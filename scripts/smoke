@@ -2,7 +2,7 @@
 # Boot compostskills against a throwaway home with one skill: scan finds it, add snapshots it,
 # add owner/repo snapshots a skill from a local repo standing in for GitHub, remix and lineage
 # follow a remix, add --from links a loose edited copy to its upstream, status shows an update
-# card, rule and advance settle it, install writes the remix into Claude Code, and status --paths reads a compost pile.toml.
+# card, rule and advance settle it, install writes the remix into Claude Code, status --paths reads a compost pile.toml, diff reads one of its changes, and notice writes its NOTICE.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 home=$(mktemp -d)
@@ -74,8 +74,15 @@ grep -q "# Mine" "$home/.claude/skills/smoke-mine/SKILL.md" || { echo "smoke: in
 grep -q "^- skills: a local folder" "$home/.claude/skills/smoke-mine/NOTICE" || { echo "smoke: install did not write the NOTICE" >&2; exit 1; }
 # compost's own path-level view: a compost-style pile.toml pinned at the first version of acme/skills
 first=$(git -C "$upstream" rev-list --max-parents=0 HEAD)
-printf -- '[[source]]\nname = "acme"\nrepo = "acme/skills"\nrole = "input"\npin = "%s"\n[source.feeds]\n"skills/smoke-remote" = ["build"]\n' "$first" > "$home/compost-pile.toml"
+printf -- '[[source]]\nname = "acme"\nrepo = "acme/skills"\nrole = "input"\nlicense = "MIT"\ncopyright = "Copyright (c) 2026 smoke"\npin = "%s"\n[source.feeds]\n"skills/smoke-remote" = ["build"]\n' "$first" > "$home/compost-pile.toml"
 out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" COMPOSTSKILLS_GITHUB_BASE="file://$home/upstreams" uv run --quiet compostskills --manifest "$home/compost-pile.toml" status --paths 2>&1)
 echo "$out"
 grep -q "^  Feeds build:" <<<"$out" && grep -q "^    skills/smoke-remote/SKILL.md" <<<"$out" || { echo "smoke: status --paths did not map the change to build" >&2; exit 1; }
+# read that change, then write compost's NOTICE beside its pile.toml and check it
+out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" COMPOSTSKILLS_GITHUB_BASE="file://$home/upstreams" uv run --quiet compostskills --manifest "$home/compost-pile.toml" diff acme skills/smoke-remote/SKILL.md 2>&1)
+echo "$out"
+grep -q "^+++ skills/smoke-remote/SKILL.md at version" <<<"$out" || { echo "smoke: diff did not show the change" >&2; exit 1; }
+HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet compostskills --manifest "$home/compost-pile.toml" notice
+grep -q "^- acme: https://github.com/acme/skills (MIT), from " "$home/NOTICE" || { echo "smoke: notice did not credit acme" >&2; exit 1; }
+HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet compostskills --manifest "$home/compost-pile.toml" notice --check || { echo "smoke: notice --check failed right after notice" >&2; exit 1; }
 echo "smoke: ok"
