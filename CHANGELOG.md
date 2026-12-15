@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+compost can drop `pile.py`'s drift tracking for compostskills. `status --paths --references`
+adds compost's reference sources; `diff <source> <path>` shows one upstream file's change;
+`advance <source> --to <version>` moves one of compost's own sources on, taking a version as
+`status --paths` shows it; `notice [--check]` writes or checks compost's `NOTICE` byte for byte
+as `pile.py` does. Every compost source in a manifest is now checked whatever its role, and a
+source with no license, or an input or frozen source with no copyright line, is refused, as
+`pile.py` refuses them.
+
 ## 0.1.0
 
 First release on PyPI. The `compostskills` CLI scans the skills Claude Code can see, brings in
