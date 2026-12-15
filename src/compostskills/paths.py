@@ -19,7 +19,7 @@ from compostskills.errors import Refusal
 from compostskills.files import replace_whole
 from compostskills.manifest import Manifest
 from compostskills.notice import MIT_PERMISSION
-from compostskills.upstream import github_adapter, is_repo
+from compostskills.upstream import UpstreamUnreachable, github_adapter, is_repo
 
 if TYPE_CHECKING:
     from compostskills.upstream.github import GitHubAdapter
@@ -223,6 +223,8 @@ def _read(
 ) -> bytes | Refusal | None:
     try:
         return adapter.read_file(source.repo, version, path)
+    except UpstreamUnreachable:
+        raise
     except Refusal as refusal:  # a folder or the like here; perhaps a file at the other end
         return refusal
 

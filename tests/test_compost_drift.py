@@ -577,6 +577,19 @@ def test_diff_of_a_file_that_is_a_folder_at_the_other_version(
         ]
 
 
+def test_diff_refuses_when_one_version_cannot_be_read(
+    run: RunCli, repo: Path, tmp_path: Path
+) -> None:  # AC-8
+    commit(repo, {"old.md": "o2\n"})
+    pile = pile_toml(tmp_path, source("acme", "acme/skills", "f" * 40))
+
+    result = run("--manifest", str(pile), "diff", "acme", "old.md")
+
+    assert result.code != 0
+    assert result.out == ""
+    assert "no version ffffffffffff" in result.err
+
+
 def test_diff_splits_lines_only_at_line_endings(
     run: RunCli, repo: Path, at_v1: tuple[Path, str]
 ) -> None:  # AC-5

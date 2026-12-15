@@ -7,8 +7,9 @@ adds compost's reference sources; `diff <source> <path>` shows one upstream file
 `advance <source> --to <version>` moves one of compost's own sources on, taking a version as
 `status --paths` shows it; `notice [--check]` writes or checks compost's `NOTICE` byte for byte
 as `pile.py` does. Every compost source in a manifest is now checked whatever its role. An
-input or frozen source with no copyright line is refused, as `pile.py` refuses it, and so is any
-source with no license, no `owner/repo` or no full version, which `pile.py` doesn't check.
+input or frozen source with no copyright line is refused, as `pile.py` refuses it, and so is a
+`repo` that isn't `owner/repo`, a `pin` that isn't a full version or an empty license, whose form
+`pile.py` doesn't check.
 
 ## 0.1.0
 
