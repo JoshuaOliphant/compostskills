@@ -37,3 +37,10 @@ None (local CLI). See `docs/agents/observability.md`.
 - When you mention a Linear issue or PR number, add a few words on what it is for.
 - Any UI (a web page, the editor, a dashboard) is built with the `impeccable:impeccable` skill.
 - The product uses no git words (commit, branch, merge) in anything a user reads.
+
+## Release
+
+Bump `version` in `pyproject.toml` and add its entry to `CHANGELOG.md` in a PR. Once that PR is on
+main, push the tag `v<version>` on main's commit. `.github/workflows/release.yml` checks the tag
+matches the version and is on main, runs the CI gates, then publishes to PyPI through trusted
+publishing (the `pypi` environment); the repo holds no PyPI token.

@@ -25,9 +25,13 @@ Product, not prose about it: never pruned, never scanned. One pattern per line:
 
 ```
 tests/fixtures/**
+PRODUCT.md
+.impeccable/**
 ```
 
 Skill files under `tests/fixtures/` are sample input for the scanner and the diff, not docs.
+`PRODUCT.md` and `.impeccable/` are the impeccable skill's design inputs for `website/`, read by
+impeccable when the page changes.
 
 ## Before writing something down
 
