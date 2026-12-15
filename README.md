@@ -8,10 +8,11 @@ This repo is the open core: a Python library and the `compostskills` CLI that wr
 ## Run
 
 ```sh
-uvx --from git+https://github.com/JoshuaOliphant/compostskills compostskills scan
+uvx compostskills scan
 ```
 
-From a checkout: `uv run compostskills scan`.
+Or install it with `uv tool install compostskills` (or `pipx install compostskills`). From a
+checkout: `uv run compostskills scan`.
 
 Bringing skills in from GitHub needs git 2.40 or newer on the computer.
 
