@@ -9,9 +9,10 @@ it as a folder. It also shows one file's change (`diff`), moves a source's versi
 
 import difflib
 import re
+import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from compostskills.context import Context
 from compostskills.errors import Refusal
@@ -19,6 +20,9 @@ from compostskills.files import replace_whole
 from compostskills.manifest import Manifest
 from compostskills.notice import MIT_PERMISSION
 from compostskills.upstream import github_adapter, is_repo
+
+if TYPE_CHECKING:
+    from compostskills.upstream.github import GitHubAdapter
 
 # pile.py's `status` checks input sources unless asked for more; so does this. ROLES is
 # pile.py's own list, which its `load` refuses anything outside.
@@ -102,8 +106,9 @@ def _feeds(m: Manifest, entry: dict[str, Any], name: str) -> dict[str, list[str]
 def sources(m: Manifest, roles: tuple[str, ...] = ROLES) -> list[CompostSource]:
     """compost's sources in `m` whose role is in `roles`, in the order the manifest lists them.
 
-    Every entry is checked first, whatever its role, by the rules `pile.py`'s `load` keeps, so a
-    manifest it can't read is refused before any upstream is read and before anything is shown.
+    Every entry is checked first, whatever its role: by the rules `pile.py`'s `load` keeps, and
+    for an `owner/repo`, a full version and a license, which compostskills needs to read upstream
+    and write NOTICE. A manifest that fails is refused before any upstream is read.
     """
     found: list[CompostSource] = []
     for entry in m.compost_sources():
@@ -175,41 +180,66 @@ def advance(ctx: Context, m: Manifest, name: str, given: str) -> tuple[str, str]
     """Move compost source `name` on to the version `given` names, rewriting only its version
     line, as `pile.py advance` does. Returns the old and new versions."""
     source = named(m, name)
-    line = f'pin = "{source.pin}"'
     text = m.path.read_bytes().decode("utf-8")
-    if text.count(line) == 0:
-        raise Refusal(
-            f"{name}'s version is not written on a line of its own in {m.path}; "
-            "change its 'pin' there by hand."
-        )
-    if text.count(line) > 1:
-        raise Refusal(
-            f"{name}'s version is written for another source too in {m.path}; "
-            "change its 'pin' there by hand."
-        )
+    line = re.compile(rf'^([ \t]*)pin = "{source.pin}"', re.MULTILINE)
+    count = len(line.findall(text))
+    if count == 0:
+        raise Refusal(_by_hand(name, "is not written on a line of its own", m))
+    if count > 1:
+        raise Refusal(_by_hand(name, "is written for another source too", m))
     new = resolve(ctx, source, given)
-    replace_whole(m.path, text.replace(line, f'pin = "{new}"').encode("utf-8"))
+    changed = line.sub(rf'\1pin = "{new}"', text)
+    if _pin_of(changed, name) != new:  # the line found was not this source's own
+        raise Refusal(_by_hand(name, "is not written on a line of its own", m))
+    replace_whole(m.path, changed.encode("utf-8"))
     return source.pin, new
 
 
+def _by_hand(name: str, why: str, m: Manifest) -> str:
+    return f"{name}'s version {why} in {m.path}; change its 'pin' there by hand."
+
+
+def _pin_of(text: str, name: str) -> object:
+    entries = tomllib.loads(text).get("source", [])
+    return next((e.get("pin") for e in entries if e.get("name") == name), None)
+
+
 def _lines(data: bytes) -> list[str] | None:
-    """A file's lines, or None when it is not text."""
+    """A file's lines without their line endings, or None when it is not text."""
     if b"\0" in data:
         return None
     try:
-        return data.decode("utf-8").splitlines()
+        text = data.decode("utf-8")
     except UnicodeDecodeError:
         return None
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return [line.removesuffix("\r") for line in lines]
+
+
+def _read(
+    adapter: "GitHubAdapter", source: CompostSource, version: str, path: str
+) -> bytes | Refusal | None:
+    try:
+        return adapter.read_file(source.repo, version, path)
+    except Refusal as refusal:  # a folder or the like here; perhaps a file at the other end
+        return refusal
 
 
 def diff(ctx: Context, source: CompostSource, path: str, to: str | None) -> str:
     """One file of `source`, from its version to `to` (or the newest), as a unified diff."""
     adapter = github_adapter(ctx)
     new = resolve(ctx, source, to) if to is not None else adapter.current_version(source.repo)
-    old_data = adapter.read_file(source.repo, source.pin, path)
-    new_data = adapter.read_file(source.repo, new, path)
+    old_read = _read(adapter, source, source.pin, path)
+    new_read = _read(adapter, source, new, path)
     old, upto = source.pin[:_SHOWN], new[:_SHOWN]
+    old_data = None if isinstance(old_read, Refusal) else old_read
+    new_data = None if isinstance(new_read, Refusal) else new_read
     if old_data is None and new_data is None:
+        for read in (old_read, new_read):
+            if isinstance(read, Refusal):
+                raise read
         raise Refusal(f"{source.repo} has no file '{path}' at version {old} or {upto}.")
     if old_data == new_data:
         return f"{path} is the same at versions {old} and {upto}.\n"

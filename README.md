@@ -77,9 +77,9 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   `--references` the reference sources join, labelled as such. It finds the same changes as
   compost's `pile.py status`; it lists targets by name and every file that feeds nothing, where
   `pile.py` puts skills first and stops at 20. Every compost source is checked first, whatever
-  its role, by the rules `pile.py` keeps (a name, a known role, `owner/repo`, a full version, a
-  license, `feeds` as a table of lists, and a copyright line for input and frozen sources); a
-  manifest that fails is refused before any upstream is read.
+  its role: a name, a known role and a copyright line for input and frozen sources, as `pile.py`
+  checks, and also `owner/repo`, a full version, a license and `feeds` as a table of lists, which
+  `pile.py` doesn't check; a manifest that fails is refused before any upstream is read.
 - `compostskills --manifest <pile.toml> diff <source> <path> [--to <version>]` shows how one file
   of a compost source changed upstream since the source's version, up to the newest or to
   `--to`, as a unified diff headed with both versions. A new or removed file shows against

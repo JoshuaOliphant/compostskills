@@ -30,7 +30,7 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     expected = paths.render_notice(found).encode("utf-8")
     notice = m.path.parent / paths.NOTICE
     if args.check:
-        if not notice.is_file() or notice.read_bytes() != expected:
+        if not notice.is_file() or notice.read_bytes().replace(b"\r\n", b"\n") != expected:
             state = "is out of date" if notice.is_file() else "is missing"
             print(
                 f"{notice} {state}. Write it with 'compostskills --manifest {m.path} notice'.",

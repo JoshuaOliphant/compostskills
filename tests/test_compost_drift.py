@@ -292,6 +292,28 @@ def test_advance_to_refuses_a_version_line_it_cannot_find(
     assert pile.read_bytes() == before
 
 
+def test_advance_to_refuses_when_the_line_found_is_not_the_source_s_own(
+    run: RunCli, repo: Path, tmp_path: Path
+) -> None:  # AC-11
+    v1 = head(repo)
+    v2 = commit(repo, {"old.md": "o2\n"})
+    pile = tmp_path / "pile.toml"
+    pile.write_text(
+        '[[source]]\nname = "acme"\nrepo = "acme/skills"\nrole = "input"\nlicense = "MIT"\n'
+        f'copyright = "c"\npin="{v1}"\n\n[discover]\npin = "{v1}"\n'
+    )
+    before = pile.read_bytes()
+
+    result = run("--manifest", str(pile), "advance", "acme", "--to", v2[:12])
+
+    assert result.code == 1
+    assert result.err == (
+        f"acme's version is not written on a line of its own in {pile}; "
+        "change its 'pin' there by hand.\n"
+    )
+    assert pile.read_bytes() == before
+
+
 def test_advance_to_refuses_a_version_two_sources_share(
     run: RunCli, repo: Path, tmp_path: Path
 ) -> None:  # AC-11
@@ -527,6 +549,46 @@ def test_diff_of_a_file_that_is_not_text_says_so(
     )
 
 
+@pytest.mark.parametrize("now_a_folder", [True, False], ids=["file-to-folder", "folder-to-file"])
+def test_diff_of_a_file_that_is_a_folder_at_the_other_version(
+    run: RunCli, repo: Path, tmp_path: Path, now_a_folder: bool
+) -> None:  # AC-7
+    v1 = commit(repo, {"notes": "n\n"} if now_a_folder else {"notes/a.md": "a\n"})
+    if now_a_folder:
+        v2 = commit(repo, {"notes": None, "notes/a.md": "a\n"})
+    else:
+        commit(repo, {"notes/a.md": None})
+        (repo / "notes").rmdir()
+        v2 = commit(repo, {"notes": "n\n"})
+    pile = pile_toml(tmp_path, source("acme", "acme/skills", v1))
+
+    result = run("--manifest", str(pile), "diff", "acme", "notes")
+
+    assert result.code == 0, result.err
+    if now_a_folder:
+        assert result.out.splitlines()[:2] == [
+            f"--- notes at version {v1[:12]}",
+            f"+++ no notes at version {v2[:12]}",
+        ]
+    else:
+        assert result.out.splitlines()[:2] == [
+            f"--- no notes at version {v1[:12]}",
+            f"+++ notes at version {v2[:12]}",
+        ]
+
+
+def test_diff_splits_lines_only_at_line_endings(
+    run: RunCli, repo: Path, at_v1: tuple[Path, str]
+) -> None:  # AC-5
+    pile, _ = at_v1
+    commit(repo, {"old.md": "a\x0cb\n"})
+    commit(repo, {"old.md": "a\nb\n"})
+
+    result = run("--manifest", str(pile), "diff", "acme", "old.md")
+
+    assert result.out.splitlines()[2:] == ["@@ -1 +1,2 @@", "-o", "+a", "+b"]
+
+
 @pytest.mark.parametrize(
     ("path", "message"),
     [
@@ -676,6 +738,18 @@ def test_notice_check_fails_when_missing_or_out_of_date_and_writes_nothing(
         f"{notice} {state}. Write it with 'compostskills --manifest {compost_pile_toml} notice'.\n"
     )
     assert (notice.read_text() if notice.exists() else None) == written
+
+
+def test_notice_check_reads_a_notice_checked_out_with_crlf(
+    run: RunCli, compost_pile_toml: Path
+) -> None:  # AC-14
+    run("--manifest", str(compost_pile_toml), "notice")
+    notice = compost_pile_toml.parent / "NOTICE"
+    notice.write_bytes(notice.read_bytes().replace(b"\n", b"\r\n"))
+
+    result = run("--manifest", str(compost_pile_toml), "notice", "--check")
+
+    assert result.code == 0, result.err
 
 
 def test_notice_needs_compost_sources(run: RunCli, tmp_path: Path) -> None:
