@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A stand-in for `claude -p` in fit tests. Each call takes its next step from FAKE_FIT_PLAN
 (a JSON object: arm key -> list of steps; the arm key is the `fake-arm:` line of the skill it was
-given, "upstream" for a skill without one, or "none") and logs what it was given to FAKE_FIT_LOG.
+given, "upstream" for a skill without one, "without <marker>" for a skill lacking one of the
+`fake-has:` lines FAKE_FIT_MARKERS names, or "none") and logs what it was given to FAKE_FIT_LOG.
 
 A step is "pass" (writes `solved` in its folder), "fail", "error" (a model service error),
 "signed-out", "hang", "budget" (stops at its spending cap), or "linger" (passes, leaving
@@ -21,9 +22,15 @@ key = "none"
 if plugin:
     skill = next(Path(plugin, "skills").iterdir())
     key = "upstream"
-    for line in (skill / "SKILL.md").read_text().splitlines():
+    text = (skill / "SKILL.md").read_text()
+    for line in text.splitlines():
         if line.startswith("fake-arm:"):
             key = line.split(":", 1)[1].strip()
+    # A section arm: the first marker FAKE_FIT_MARKERS names that its SKILL.md lacks.
+    for marker in filter(None, os.environ.get("FAKE_FIT_MARKERS", "").split(",")):
+        if f"fake-has: {marker}" not in text:
+            key = "without " + marker
+            break
 state = Path(os.environ["FAKE_FIT_LOG"] + ".count." + key)
 count = int(state.read_text()) if state.exists() else 0
 state.write_text(str(count + 1))

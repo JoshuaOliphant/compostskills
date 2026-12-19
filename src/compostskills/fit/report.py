@@ -8,7 +8,14 @@ from dataclasses import dataclass
 from compostskills.fit.preview import Plan
 from compostskills.fit.runner import RunResult
 from compostskills.fit.schedule import BASE, REMIX_VS_UPSTREAM
+from compostskills.store import files as store_files
 
+SECTION_SAYS = {
+    "hurts": "taking it out hurt, so it is worth keeping in a remix",
+    "helps": "taking it out helped",
+    "too close to call": "too close to call",
+    "not enough runs": "not enough runs",
+}
 MARGIN_NOTE = (
     "A verdict needs a difference of at least 2 passes; with {n} runs per task it catches only "
     "large differences."
@@ -57,7 +64,7 @@ class FitReport:
                 cost += f" and {unknown} of unknown cost"
             took = sum(r.seconds for r in ran)
             head = f"{arm.label}: {passed} of {len(ran)} runs passed, {cost}, {_time(took)}"
-            if arm.name != BASE:
+            if arm.name != BASE and arm.without is None:
                 head += f". Against no skill: {self.verdicts[arm.name]}"
             lines += ["", head]
             for task in p.tasks:
@@ -68,6 +75,11 @@ class FitReport:
         if REMIX_VS_UPSTREAM in self.verdicts:
             remix = next(a.label for a in p.arms if a.name == "remix")
             lines += ["", f"{remix} against upstream: {self.verdicts[REMIX_VS_UPSTREAM]}"]
+        cut = [a for a in p.arms if a.without is not None]
+        if cut:
+            lines += ["", "Each section taken out, against the whole skill:"]
+            lines += [f"  {a.without}: {SECTION_SAYS[self.verdicts[a.name]]}" for a in cut]
+        lines += self._files_opened()
         lines += ["", MARGIN_NOTE.format(n=p.repeats)]
         skipped = [r for r in self.runs if r.outcome == "not run"]
         if skipped:
@@ -86,6 +98,22 @@ class FitReport:
             spent += f", not counting {n} run{'' if n == 1 else 's'} of unknown cost"
         lines += ["", spent + "."]
         return "\n".join(lines)
+
+    def _files_opened(self) -> list[str]:
+        """For each arm with the skill, each of its files and how many of the arm's runs opened
+        it, from the runs' own records of the files the agent read."""
+        lines: list[str] = []
+        for arm in self.plan.arms:
+            if arm.skill_folder is None:
+                continue
+            ran = [r for r in self.runs if r.arm == arm.name and r.outcome != "not run"]
+            if not ran:
+                continue
+            lines.append(f"  {arm.label}:")
+            for rel, _ in store_files(arm.skill_folder):
+                opened = sum(rel in r.files_read for r in ran)
+                lines.append(f"    {rel}: opened in {opened} of {len(ran)} runs")
+        return ["", "Skill files the agent opened:", *lines] if lines else []
 
     def to_json(self) -> str:
         p = self.plan
@@ -107,6 +135,7 @@ class FitReport:
                     "result": r.outcome,
                     "cost_usd": r.cost_usd,
                     "seconds": r.seconds,
+                    "files_read": r.files_read,
                     "why": r.why or None,
                 }
                 for r in self.runs

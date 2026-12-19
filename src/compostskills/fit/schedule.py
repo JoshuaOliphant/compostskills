@@ -51,13 +51,23 @@ def tally(plan: Plan, runs: list[RunResult], arm: str, pending: list[tuple[str, 
 REMIX_VS_UPSTREAM = "remix against upstream"
 
 
-def comparisons(plan: Plan) -> dict[str, tuple[str, str]]:
-    """Each verdict the report gives, by name: every arm against no skill, and the remix against
-    upstream when there is a remix."""
+def whole(plan: Plan) -> str:
+    """The arm section arms are weighed against: the remix when there is one, else upstream."""
     names = [a.name for a in plan.arms]
+    return "remix" if "remix" in names else "upstream"
+
+
+def comparisons(plan: Plan) -> dict[str, tuple[str, str]]:
+    """Each verdict the report gives, by name: upstream and the remix against no skill, the
+    remix against upstream when there is a remix, and each section arm against the whole
+    skill."""
+    names = [a.name for a in plan.arms if a.without is None]
     pairs = {a: (a, BASE) for a in names if a != BASE}
     if "remix" in names and "upstream" in names:
         pairs[REMIX_VS_UPSTREAM] = ("remix", "upstream")
+    for arm in plan.arms:
+        if arm.without is not None:
+            pairs[arm.name] = (arm.name, whole(plan))
     return pairs
 
 

@@ -21,7 +21,7 @@ from typing import Any, Literal
 
 from compostskills.context import Context
 from compostskills.errors import Refusal
-from compostskills.fit import copies
+from compostskills.fit import arms, copies
 from compostskills.fit.preview import Arm
 from compostskills.fit.tasks import Task, TasksFile
 from compostskills.upstream.github import REPO_ENV
@@ -117,7 +117,10 @@ def _skill_plugin(root: Path, arm: Arm, name: str) -> Path | None:
     (plugin / ".claude-plugin" / "plugin.json").write_text(
         json.dumps({"name": name, "version": "0.0.0"})
     )
-    shutil.copytree(arm.skill_folder, plugin / "skills" / name, symlinks=False)
+    if arm.without is not None:
+        arms.without_section(arm.skill_folder, arm.without, plugin / "skills" / name)
+    else:
+        shutil.copytree(arm.skill_folder, plugin / "skills" / name, symlinks=False)
     return plugin
 
 
