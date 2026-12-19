@@ -1,5 +1,7 @@
 """`compostskills add --path <folder> --from owner/repo/<path>`: where a loose skill came from."""
 
+import os
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -143,7 +145,7 @@ def test_a_loose_skill_is_linked_to_where_it_came_from(
         "  intro: from alpha, unchanged",
         "  Steps: from alpha, edited",
         "  Next moves: from alpha, unchanged",
-        "  Their extra: from alpha, no longer in your remix",
+        "  Their extra: from alpha, removed from your remix",
         "  My notes: yours",
         "  file:notes.md: yours",
         "  file:run.sh: from alpha, unchanged",
@@ -333,8 +335,12 @@ def test_a_failed_save_leaves_no_remix_and_no_snapshot(
 
     monkeypatch.setattr(Manifest, "save", save)
 
-    with pytest.raises(OSError, match="No space left"):
-        link(run, alpha)
+    result = link(run, alpha)
+
+    assert (result.code, result.err) == (
+        REFUSED,
+        "compostskills stopped: no space left on device. Free some space, then try again.\n",
+    )
 
     assert not (home / "remixes" / "alpha").exists()
     assert not list((home / "snapshots").rglob("SKILL.md"))
@@ -728,10 +734,115 @@ def test_a_join_that_fails_to_save_leaves_the_source_as_it_was(
 
     monkeypatch.setattr(Manifest, "save", save)
 
-    with pytest.raises(OSError, match="No space left"):
-        link_pair(run, beta)
+    result = link_pair(run, beta)
+
+    assert (result.code, result.err) == (
+        REFUSED,
+        "compostskills stopped: no space left on device. Free some space, then try again.\n",
+    )
 
     assert (home / "pile.toml").read_bytes() == before
     assert pending.get(Manifest.load(home / "pile.toml"), "acme/pair") is not None
     assert not (home / "remixes" / "beta").exists()
     assert sorted(p.parent.name for p in (home / "snapshots").rglob("SKILL.md")) == stored
+
+
+@pytest.fixture
+def joined_then_blocked(
+    run: RunCli, pair: Path, alpha: Path, home: Path
+) -> tuple[bytes, list[str]]:
+    """alpha linked from acme/pair, and what the compostskills folder holds before beta joins."""
+    assert link_pair(run, alpha).code == OK
+    stored = sorted(p.parent.name for p in (home / "snapshots").rglob("SKILL.md"))
+    return (home / "pile.toml").read_bytes(), stored
+
+
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [
+        pytest.param(
+            PermissionError(13, "Permission denied"),
+            "permission denied. Check that you can read and write there, then try again.",
+            id="no-permission",
+        ),
+        pytest.param(  # OLI-516 AC-3
+            OSError(28, "No space left on device"),
+            "no space left on device. Free some space there, then try again.",
+            id="no-space",
+        ),
+    ],
+)
+def test_a_join_that_cant_save_says_why_in_one_line(
+    run: RunCli,
+    beta: Path,
+    home: Path,
+    joined_then_blocked: tuple[bytes, list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+    error: OSError,
+    said: str,
+) -> None:  # OLI-516 AC-1
+    made = tempfile.mkstemp
+
+    def mkstemp(prefix: str, dir: Path) -> tuple[int, str]:
+        if Path(dir) == home:  # where pile.toml is saved, as the computer refuses it
+            raise type(error)(error.errno, error.strerror, str(Path(dir) / f"{prefix}x1y2"))
+        return made(prefix=prefix, dir=dir)
+
+    monkeypatch.setattr(tempfile, "mkstemp", mkstemp)
+
+    result = link_pair(run, beta)
+
+    assert (result.code, result.err) == (REFUSED, f"Can't use {home}: {said}\n")
+    before, stored = joined_then_blocked
+    assert (home / "pile.toml").read_bytes() == before
+    assert not (home / "remixes" / "beta").exists()
+    assert sorted(p.parent.name for p in (home / "snapshots").rglob("SKILL.md")) == stored
+    assert not [p for p in home.rglob(".*") if p.name.startswith((".pile", ".incoming-"))]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write a read-only folder")
+def test_a_join_into_a_read_only_folder_says_why_in_one_line(
+    run: RunCli, beta: Path, home: Path, joined_then_blocked: tuple[bytes, list[str]]
+) -> None:  # OLI-516 AC-1, for real
+    before, stored = joined_then_blocked
+    folders = [home, *(p for p in home.rglob("*") if p.is_dir())]
+    for folder in folders:
+        folder.chmod(0o555)
+    try:
+        result = link_pair(run, beta)
+    finally:
+        for folder in folders:
+            folder.chmod(0o755)
+
+    assert (result.code, result.err) == (  # storing the snapshot is the first write
+        REFUSED,
+        f"Can't use {home / 'snapshots'}: permission denied. Check that you can read and write "
+        "there, then try again.\n",
+    )
+    assert (home / "pile.toml").read_bytes() == before
+    assert not (home / "remixes" / "beta").exists()
+    assert sorted(p.parent.name for p in (home / "snapshots").rglob("SKILL.md")) == stored
+
+
+@pytest.mark.parametrize(
+    "bug",
+    [
+        pytest.param(RuntimeError("a bug"), id="not-a-file-error"),
+        pytest.param(FileNotFoundError(2, "No such file or directory", "/x"), id="a-wrong-path"),
+        pytest.param(BrokenPipeError(32, "Broken pipe"), id="a-closed-pipe"),
+    ],
+)
+def test_an_error_that_is_not_the_computers_still_shows_its_traceback(
+    run: RunCli,
+    beta: Path,
+    joined_then_blocked: tuple[bytes, list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+    bug: Exception,
+) -> None:  # OLI-516 AC-4
+    def save(self: Manifest) -> None:
+        raise bug
+
+    monkeypatch.setattr(Manifest, "save", save)
+
+    with pytest.raises(type(bug)):
+        link_pair(run, beta)

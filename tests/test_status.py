@@ -22,8 +22,13 @@ def repo(upstreams: Path, run: RunCli, tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize(
     ("mine", "edited"),
-    [("Do it.\n", False), ("Do it my way.\n", True), ("", True)],
-    ids=["not-edited", "edited", "removed-from-the-remix"],
+    [
+        ("# Steps\nDo it.\n", False),
+        ("# Steps\nDo it my way.\n", True),
+        ("", True),
+        ("# Mine\nSomething else of my own.\n", True),  # OLI-516 AC-7
+    ],
+    ids=["not-edited", "edited", "removed-from-the-remix", "replaced-by-one-of-your-own"],
 )
 def test_a_changed_section_that_fed_a_remix_is_one_card(
     run: RunCli, repo: Path, home: Path, mine: str, edited: bool
@@ -31,9 +36,7 @@ def test_a_changed_section_that_fed_a_remix_is_one_card(
     v1 = v(repo)
     v2 = commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.")})
     remixed = home / "remixes" / "myx" / "SKILL.md"
-    remixed.write_text(
-        remixed.read_text().replace("# Steps\nDo it.\n", f"# Steps\n{mine}" if mine else "")
-    )
+    remixed.write_text(remixed.read_text().replace("# Steps\nDo it.\n", mine))
 
     shown = status(run)
 

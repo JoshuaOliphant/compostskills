@@ -25,6 +25,7 @@ from pathlib import Path, PurePosixPath
 from typing import NewType
 
 from compostskills.errors import Refusal
+from compostskills.files import INCOMING, write_new
 
 SnapshotId = NewType("SnapshotId", str)
 PREFIX = "sha256:"
@@ -205,12 +206,12 @@ class Store:
             self.get(sid, skill)
             return sid, False
         self.root.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=self.root))
+        staging = Path(tempfile.mkdtemp(prefix=INCOMING, dir=self.root))
         try:
             for rel, path in files(folder):
                 dest = staging / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(read(folder, path))
+                write_new(dest, read(folder, path))
                 dest.chmod(0o755 if _executable(folder, path) else 0o644)
             if snapshot_id(staging) != sid:  # the folder changed while it was being copied
                 raise Refusal(f"{folder} changed while it was being stored. Nothing was added.")

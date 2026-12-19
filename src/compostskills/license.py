@@ -4,6 +4,9 @@ import re
 from pathlib import Path
 
 NONE_FOUND = "none found"
+# A file that names MIT by its title alone, with none of the license's text. GitHub's license
+# detector calls such a file no license at all; the name says what the file does hold.
+MIT_BY_NAME = "MIT (by name only)"
 # LICENSE, LICENCE, LICENSE-MIT, COPYING.txt, UNLICENSE and the like, in any case.
 _FILE_STARTS = ("license", "licence", "copying", "unlicense")
 _READ_LIMIT = 64 * 1024
@@ -33,6 +36,8 @@ _KNOWN: list[tuple[str, tuple[str, ...], bool]] = [
     ("MIT", ("permission is hereby granted, free of charge",), False),
     ("ISC", ("permission to use, copy, modify, and/or distribute this software",), False),
 ]
+# The titles the MIT License goes by, as the whole of a file's text apart from its copyright line.
+_MIT_TITLES = re.compile(r"(?:the )?mit(?: license)?(?: \(mit\))?")
 _PLACEHOLDERS = ("[yyyy]", "{yyyy}", "<year>", "[year]", "free software foundation")
 # A notice, not prose that starts with the word: "Copyright (c) ...", "Copyright 2026 ...", "©".
 _NOTICE = re.compile(r"^(?:©|copyright\b.*?(?:\(c\)|©|\b(?:19|20)\d\d\b))")
@@ -57,7 +62,16 @@ def _name(text: str, file_name: str) -> str:
         where = flat[:_TITLE_SPAN] if title_only else flat
         if all(phrase in where for phrase in phrases):
             return name
+    rest = [line.strip().casefold() for line in text.splitlines()]
+    rest = [line for line in rest if line and not _NOTICE.match(line)]
+    if len(rest) == 1 and _MIT_TITLES.fullmatch(rest[0]):
+        return MIT_BY_NAME
     return f"unrecognized (see {file_name})"
+
+
+def is_mit(name: str) -> bool:
+    """Whether a source's license name, as `detect` gives it, includes the MIT License."""
+    return any(part in ("MIT", MIT_BY_NAME) for part in name.split(" and "))
 
 
 def _copyright(text: str) -> str | None:

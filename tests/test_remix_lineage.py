@@ -60,6 +60,30 @@ def shown(run: RunCli) -> list[str]:
     return result.out.splitlines()
 
 
+def test_a_remix_that_cant_be_copied_for_want_of_space_names_where(
+    run: RunCli, skill: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # OLI-516 AC-2, AC-3
+    pile = (home / "pile.toml").read_bytes()
+    written = Path.write_bytes
+
+    def full(self: Path, data: bytes) -> int:
+        if any(part.startswith(".incoming-") for part in self.parts):
+            raise OSError(28, "No space left on device")  # as a write gives it: no file named
+        return written(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", full)
+
+    result = run("remix", "x", "--as", "mine")
+
+    assert (result.code, result.err) == (
+        REFUSED,
+        f"Can't use {home / 'remixes'}: no space left on device. Free some space there, then "
+        "try again.\n",
+    )
+    assert list((home / "remixes").iterdir()) == []
+    assert (home / "pile.toml").read_bytes() == pile
+
+
 def test_remix_copies_the_skill_and_records_where_each_section_came_from(
     run: RunCli, skill: Path, home: Path
 ) -> None:  # AC-15
@@ -361,7 +385,7 @@ def test_classify_lists_gone_sections_where_they_were(run: RunCli, mine: Path, h
     edit(mine, "# Next moves\nThen.\n", "# Next moves\nThen.\n# Mine\n")
 
     remix = remixes.get(Manifest.load(home / "pile.toml"), home, "mine")
-    entries = [(e.key, e.status) for e in lineage.classify(remix)]
+    entries = [(e.key, e.status) for e in lineage.classify(remix, Store(home))]
 
     assert entries == [
         ("frontmatter", "unchanged"),
@@ -448,6 +472,62 @@ def test_a_rename_at_the_very_start_is_found(run: RunCli, mine: Path) -> None:
         "  intro: from x, removed from your remix",
         "  Steps: from x, no longer in your remix",
     ]
+
+
+@pytest.mark.parametrize(
+    ("replacement", "gone"),
+    [
+        pytest.param("# Later\nThen.\n", "no longer in your remix", id="renamed-text-kept"),
+        pytest.param(
+            "# Later\nThen, slowly.\n", "no longer in your remix", id="renamed-text-edited"
+        ),
+        pytest.param(
+            "# Later\nThen. And after that, a good many more words of my own about it.\n",
+            "no longer in your remix",
+            id="renamed-text-kept-and-grown",
+        ),
+        pytest.param(  # OLI-516 AC-5: the last section deleted and a new one of the person's own
+            "# Later\nMy own words about something else.\n",
+            "removed from your remix",
+            id="replaced-by-new-text",
+        ),
+    ],
+)
+def test_a_gone_heading_is_a_rename_only_when_its_text_stayed(
+    run: RunCli, mine: Path, replacement: str, gone: str
+) -> None:  # OLI-516 AC-5, AC-6
+    edit(mine, "# Next moves\nThen.\n", replacement)
+
+    assert shown(run)[4:6] == [f"  Next moves: from x, {gone}", "  Later: yours"]
+
+
+@pytest.mark.parametrize(
+    ("text", "gone"),
+    [
+        pytest.param("one two five six\n", "no longer in your remix", id="half-kept"),
+        pytest.param("one five six seven\n", "removed from your remix", id="under-half-kept"),
+    ],
+)
+def test_a_rename_keeps_at_least_half_of_the_words(
+    run: RunCli, tmp_path: Path, home: Path, text: str, gone: str
+) -> None:  # OLI-516 AC-6, at the threshold
+    make_skill(tmp_path / "four", "u", "# A\none two three four\n# B\nb\n")
+    assert run("add", "--path", str(tmp_path / "four")).code == OK
+    assert run("remix", "u", "--as", "mine").code == OK
+    edit(home / "remixes" / "mine" / "SKILL.md", "# A\none two three four\n", f"# Y\n{text}")
+
+    assert shown(run)[2:4] == [f"  A: from u, {gone}", "  Y: yours"]
+
+
+def test_a_heading_with_no_text_counts_as_renamed_by_one_of_yours_in_its_place(
+    run: RunCli, tmp_path: Path, home: Path
+) -> None:  # OLI-516: nothing under the heading, so nothing to have kept
+    make_skill(tmp_path / "bare", "w", "# A\n# B\nb\n")
+    assert run("add", "--path", str(tmp_path / "bare")).code == OK
+    assert run("remix", "w", "--as", "mine").code == OK
+    edit(home / "remixes" / "mine" / "SKILL.md", "# A\n", "# Y\n")
+
+    assert shown(run)[2:4] == ["  A: from w, no longer in your remix", "  Y: yours"]
 
 
 def test_a_rename_at_the_very_end_is_found(run: RunCli, mine: Path) -> None:

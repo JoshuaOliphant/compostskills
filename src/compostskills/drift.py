@@ -131,7 +131,13 @@ def _diff(skill: str, old: str, new: str, now_runs: bool | None) -> str:
 
 
 def cards_for_remix(
-    r: Remix, old: Path, new: Path, old_sid: SnapshotId, new_sid: SnapshotId, source: str
+    store: Store,
+    r: Remix,
+    old: Path,
+    new: Path,
+    old_sid: SnapshotId,
+    new_sid: SnapshotId,
+    source: str,
 ) -> list[UpdateCard]:
     """A card for each upstream change, between `old` and `new`, to a section remix `r` took.
 
@@ -144,7 +150,7 @@ def cards_for_remix(
     """
     before = {s.key: s.text for s in sections.split(old)}
     after = {s.key: s.text for s in sections.split(new)}
-    entries = lineage.classify(r)
+    entries = lineage.classify(r, store)
     touched = {e.key for e in entries if e.status != "unchanged"}
     held = {e.key for e in entries if e.status in ("unchanged", "edited", "yours")}
     taken = {o.source_key: o for o in r.origins if o.snapshot == old_sid}
@@ -368,6 +374,7 @@ def compare_pending(
             if new_sid == old_sid:
                 continue  # this skill did not change upstream
             made = cards_for_remix(
+                store,
                 r,
                 store.get(old_sid, record.skill),
                 store.get(new_sid, new_name),

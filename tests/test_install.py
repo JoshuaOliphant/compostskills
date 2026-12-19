@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import stat
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -547,6 +548,29 @@ def test_a_failed_copy_leaves_the_folder_as_it_was(
     assert files_there() == before
 
 
+def test_installing_into_a_folder_that_cant_be_written_says_which(
+    run: RunCli, remix: Path, personal: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # OLI-516 AC-2
+    personal.mkdir(parents=True)
+    made = tempfile.mkdtemp
+
+    def mkdtemp(prefix: str, dir: Path) -> str:
+        if Path(dir) == personal:  # the tool's skills folder, as the computer refuses it
+            raise PermissionError(13, "Permission denied", str(Path(dir) / f"{prefix}x1y2"))
+        return made(prefix=prefix, dir=dir)
+
+    monkeypatch.setattr(tempfile, "mkdtemp", mkdtemp)
+
+    result = run("install", "myx", "--tool", "claude-code")
+
+    assert (result.code, result.err) == (
+        REFUSED,
+        f"Can't use {personal}: permission denied. Check that you can read and write there, "
+        "then try again.\n",
+    )
+    assert list(personal.iterdir()) == []
+
+
 @pytest.mark.parametrize("installed_before", [False, True], ids=["fresh", "reinstall"])
 def test_a_failed_swap_puts_the_old_install_back(
     run: RunCli,
@@ -621,6 +645,7 @@ def test_render_names_a_repo_with_no_version_recorded() -> None:
         pytest.param("MIT and Apache-2.0", True, id="mit-among-several"),
         pytest.param("Apache-2.0 and MIT", True, id="mit-named-last"),
         pytest.param("MIT-0", False, id="a-name-that-only-starts-with-mit"),
+        pytest.param("MIT (by name only)", True, id="mit-by-name-only"),  # OLI-516 AC-9
     ],
 )
 def test_the_mit_text_comes_with_any_source_that_carries_mit(

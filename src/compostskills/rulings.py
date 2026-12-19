@@ -213,12 +213,13 @@ def _adopt(store: Store, r: Remix, card: UpdateCard) -> Undo:
     key = _remix_key(r, card, card.section)
     keys = [s.key for s in mine]
     if card.kind != "added" and key not in keys:
-        renamed = {e.key for e in lineage.classify(r) if e.status == "no_longer"}
-        if key in renamed:
+        replaced = {e.key for e in lineage.classify(r, store) if e.replaced}
+        if key in replaced:
             raise Refusal(
-                f"Refused: {key} in remix '{r.name}' looks like a heading you renamed, so "
-                "adopt can't tell which of your sections to change. Rule adapt and edit your "
-                "renamed section yourself, or rename it back first. Nothing was changed."
+                f"Refused: {key} in remix '{r.name}' looks like a heading you renamed or replaced "
+                "with one of your own, so adopt can't tell which of your sections to change. Rule "
+                "adapt and edit your section yourself, or put the heading back first. Nothing "
+                "was changed."
             )
     if card.kind == "removed":
         mine = [s for s in mine if s.key != key]
@@ -315,7 +316,7 @@ def _moved(
         elif (now := text(new, o.source_key)) is not None:
             moved.append(replace(o, snapshot=new, text_hash=sections.text_hash(now)))
     mine = [t for t in taken if t.remix == r.name]
-    held = {e.key for e in lineage.classify(r) if e.status == "yours"} if mine else set()
+    held = {e.key for e in lineage.classify(r, store) if e.status == "yours"} if mine else set()
     for t in mine:
         if t.section in held:
             added = text(t.new_snapshot, t.section)

@@ -17,6 +17,7 @@ from datetime import date
 from pathlib import Path
 
 from compostskills.errors import Refusal
+from compostskills.files import INCOMING
 from compostskills.upstream import UpstreamUnreachable, is_repo
 
 TIMEOUT_SECONDS = 300
@@ -300,7 +301,7 @@ class GitHubAdapter:
 
     def _write_out(self, repo: str, copy: Path, version: str, versions: Path) -> None:
         versions.mkdir(parents=True, exist_ok=True)
-        incoming = Path(tempfile.mkdtemp(prefix=".incoming-", dir=versions))
+        incoming = Path(tempfile.mkdtemp(prefix=INCOMING, dir=versions))
         try:
             work = incoming / "tree"
             work.mkdir()
