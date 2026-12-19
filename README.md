@@ -115,6 +115,17 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   that can run are copied like any other file and never run. An unknown tool is refused with the
   list of supported tools. Copying `~/.compostskills` to another computer and installing there
   gives the same folder.
+- `compostskills fit <remix or skill> --project <folder> [--ceiling <dollars>] [--yes]` plans a
+  fit test of a remix or skill on your own tasks: no skill, the upstream version, and your remix
+  when you name one, each on every task twice. The tasks live in
+  `<folder>/.compostskills/tasks.toml`, each a prompt and a command that checks the work, with an
+  optional version to start from; files only a check should see go in
+  `.compostskills/checks/<task>/`, and an optional `setup` command runs first. Each check is
+  tried once on a clean copy of the project's saved files (never your unsaved edits or untracked
+  files), and a task that already passes is left out. The preview names the arms, the tasks, the
+  number of runs, the cost ceiling ($5 unless `--ceiling` says) and any code in the skill the
+  agent may run, then asks before going on. Running the arms comes in a later version: for now it
+  stops after the preview.
 
 Everything compostskills keeps lives in `~/.compostskills`, or in the folder `COMPOSTSKILLS_HOME`
 names: snapshots in `snapshots/`, downloaded repos in `cache/upstream/`, remixes in `remixes/`,

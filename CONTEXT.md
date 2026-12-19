@@ -16,6 +16,11 @@ People bring in agent skills from many places, make their own versions, see what
 - **Install**: writing a remix into a tool's skills folder, with a NOTICE and a marker file.
 - **Tool adapter**: finds installed skills and installs remixes for one agent tool (Claude Code first).
 - **Upstream adapter**: fetches a source at a version and reports its current version (GitHub first).
+- **Fit test**: a remix or skill tried on the person's own tasks in one project, in arms, each run in a clean copy of the project's saved files.
+- **Task**: a prompt for the agent and a check command whose exit code says whether the work is done, kept in the project's tasks file.
+- **Arm**: what the agent gets as the skill in a run: no skill, the upstream snapshot, or the person's remix.
+- **Fit report**: a fit test's passes, cost and time per arm and task, and each arm's verdict.
+- **Verdict**: helps, hurts or too close to call, for an arm against the one it is compared with.
 
 Avoid in anything a user reads: commit, branch, merge, rebase, SHA, HEAD, clone, pin. Say "version".
 
