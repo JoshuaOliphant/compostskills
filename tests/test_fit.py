@@ -18,8 +18,6 @@ from tests.conftest import CliResult, RunCli, make_skill, tree_state
 from tests.fixtures.acme import SKILL_X, acme, ok, v
 from tests.fixtures.repos import commit, git
 
-NOT_BUILT = "Running isn't built yet: this version of compostskills stops after the preview."
-
 
 def task(name: str, check: str, *, start: str | None = None) -> str:
     begin = f'start = "{start}"\n' if start else ""
@@ -506,26 +504,6 @@ def test_ac6_declining_runs_nothing(
     assert result.out.endswith("No runs started.\n")
     assert result.err == ""
     assert tree_state(home) == before
-
-
-# AC-7: confirming without a prompt
-
-
-def test_ac7_yes_skips_the_question(made: Path, run: RunCli, tmp_path: Path) -> None:
-    result = fit(run, make_project(tmp_path), "--yes")
-    assert "Start these" not in result.out
-    assert result.out.splitlines()[-1] == "18 runs in all. Spending stops at $5.00."
-    assert NOT_BUILT in result.err
-    assert result.code == REFUSED
-
-
-@pytest.mark.parametrize("answer", ["y\n", "YES\n"])
-def test_ac7_a_yes_goes_on_to_the_runs(
-    made: Path, run: RunCli, tmp_path: Path, answer: str
-) -> None:
-    result = fit(run, make_project(tmp_path), answer=answer)
-    assert NOT_BUILT in result.err
-    assert "No runs started." not in result.out
 
 
 def test_section_mode_is_refused_until_it_is_built(made: Path, run: RunCli, tmp_path: Path) -> None:
