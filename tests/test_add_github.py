@@ -15,7 +15,7 @@ from compostskills.snapshots import for_source
 from compostskills.store import Store, snapshot_id
 from compostskills.upstream import UpstreamUnreachable, github
 from compostskills.upstream.github import GitHubAdapter
-from tests.conftest import RunCli, make_skill, tree_state
+from tests.conftest import FILE_UPSTREAMS, RunCli, make_skill, tree_state
 from tests.fixtures.repos import MIT, commit, git, make_repo
 
 SKILL = "---\nname: x\ndescription: x skill\n---\n# Steps\n"
@@ -23,7 +23,9 @@ SKILL = "---\nname: x\ndescription: x skill\n---\n# Steps\n"
 
 def adapter(tmp_path: Path, upstreams: Path, **env: str) -> GitHubAdapter:
     return GitHubAdapter(
-        tmp_path / "cache", f"file://{upstreams}/", env={"PATH": os.environ["PATH"]} | env
+        tmp_path / "cache",
+        f"file://{upstreams}/",
+        env={"PATH": os.environ["PATH"]} | FILE_UPSTREAMS | env,
     )
 
 

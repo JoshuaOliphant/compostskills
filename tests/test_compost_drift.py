@@ -14,7 +14,7 @@ import pytest
 from compostskills import paths
 from compostskills.manifest import Manifest
 from compostskills.upstream import UpstreamUnreachable, github
-from tests.conftest import RunCli
+from tests.conftest import FILE_UPSTREAMS, RunCli
 from tests.fixtures.compost_reference import load_pile_py
 from tests.fixtures.repos import MIT, commit, git, make_repo
 from tests.test_status_paths import pile_toml, source
@@ -240,7 +240,9 @@ def test_a_failed_lookup_finds_no_version(
     repo: Path, upstreams: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:  # AC-2
     adapter = github.GitHubAdapter(
-        tmp_path / "cache", f"file://{upstreams}/", env={"PATH": os.environ["PATH"]}
+        tmp_path / "cache",
+        f"file://{upstreams}/",
+        env={"PATH": os.environ["PATH"]} | FILE_UPSTREAMS,
     )
     real = github.GitHubAdapter._git
 
@@ -259,7 +261,9 @@ def test_resolve_takes_only_what_could_be_a_version(
     repo: Path, upstreams: Path, tmp_path: Path, given: str
 ) -> None:
     adapter = github.GitHubAdapter(
-        tmp_path / "cache", f"file://{upstreams}/", env={"PATH": os.environ["PATH"]}
+        tmp_path / "cache",
+        f"file://{upstreams}/",
+        env={"PATH": os.environ["PATH"]} | FILE_UPSTREAMS,
     )
 
     with pytest.raises(UpstreamUnreachable, match="is not a version"):
@@ -640,7 +644,9 @@ def test_a_file_that_cannot_be_read_is_reported(
 ) -> None:  # AC-8
     v1 = head(repo)
     adapter = github.GitHubAdapter(
-        tmp_path / "cache", f"file://{upstreams}/", env={"PATH": os.environ["PATH"]}
+        tmp_path / "cache",
+        f"file://{upstreams}/",
+        env={"PATH": os.environ["PATH"]} | FILE_UPSTREAMS,
     )
     adapter.resolve("acme/skills", v1)  # make the copy
     real = github.GitHubAdapter._git_bytes
@@ -661,7 +667,9 @@ def test_read_file_takes_only_full_versions(
     repo: Path, upstreams: Path, tmp_path: Path, version: str
 ) -> None:
     adapter = github.GitHubAdapter(
-        tmp_path / "cache", f"file://{upstreams}/", env={"PATH": os.environ["PATH"]}
+        tmp_path / "cache",
+        f"file://{upstreams}/",
+        env={"PATH": os.environ["PATH"]} | FILE_UPSTREAMS,
     )
 
     with pytest.raises(UpstreamUnreachable, match="is not a full version"):
@@ -670,7 +678,9 @@ def test_read_file_takes_only_full_versions(
 
 def test_read_file_of_a_version_not_upstream(repo: Path, upstreams: Path, tmp_path: Path) -> None:
     adapter = github.GitHubAdapter(
-        tmp_path / "cache", f"file://{upstreams}/", env={"PATH": os.environ["PATH"]}
+        tmp_path / "cache",
+        f"file://{upstreams}/",
+        env={"PATH": os.environ["PATH"]} | FILE_UPSTREAMS,
     )
     adapter.resolve("acme/skills", head(repo))  # make the copy
 
