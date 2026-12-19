@@ -1,6 +1,6 @@
 [project]
 name = "compostskills"
-version = "0.3.0"
+version = "0.3.1"
 description = "Bring in agent skills from anywhere, remix them, install your versions, and see what changed upstream."
 readme = "README.md"
 license = "MIT"
