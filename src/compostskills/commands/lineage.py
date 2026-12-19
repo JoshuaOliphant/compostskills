@@ -31,7 +31,7 @@ _VERDICT_NAMES = {
 
 
 def _fit_line(fit: record.FitRecord) -> str:
-    tested = ", ".join(sid.removeprefix("sha256:")[:12] for sid in fit.snapshot_ids)
+    tested = ", ".join(fit.snapshot_ids)
     said = "; ".join(f"{_VERDICT_NAMES.get(k, k)}: {v}" for k, v in fit.verdicts.items())
     return f"Last fit test, {fit.date}, of upstream snapshot {tested}: {said}"
 

@@ -6,7 +6,8 @@ and runs that didn't happen count as neither a pass nor a fail: they are runs wh
 unknown, and when the runs that did count can't settle the verdict, it is "not enough runs".
 
 A verdict is settled when no outcome of the runs still to come could change it. The fit test
-stops running an arm once its verdict is settled, which is what keeps a fit test cheap.
+stops running an arm once every verdict its runs count toward is settled, which is what keeps a
+fit test cheap.
 """
 
 from collections.abc import Iterable

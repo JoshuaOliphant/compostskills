@@ -33,10 +33,10 @@ def test_ac12_the_report_weighs_the_remix_against_upstream(
 def test_ac12_upstream_keeps_running_while_the_remix_still_needs_it(
     remix_marked: Path, run: RunCli, tmp_path: Path, fake: Fake
 ) -> None:
-    # Upstream against no skill settles as too close to call early, but the remix against
-    # upstream doesn't, so upstream's runs go on.
-    go(run, make_project(tmp_path, THREE), fake, none=["fail"], upstream=["fail"], remix=["pass"])
-    assert [c["key"] for c in fake.calls()].count("upstream") >= 4
+    # Upstream against no skill settles as helping at its fourth run, but the remix against
+    # upstream doesn't, so upstream's runs go on past it.
+    go(run, make_project(tmp_path, THREE), fake, none=["fail"], upstream=["pass"], remix=["pass"])
+    assert [c["key"] for c in fake.calls()].count("upstream") >= 5
 
 
 def test_ac12_a_skill_with_no_remix_has_no_such_line(
@@ -67,7 +67,7 @@ def test_ac16_the_report_is_kept_and_lineage_names_the_last_fit_test(
     assert last is not None and last.report_path == str(kept[-1])
     sid = last.snapshot_ids[0]
     assert lines[-1] == (
-        f"Last fit test, {last.date}, of upstream snapshot {sid.removeprefix('sha256:')[:12]}: "
+        f"Last fit test, {last.date}, of upstream snapshot {sid}: "
         "upstream against no skill: too close to call; "
         "your remix against no skill: helps; your remix against upstream: helps"
     )

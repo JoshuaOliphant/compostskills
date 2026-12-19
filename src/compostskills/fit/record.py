@@ -26,7 +26,7 @@ class FitRecord:
     report_path: str
 
 
-def save(ctx: Context, m: Manifest, report: FitReport, tasks_content_id: str) -> Path:
+def save(ctx: Context, m: Manifest, report: FitReport) -> Path:
     """Keep `report` under the compostskills folder and record it in `m`; returns the file."""
     now = datetime.now(UTC)
     folder = ctx.home / FOLDER
@@ -41,7 +41,7 @@ def save(ctx: Context, m: Manifest, report: FitReport, tasks_content_id: str) ->
             "project": str(report.plan.project),
             "snapshots": [a.snapshot for a in report.plan.arms if a.snapshot],
             "remix": report.plan.target if remix else None,
-            "tasks": tasks_content_id,
+            "tasks": report.plan.tasks_id,
             "verdicts": dict(report.verdicts),
             "report": str(path),
         },

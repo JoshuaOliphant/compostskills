@@ -1,5 +1,6 @@
-"""The fit report: each arm's passes per task, its cost and time, and its verdict against no skill,
-as text a person reads or as one JSON document."""
+"""The fit report: each arm's passes per task, its cost and time, its verdict against no skill,
+and the remix against upstream when there is one, as text a person reads or as one JSON
+document."""
 
 import json
 from dataclasses import dataclass

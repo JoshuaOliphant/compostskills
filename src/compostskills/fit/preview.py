@@ -42,6 +42,7 @@ class Plan:
     repeats: int
     ceiling_usd: float
     code_files: list[str]
+    tasks_id: str = ""  # the content id of the tasks file the plan was made from
     skill: str = ""  # the upstream skill's name, which every arm's skill goes by in a run
 
     @property
@@ -177,6 +178,7 @@ def plan(
         ceiling_usd=ceiling_usd,
         code_files=_code_files(arms),
         skill=skill,
+        tasks_id=tasks_file.content_id,
     )
 
 
