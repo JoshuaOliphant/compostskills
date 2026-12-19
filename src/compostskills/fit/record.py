@@ -31,7 +31,12 @@ def save(ctx: Context, m: Manifest, report: FitReport) -> Path:
     now = datetime.now(UTC)
     folder = ctx.home / FOLDER
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{now:%Y-%m-%d-%H%M%S}-{report.plan.target}.txt"
+    stem = f"{now:%Y-%m-%d-%H%M%S}-{report.plan.target}"
+    path = folder / f"{stem}.txt"
+    n = 1
+    while path.exists():  # two fit tests in one second keep both reports
+        n += 1
+        path = folder / f"{stem}-{n}.txt"
     path.write_text(report.to_text() + "\n", encoding="utf-8")
     remix = next((a for a in report.plan.arms if a.name == "remix"), None)
     m.append(

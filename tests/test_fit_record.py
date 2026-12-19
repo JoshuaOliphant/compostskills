@@ -2,6 +2,7 @@
 (OLI-533 AC-12 and AC-16, built in OLI-537). Every run goes through the fake `claude`."""
 
 import re
+from datetime import datetime, tzinfo
 from pathlib import Path
 
 import pytest
@@ -49,15 +50,31 @@ def test_ac12_a_skill_with_no_remix_has_no_such_line(
 # AC-16: the report is kept, and lineage names the last fit test
 
 
+class _OneSecond:
+    """A clock stuck in one second, so two fit tests are saved in the same second."""
+
+    @staticmethod
+    def now(tz: tzinfo | None = None) -> datetime:
+        return datetime(2026, 12, 19, 23, 40, 0, tzinfo=tz)
+
+
 def test_ac16_the_report_is_kept_and_lineage_names_the_last_fit_test(
-    remix_marked: Path, run: RunCli, tmp_path: Path, fake: Fake, home: Path
+    remix_marked: Path,
+    run: RunCli,
+    tmp_path: Path,
+    fake: Fake,
+    home: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(record, "datetime", _OneSecond)
     project = make_project(tmp_path, THREE)
     go(run, project, fake, none=["fail"], upstream=["pass"], remix=["fail"])
     second = go(run, project, fake, none=["fail"], upstream=["fail"], remix=["pass"])
     assert second.code == OK
     kept = sorted((home / "fits").iterdir())
-    assert len(kept) == 2 and all(p.name.endswith("-myx.txt") for p in kept)
+    names = ["2026-12-19-234000-myx-2.txt", "2026-12-19-234000-myx.txt"]
+    assert [p.name for p in kept] == names  # both kept, though saved in one second
+    kept = [kept[1], kept[0]]  # the first, then the second
     assert kept[-1].read_text().startswith("Fit report: myx on ")
     assert f"The full report is kept at {kept[-1]}." in second.out
 
