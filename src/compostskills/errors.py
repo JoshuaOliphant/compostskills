@@ -27,17 +27,24 @@ _ADVICE = {
 }
 
 
+def stopped_by_the_computer(error: OSError) -> bool:
+    """A refusal by the computer itself (no permission, no space): anything else is a bug."""
+    return error.errno in _ADVICE
+
+
 def describe(error: OSError) -> str:
-    """One line for a person: what couldn't be used, why, and what to check."""
+    """One line for a person: what couldn't be used, why, and what to check.
+
+    `error` is one the computer stopped (`stopped_by_the_computer`).
+    """
     why = (error.strerror or str(error)).strip()
     why = why[:1].lower() + why[1:]
     if error.filename:
         where = f"Can't use {shown_path(str(error.filename))}: {why}."
     else:
         where = f"compostskills stopped: {why}."
-    advice = _ADVICE.get(error.errno) if error.errno is not None else None
-    if advice is None:
-        return where
+    assert error.errno is not None
+    advice = _ADVICE[error.errno]
     words = (
         {"there": "there", "It": "That place", "on_it": " there"}
         if error.filename

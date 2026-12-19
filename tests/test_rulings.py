@@ -1,6 +1,7 @@
 """`compostskills rule` and `compostskills advance`: a ruling on each card, then moving on."""
 
 import io
+import tempfile
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -618,6 +619,31 @@ def test_a_failed_save_leaves_the_remix_as_it_was(
     assert (home / "pile.toml").read_bytes() == pile
 
 
+def test_a_ruling_that_cant_write_the_remix_names_its_folder(
+    run: RunCli, repo: Path, home: Path, remixed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # OLI-516 AC-2
+    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.")})
+    status(run)
+    before, pile = tree_state(remixed), (home / "pile.toml").read_bytes()
+    made = tempfile.mkstemp
+
+    def mkstemp(prefix: str, dir: Path) -> tuple[int, str]:
+        if Path(dir) == remixed:  # the remix's folder, as the computer refuses it
+            raise PermissionError(13, "Permission denied", str(Path(dir) / f"{prefix}x1y2"))
+        return made(prefix=prefix, dir=dir)
+
+    monkeypatch.setattr(tempfile, "mkstemp", mkstemp)
+
+    result = run("rule", "myx", "Steps", "adopt", "--note", NOTE)
+
+    assert (result.code, result.err) == (
+        REFUSED,
+        f"Can't use {remixed}: permission denied. Check that you can read and write there, "
+        "then try again.\n",
+    )
+    assert (tree_state(remixed), (home / "pile.toml").read_bytes()) == (before, pile)
+
+
 @pytest.mark.parametrize(
     ("edit", "outcome"),
     [
@@ -630,6 +656,11 @@ def test_a_failed_save_leaves_the_remix_as_it_was(
             lambda t: t.replace("# Steps\nDo it.\n", "# Doing\nDo it now.\n"),
             None,
             id="renamed-and-edited",
+        ),
+        pytest.param(
+            lambda t: t.replace("# Steps\nDo it.\n", "# Mine\nSomething else of my own.\n"),
+            None,
+            id="replaced-by-your-own",
         ),
         pytest.param(
             lambda t: t.replace("# Steps\nDo it.\n", ""),
@@ -654,10 +685,9 @@ def test_adopting_a_change_to_a_heading_the_person_renamed_is_refused(
 
     if outcome is None:
         assert refused(run, "rule", "myx", "Steps", "adopt", "--note", NOTE) == (
-            "Refused: Steps in remix 'myx' looks like a heading you renamed, so adopt can't "
-            "tell which of your sections to change. Rule adapt and edit your renamed section "
-            "yourself, or "
-            "rename it back first. Nothing was changed.\n"
+            "Refused: Steps in remix 'myx' looks like a heading you renamed or replaced with one "
+            "of your own, so adopt can't tell which of your sections to change. Rule adapt and "
+            "edit your section yourself, or put the heading back first. Nothing was changed.\n"
         )
         assert (tree_state(remixed), (home / "pile.toml").read_bytes()) == (before, pile)
         rule(run, "myx", "Steps", "adapt")

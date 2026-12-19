@@ -13,7 +13,7 @@ from pathlib import Path
 
 from compostskills import sections, snapshots
 from compostskills.errors import Refusal
-from compostskills.files import INCOMING
+from compostskills.files import INCOMING, write_new
 from compostskills.manifest import Manifest, field
 from compostskills.store import SnapshotId, Store, is_snapshot_id
 from compostskills.store import files as store_files
@@ -139,7 +139,7 @@ def _place(source: Path, folder: Path) -> None:
         for rel, path in store_files(source):
             dest = staging / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(store_read(source, path))
+            write_new(dest, store_read(source, path))
             shutil.copymode(path, dest)
         staging.rename(folder)
     except BaseException:

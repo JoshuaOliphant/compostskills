@@ -7,7 +7,7 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
-from compostskills.files import INCOMING, OUTGOING
+from compostskills.files import INCOMING, OUTGOING, write_new
 from compostskills.store import UnsafePath, files, holds_unkept, read, snapshot_id
 from compostskills.tools import InstalledSkill, Place, ScanResult, claude_plugins, skill_folders
 
@@ -47,16 +47,16 @@ class ClaudeCode:
             for rel, path in files(src):
                 copy = staging / rel
                 copy.parent.mkdir(parents=True, exist_ok=True)
-                copy.write_bytes(read(src, path))
+                write_new(copy, read(src, path))
                 shutil.copymode(path, copy)
             own = staging / NOTICE
             text = notice.encode()
             if own.is_file():  # the skill's own NOTICE is kept, after the one naming its sources
                 text += b"\nThe skill's own NOTICE follows.\n\n" + own.read_bytes()
                 own.unlink()  # its mode was the skill's: the NOTICE written here is never code
-            own.write_bytes(text)
+            write_new(own, text)
             stamp = {**marker, INSTALLED: snapshot_id(staging)}
-            (staging / MARKER).write_text(json.dumps(stamp, indent=2) + "\n", encoding="utf-8")
+            write_new(staging / MARKER, (json.dumps(stamp, indent=2) + "\n").encode("utf-8"))
             old = None
             if dest.exists():
                 old = Path(tempfile.mkdtemp(prefix=OUTGOING, dir=dest.parent))

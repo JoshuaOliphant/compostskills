@@ -15,7 +15,7 @@ from typing import TextIO
 
 from compostskills import commands
 from compostskills.context import Context
-from compostskills.errors import OK, REFUSED, Refusal, describe
+from compostskills.errors import OK, REFUSED, Refusal, describe, stopped_by_the_computer
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -59,6 +59,8 @@ def main(
     except Refusal as refusal:
         print(refusal.message, file=err)
         return REFUSED
-    except OSError as error:  # the computer stopped it (no permission, no space): not a bug
+    except OSError as error:
+        if not stopped_by_the_computer(error):
+            raise
         print(describe(error), file=err)
         return REFUSED

@@ -516,8 +516,8 @@ def test_a_failed_save_while_keeping_leaves_the_folder_and_no_new_snapshot(
         raise OSError("disk full")
 
     monkeypatch.setattr(Manifest, "save", refuse)
-    result = run("install", "myx", "--tool", "claude-code", "--replace")
-    assert (result.code, result.err) == (REFUSED, "compostskills stopped: disk full.\n")
+    with pytest.raises(OSError, match="disk full"):
+        run("install", "myx", "--tool", "claude-code", "--replace")
     assert everything(dest) == before
     assert (home / "snapshots" / sid.removeprefix("sha256:")).exists() == already_stored
 
@@ -543,8 +543,8 @@ def test_a_failed_copy_leaves_the_folder_as_it_was(
         raise OSError("disk full")
 
     monkeypatch.setattr(shutil, "copymode", fail)
-    result = run("install", "myx", "--tool", "claude-code")
-    assert (result.code, result.err) == (REFUSED, "compostskills stopped: disk full.\n")
+    with pytest.raises(OSError, match="disk full"):
+        run("install", "myx", "--tool", "claude-code")
     assert files_there() == before
 
 
@@ -593,8 +593,8 @@ def test_a_failed_swap_puts_the_old_install_back(
         return rename(self, target)
 
     monkeypatch.setattr(Path, "rename", fail_incoming)
-    result = run("install", "myx", "--tool", "claude-code")
-    assert (result.code, result.err) == (REFUSED, "compostskills stopped: cross-device link.\n")
+    with pytest.raises(OSError, match="cross-device link"):
+        run("install", "myx", "--tool", "claude-code")
     assert everything(personal) == before
 
 

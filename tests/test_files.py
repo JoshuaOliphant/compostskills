@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from compostskills.errors import describe
-from compostskills.files import replace_whole
+from compostskills.files import replace_whole, write_new
 
 
 def mode(path: Path) -> int:
@@ -84,6 +84,21 @@ def test_a_failed_write_leaves_the_file_and_no_temporary_beside_it(
     assert raised.value.filename == (None if named is None else str(tmp_path))
 
 
+def test_writing_into_a_folder_being_filled_names_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # OLI-516 AC-3: a full disk while copying names where
+    def full(self: Path, data: bytes) -> int:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Path, "write_bytes", full)
+    with pytest.raises(OSError) as raised:
+        write_new(tmp_path / ".incoming-ab12" / "SKILL.md", b"x\n")
+
+    assert describe(raised.value) == (
+        f"Can't use {tmp_path}: no space left on device. Free some space there, then try again."
+    )
+
+
 @pytest.mark.parametrize(
     ("error", "said"),
     [
@@ -104,11 +119,6 @@ def test_a_failed_write_leaves_the_file_and_no_temporary_beside_it(
             "compostskills stopped: permission denied. Check that you can read and write where "
             "compostskills keeps its files, then try again.",
             id="no-place-named",
-        ),
-        pytest.param(
-            OSError(5, "Input/output error", "/h/cs/pile.toml"),
-            "Can't use /h/cs/pile.toml: input/output error.",
-            id="no-advice-for-the-rest",
         ),
         pytest.param(
             OSError(13, "Permission denied", ".incoming-ef56"),

@@ -38,6 +38,14 @@ def replace_whole(path: Path, data: bytes, mode: int | None = None) -> None:
         raise
 
 
+def write_new(path: Path, data: bytes) -> None:
+    """Write `data` to a file in a folder being filled; an OSError names the file."""
+    try:
+        path.write_bytes(data)
+    except OSError as error:
+        raise OSError(error.errno, error.strerror, str(path)) from error
+
+
 def shown_path(path: str) -> str:
     """`path` as a person is told it: a hidden folder being filled is shown as its parent."""
     parts = Path(path).parts

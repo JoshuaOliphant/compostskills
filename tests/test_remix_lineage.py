@@ -60,6 +60,30 @@ def shown(run: RunCli) -> list[str]:
     return result.out.splitlines()
 
 
+def test_a_remix_that_cant_be_copied_for_want_of_space_names_where(
+    run: RunCli, skill: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # OLI-516 AC-2, AC-3
+    pile = (home / "pile.toml").read_bytes()
+    written = Path.write_bytes
+
+    def full(self: Path, data: bytes) -> int:
+        if any(part.startswith(".incoming-") for part in self.parts):
+            raise OSError(28, "No space left on device")  # as a write gives it: no file named
+        return written(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", full)
+
+    result = run("remix", "x", "--as", "mine")
+
+    assert (result.code, result.err) == (
+        REFUSED,
+        f"Can't use {home / 'remixes'}: no space left on device. Free some space there, then "
+        "try again.\n",
+    )
+    assert list((home / "remixes").iterdir()) == []
+    assert (home / "pile.toml").read_bytes() == pile
+
+
 def test_remix_copies_the_skill_and_records_where_each_section_came_from(
     run: RunCli, skill: Path, home: Path
 ) -> None:  # AC-15
@@ -457,6 +481,11 @@ def test_a_rename_at_the_very_start_is_found(run: RunCli, mine: Path) -> None:
         pytest.param(
             "# Later\nThen, slowly.\n", "no longer in your remix", id="renamed-text-edited"
         ),
+        pytest.param(
+            "# Later\nThen. And after that, a good many more words of my own about it.\n",
+            "no longer in your remix",
+            id="renamed-text-kept-and-grown",
+        ),
         pytest.param(  # OLI-516 AC-5: the last section deleted and a new one of the person's own
             "# Later\nMy own words about something else.\n",
             "removed from your remix",
@@ -470,6 +499,17 @@ def test_a_gone_heading_is_a_rename_only_when_its_text_stayed(
     edit(mine, "# Next moves\nThen.\n", replacement)
 
     assert shown(run)[4:6] == [f"  Next moves: from x, {gone}", "  Later: yours"]
+
+
+def test_a_heading_with_no_text_counts_as_renamed_by_one_of_yours_in_its_place(
+    run: RunCli, tmp_path: Path, home: Path
+) -> None:  # OLI-516: nothing under the heading, so nothing to have kept
+    make_skill(tmp_path / "bare", "w", "# A\n# B\nb\n")
+    assert run("add", "--path", str(tmp_path / "bare")).code == OK
+    assert run("remix", "w", "--as", "mine").code == OK
+    edit(home / "remixes" / "mine" / "SKILL.md", "# A\n", "# Y\n")
+
+    assert shown(run)[2:4] == ["  A: from w, no longer in your remix", "  Y: yours"]
 
 
 def test_a_rename_at_the_very_end_is_found(run: RunCli, mine: Path) -> None:
