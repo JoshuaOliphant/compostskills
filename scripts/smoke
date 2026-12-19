@@ -100,4 +100,14 @@ out=$(cs status)
 echo "$out"
 grep -q "  smoke-behind, Steps: changed upstream" <<<"$out" || { echo "smoke: status showed no card for the joined copy" >&2; exit 1; }
 grep -q "  smoke-at, Steps: changed upstream" <<<"$out" || { echo "smoke: status showed no card for the copy linked with --at" >&2; exit 1; }
+# a fit test's preview on a project of its own: the remix's arms, one task, and its runs
+mkdir -p "$home/project/.compostskills"
+git -C "$home/project" init --quiet
+echo "v1" > "$home/project/app.txt"
+git -C "$home/project" add app.txt
+git -C "$home/project" -c user.name=smoke -c user.email=smoke@example.com commit --quiet -m smoke
+printf -- '[[task]]\nname = "done"\nprompt = "Write done.txt."\ncheck = "test -f done.txt"\n' > "$home/project/.compostskills/tasks.toml"
+out=$(cs fit smoke-mine --project "$home/project" --yes 2>&1) && { echo "smoke: fit ran past its preview" >&2; exit 1; }
+echo "$out"
+grep -q "^  your remix smoke-mine$" <<<"$out" && grep -q "^6 runs in all. Spending stops at \$5.00.$" <<<"$out" || { echo "smoke: fit did not preview the remix's arms and runs" >&2; exit 1; }
 echo "smoke: ok"

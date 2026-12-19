@@ -42,6 +42,7 @@ def main(
     env: Mapping[str, str] | None = None,
     stdout: TextIO | None = None,
     stderr: TextIO | None = None,
+    stdin: TextIO | None = None,
 ) -> int:
     out = stdout if stdout is not None else sys.stdout
     err = stderr if stderr is not None else sys.stderr
@@ -52,7 +53,11 @@ def main(
     except SystemExit as exit_:  # --help exits 0; a usage error is a user error, exit 1
         return OK if exit_.code in (0, None) else REFUSED
     ctx = Context.from_env(
-        env if env is not None else os.environ, out, err, manifest_path=args.manifest
+        env if env is not None else os.environ,
+        out,
+        err,
+        manifest_path=args.manifest,
+        inp=stdin if stdin is not None else sys.stdin,
     )
     try:
         return args.func(args, ctx)

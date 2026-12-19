@@ -53,16 +53,17 @@ def user_home(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def run_cli(user_home: Path) -> RunCli:
-    """Runs the CLI and fails on any git word in what a person reads (AC-33).
+    """Runs the CLI and fails on any git word in what a person reads (AC-33). `answer` is what
+    the person types when a command asks them something.
 
     `scan --json` is for programs and is not checked.
     """
     from tests.test_plain_words import git_words
 
-    def run(*argv: str, env: dict[str, str] | None = None) -> CliResult:
+    def run(*argv: str, env: dict[str, str] | None = None, answer: str = "") -> CliResult:
         out, err = io.StringIO(), io.StringIO()
         full_env = {"HOME": str(user_home), "PATH": ""} | (env or {})
-        code = main(list(argv), env=full_env, stdout=out, stderr=err)
+        code = main(list(argv), env=full_env, stdout=out, stderr=err, stdin=io.StringIO(answer))
         result = CliResult(code, out.getvalue(), err.getvalue())
         for_programs = "scan" in argv and "--json" in argv  # scan --json alone
         read = result.err if for_programs else result.out + result.err
@@ -88,14 +89,14 @@ def home(tmp_path: Path) -> Path:
 def run(run_cli: RunCli, home: Path, upstreams: Path) -> RunCli:
     """`run_cli` with a temporary compostskills home and GitHub served from `upstreams`."""
 
-    def run_in_home(*argv: str, env: dict[str, str] | None = None) -> CliResult:
+    def run_in_home(*argv: str, env: dict[str, str] | None = None, answer: str = "") -> CliResult:
         base = {
             "COMPOSTSKILLS_HOME": str(home),
             "COMPOSTSKILLS_GITHUB_BASE": f"file://{upstreams}",
             "PATH": os.environ["PATH"],
             **FILE_UPSTREAMS,
         }
-        return run_cli(*argv, env=base | (env or {}))
+        return run_cli(*argv, env=base | (env or {}), answer=answer)
 
     return run_in_home
 

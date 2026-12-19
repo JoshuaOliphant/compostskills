@@ -24,14 +24,14 @@ TIMEOUT_SECONDS = 300
 _EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 # Files are written out byte for byte as the upstream holds them, on every computer: no line-ending
 # changes and no filters, whatever this computer's settings or the repo's .gitattributes say.
-_EXACT = [
+EXACT = [
     "-c", "core.autocrlf=false",
     "-c", "core.eol=lf",
     "-c", f"core.attributesFile={os.devnull}",
     f"--attr-source={_EMPTY_TREE}",
 ]  # fmt: skip
 # Variables that name a repo for git; set by a hook or script, they would override `-C <copy>`.
-_REPO_ENV = frozenset(
+REPO_ENV = frozenset(
     {
         "GIT_DIR",
         "GIT_WORK_TREE",
@@ -118,7 +118,7 @@ class GitHubAdapter:
         if exe is None:
             raise UpstreamUnreachable(repo, "git is needed to download it and is not installed")
         # A git hook or a script can set these for its own repo; they would point git there.
-        kept = {k: v for k, v in self.env.items() if k not in _REPO_ENV}
+        kept = {k: v for k, v in self.env.items() if k not in REPO_ENV}
         full_env = kept | {"GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"} | dict(env or {})
         try:
             result = subprocess.run(
@@ -310,7 +310,7 @@ class GitHubAdapter:
             try:
                 # One read-tree -u asks the upstream for every missing file at once; checkout-index
                 # would ask once per file.
-                self._git(repo, *_EXACT, *where, "read-tree", "-u", "--reset", version, env=env)
+                self._git(repo, *EXACT, *where, "read-tree", "-u", "--reset", version, env=env)
             except _GitFailed:
                 raise UpstreamUnreachable(
                     repo, f"version {version[:12]} could not be read"

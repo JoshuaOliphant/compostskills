@@ -1,7 +1,8 @@
 """What every command receives: where compostskills keeps things, the user's home, and output."""
 
+import io
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
 
@@ -14,6 +15,8 @@ class Context:
     out: TextIO
     err: TextIO
     manifest_path: Path | None = None  # set by `--manifest`; None means `<home>/pile.toml`
+    # Where a command reads a person's answer; empty unless the CLI hands it the terminal.
+    inp: TextIO = field(default_factory=io.StringIO)
 
     @classmethod
     def from_env(
@@ -23,6 +26,7 @@ class Context:
         err: TextIO,
         *,
         manifest_path: Path | None = None,
+        inp: TextIO | None = None,
     ) -> "Context":
         user_home = Path(env["HOME"]) if env.get("HOME") else Path.home()
         home_override = env.get("COMPOSTSKILLS_HOME")
@@ -34,4 +38,5 @@ class Context:
             out=out,
             err=err,
             manifest_path=manifest_path,
+            inp=inp if inp is not None else io.StringIO(),
         )
