@@ -21,6 +21,10 @@ def done(per_task: tuple[int, ...], left: tuple[int, ...] = (0, 0, 0)) -> Tally:
         ((1, 1, 0), (2, 2, 1), "hurts"),  # 2 of 6 against 5 of 6
         ((2, 1, 1), (1, 1, 1), "too close to call"),  # 4 of 6 against 3 of 6
         ((2, 2, 1), (0, 0, 2), "too close to call"),  # 5 of 6 against 2 of 6, t3 worse
+        ((1, 1, 1), (1, 0, 0), "helps"),  # exactly 2 ahead
+        ((1, 0, 0), (1, 1, 1), "hurts"),  # exactly 2 behind
+        ((1, 1, 0), (1, 0, 0), "too close to call"),  # 1 ahead
+        ((1, 0, 0), (1, 1, 0), "too close to call"),  # 1 behind
     ],
 )
 def test_ac11_the_verdict_follows_the_fixed_rule(

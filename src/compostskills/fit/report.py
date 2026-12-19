@@ -30,14 +30,11 @@ class FitReport:
     verdicts: dict[str, str]
     stopped: str | None
     spent_usd: float
+    unknown_cost: list[RunResult]
 
     @property
     def model(self) -> str | None:
         return next((r.model for r in self.runs if r.model), None)
-
-    @property
-    def unknown_cost(self) -> list[RunResult]:
-        return [r for r in self.runs if r.outcome != "not run" and r.cost_usd is None]
 
     def _run_name(self, run: RunResult) -> str:
         label = next(a.label for a in self.plan.arms if a.name == run.arm)
@@ -53,9 +50,12 @@ class FitReport:
             mine = [r for r in self.runs if r.arm == arm.name]
             ran = [r for r in mine if r.outcome != "not run"]
             passed = sum(r.outcome == "pass" for r in ran)
-            cost = sum(r.cost_usd for r in ran if r.cost_usd is not None)
+            cost = _money(sum(r.cost_usd for r in ran if r.cost_usd is not None))
+            unknown = sum(r in self.unknown_cost for r in ran)
+            if unknown:
+                cost += f" and {unknown} of unknown cost"
             took = sum(r.seconds for r in ran)
-            head = f"{arm.label}: {passed} of {len(ran)} runs passed, {_money(cost)}, {_time(took)}"
+            head = f"{arm.label}: {passed} of {len(ran)} runs passed, {cost}, {_time(took)}"
             if arm.name != BASE:
                 head += f". Against no skill: {self.verdicts[arm.name]}"
             lines += ["", head]
@@ -74,9 +74,12 @@ class FitReport:
             lines += ["", "Stopped on an error, counted as neither a pass nor a fail:"]
             lines += [f"  {self._run_name(r)}: {r.why}" for r in errored]
         if self.unknown_cost:
-            lines += ["", "Cost unknown (the run reported none, so it isn't in the totals):"]
+            lines += ["", "Cost unknown (a try reported none, so the totals leave it out):"]
             lines += [f"  {self._run_name(r)}" for r in self.unknown_cost]
-        lines += ["", f"Spent {_money(self.spent_usd)} of the {_money(p.ceiling_usd)} ceiling."]
+        spent = f"Spent {_money(self.spent_usd)} of the {_money(p.ceiling_usd)} ceiling"
+        if self.unknown_cost:
+            spent += f", not counting {len(self.unknown_cost)} runs of unknown cost"
+        lines += ["", spent + "."]
         return "\n".join(lines)
 
     def to_json(self) -> str:
@@ -88,6 +91,7 @@ class FitReport:
             "ceiling_usd": p.ceiling_usd,
             "spent_usd": round(self.spent_usd, 6),
             "stopped": self.stopped,
+            "unknown_cost": [[r.arm, r.task, r.repeat] for r in self.unknown_cost],
             "arms": [{"name": a.name, "label": a.label} for a in p.arms],
             "verdicts": self.verdicts,
             "runs": [

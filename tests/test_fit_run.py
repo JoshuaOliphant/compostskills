@@ -119,6 +119,7 @@ def test_ac8_each_run_works_in_a_clean_copy_and_leaves_the_project_alone(
     assert len(calls) == 3  # after one round each, a second couldn't change any verdict
     for call in calls:
         assert call["files"] == ["app.txt"]
+        assert call["texts"]["app.txt"] == "v1\n"  # the saved version, not the edit
         assert (Path(call["cwd"]) / "app.txt").exists() is False  # the copy is gone
         assert not Path(call["config"]).exists() and not Path(call["home"]).exists()
     assert "  t1: 1 of 1" in report(result)  # judge.txt came in after the agent, so t1 passed
@@ -171,6 +172,9 @@ def test_ac9_each_arm_gets_its_own_skill_and_nothing_personal(
         assert f"--tools={runner.TOOLS}" in call["argv"]
         assert call["settings"]["sandbox"]["failIfUnavailable"] is True
         assert call["settings"]["sandbox"]["network"]["allowedDomains"] == []
+        shell = call["settings"]["sandbox"]["filesystem"]
+        assert {str(user_home), str(user_home / ".claude"), str(project)} <= set(shell["denyRead"])
+        assert call["cwd"] in shell["allowRead"] and call["cwd"] in shell["allowWrite"]
         assert call["prompt"] == "Do t1."
 
 
@@ -216,6 +220,9 @@ def test_ac10a_a_failed_sign_in_stops_every_run(
 
 
 def test_ac10a_the_real_sign_in_failure_is_read_as_one(tmp_path: Path) -> None:
+    """The stream is trimmed from a real Claude Code 2.1.353 run that couldn't sign in (the
+    OLI-534 probe). That probe ran with its own flags, so the tools and skills the stream lists
+    say nothing about this runner's limits."""
     agent = runner._read(SIGNED_OUT_STREAM, None)
     assert agent.signed_out and agent.cost_usd == 0.0 and agent.model == "example-model"
 
@@ -266,16 +273,26 @@ def test_ac14a_runs_stop_once_every_verdict_is_settled(
 # AC-13: cost and time per arm
 
 
-def test_ac13_a_run_that_reports_no_cost_is_named_not_counted_as_zero(
+def test_ac13_a_run_that_reports_no_cost_is_named_and_counted_as_all_it_could_spend(
     remix_marked: Path, run: RunCli, tmp_path: Path, fake: Fake
 ) -> None:
-    result = go(run, one_task(tmp_path), fake, upstream=["pass@none", "pass@0.25"])
+    result = go(run, one_task(tmp_path), fake, upstream=["pass@none"])
+    assert result.code == PARTIAL
     text = report(result)
-    assert "Cost unknown (the run reported none, so it isn't in the totals):" in text
-    assert "upstream x, version" in text and ", t1, run 1\n" in text
-    # No skill twice and the remix once at $0.10, upstream once unknown and once at $0.25; the
-    # remix's second run couldn't change its verdict.
-    assert "Spent $0.55 of the $5.00 ceiling." in text
+    assert "1 of 1 runs passed, $0.00 and 1 of unknown cost, 0s." in text
+    assert "Cost unknown (a try reported none, so the totals leave it out):" in text
+    assert ", t1, run 1\n" in text
+    assert "Spent $0.10 of the $5.00 ceiling, not counting 1 runs of unknown cost." in text
+    assert "Stopped early: the cost ceiling was reached, counting a run that reported" in text
+    assert len(fake.calls()) == 2  # no skill, then upstream; the remix never started
+
+
+def test_ac13_a_retried_run_keeps_the_cost_and_time_of_both_tries(
+    remix_marked: Path, run: RunCli, tmp_path: Path, fake: Fake
+) -> None:
+    result = go(run, one_task(tmp_path), fake, "--json", upstream=["error@0.30", "pass@0.25"])
+    upstream = [r for r in json.loads(result.out)["runs"] if r["arm"] == "upstream"]
+    assert upstream[0]["result"] == "pass" and upstream[0]["cost_usd"] == 0.55
 
 
 # AC-14: spending stops at the ceiling
@@ -296,6 +313,33 @@ def test_ac14_spending_stops_at_the_ceiling(
     assert "--max-budget-usd=0.49" in fake.calls()[1]["argv"]
 
 
+def test_ac14_a_retry_does_not_start_once_the_ceiling_is_spent(
+    remix_marked: Path, run: RunCli, tmp_path: Path, fake: Fake
+) -> None:
+    result = go(run, one_task(tmp_path), fake, "--ceiling", "1", none=["error@1.02"])
+    assert result.code == PARTIAL
+    assert len(fake.calls()) == 1
+
+
+def test_a_run_stopped_by_its_spending_cap_is_an_error_not_a_fail(
+    remix_marked: Path, run: RunCli, tmp_path: Path, fake: Fake
+) -> None:
+    result = go(run, one_task(tmp_path), fake, upstream=["budget@0.40"])
+    text = report(result)
+    assert "the run used what was left of the ceiling" in text
+    keys = [c["key"] for c in fake.calls()]
+    assert keys[:3] == ["none", "upstream", "remix"]  # the capped run wasn't tried again
+
+
+def test_ac11_an_arm_whose_runs_all_err_gets_no_verdict(
+    remix_marked: Path, run: RunCli, tmp_path: Path, fake: Fake
+) -> None:
+    result = go(run, one_task(tmp_path), fake, none=["pass"], upstream=["error"])
+    text = report(result)
+    assert "  t1: 0 of 2 (2 stopped on an error)" in text  # each run tried twice
+    assert "Against no skill: not enough runs" in text  # errors are neither passes nor fails
+
+
 # AC-15: machine-readable report
 
 
@@ -312,7 +356,16 @@ def test_ac15_json_holds_every_run_and_nothing_else(
     assert data["runs"][5]["why"] == "the verdict was already settled"
     assert data["verdicts"] == {"upstream": "helps", "remix": "too close to call"}
     assert data["model"] == "example-model"
-    assert "Start these" not in result.out and "Fit test of myx" in result.err
+    assert "Fit test of myx" in result.err
+
+
+def test_ac15_with_json_the_question_goes_to_stderr(
+    remix_marked: Path, run: RunCli, tmp_path: Path, fake: Fake
+) -> None:
+    project = one_task(tmp_path)
+    result = run("fit", "myx", "--project", str(project), "--json", env=fake.env(), answer="y\n")
+    assert json.loads(result.out)["target"] == "myx"
+    assert "Start these 6 runs? [y/N]" in result.err
 
 
 def test_a_run_that_takes_too_long_is_stopped_and_counted_as_an_error(
@@ -322,7 +375,7 @@ def test_a_run_that_takes_too_long_is_stopped_and_counted_as_an_error(
     result = go(run, one_task(tmp_path), fake, upstream=["hang"])
     assert "  t1: 0 of 1 (1 stopped on an error)" in report(result)
     assert "the agent took longer than 1 seconds" in report(result)
-    assert [c["key"] for c in fake.calls()].count("upstream") == 2  # tried twice
+    assert [c["key"] for c in fake.calls()].count("upstream") == 1  # not tried again
 
 
 def test_a_run_reads_the_skill_files_the_agent_opened_and_skips_what_it_cant_read(
@@ -396,3 +449,11 @@ def test_a_copy_of_the_skill_kept_as_a_file_is_taken_out_too(
     write_tasks(project, task("t1", SOLVED))
     go(run, project, fake)
     assert {tuple(c["files"]) for c in fake.calls()} == {("app.txt",)}
+
+
+def test_whatever_the_agent_left_running_is_stopped_when_it_finishes(
+    remix_marked: Path, run: RunCli, tmp_path: Path, fake: Fake
+) -> None:
+    go(run, one_task(tmp_path), fake, upstream=["linger"])
+    time.sleep(1.5)
+    assert not Path(str(fake.root / "log.jsonl") + ".lingered").exists()

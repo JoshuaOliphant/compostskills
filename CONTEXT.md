@@ -20,7 +20,7 @@ People bring in agent skills from many places, make their own versions, see what
 - **Task**: a prompt for the agent and a check command whose exit code says whether the work is done, kept in the project's tasks file.
 - **Arm**: what the agent gets as the skill in a run: no skill, the upstream snapshot, or the person's remix.
 - **Fit report**: a fit test's passes, cost and time per arm and task, and each arm's verdict.
-- **Verdict**: helps, hurts or too close to call, for an arm against the one it is compared with.
+- **Verdict**: helps, hurts or too close to call, for an arm against the one it is compared with; "not enough runs" when the ceiling stopped the runs before the verdict was settled.
 
 Avoid in anything a user reads: commit, branch, merge, rebase, SHA, HEAD, clone, pin. Say "version".
 
@@ -28,4 +28,4 @@ Avoid in anything a user reads: commit, branch, merge, rebase, SHA, HEAD, clone,
 
 - A snapshot never changes once stored. Err on refusing a damaged one.
 - No upstream change that touches a section a remix came from is ever silently dropped. Err on showing too much.
-- compostskills never runs a file it fetched.
+- compostskills never runs a file it fetched. The one exception, settled in OLI-533 (Q3): a fit test the person confirmed after its preview may hand a fetched skill to their own agent, in a throwaway copy, with its shell sandboxed and no network.

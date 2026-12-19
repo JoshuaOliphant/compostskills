@@ -4,7 +4,8 @@
 given, "upstream" for a skill without one, or "none") and logs what it was given to FAKE_FIT_LOG.
 
 A step is "pass" (writes `solved` in its folder), "fail", "error" (a model service error),
-"signed-out", or "hang"; "@<dollars>" or "@none" sets the reported cost (default 0.10) and
+"signed-out", "hang", "budget" (stops at its spending cap), or "linger" (passes, leaving
+a background process behind); "@<dollars>" or "@none" sets the reported cost (default 0.10) and
 "+read:<file>" opens one of the skill's files first. Once a list runs out its last step repeats.
 """
 import json
@@ -37,6 +38,7 @@ with open(os.environ["FAKE_FIT_LOG"], "a") as log:
         "prompt": sys.stdin.read(),
         "cwd": str(cwd),
         "files": sorted(p.relative_to(cwd).as_posix() for p in cwd.rglob("*") if p.is_file()),
+        "texts": {p.relative_to(cwd).as_posix(): p.read_text() for p in cwd.rglob("*") if p.is_file() and p.stat().st_size < 1000},
         "home": os.environ.get("HOME"),
         "config": str(config),
         "tmp": os.environ.get("TMPDIR"),
@@ -62,6 +64,13 @@ if step == "hang":
 if step == "signed-out":
     emit({"type": "assistant", "error": "authentication_failed", "message": {"content": []}})
     emit({"type": "result", "is_error": True, "terminal_reason": "api_error", "total_cost_usd": 0})
+    sys.exit(1)
+if step == "linger":
+    import subprocess
+    subprocess.Popen(["sh", "-c", f"sleep 1; touch {os.environ['FAKE_FIT_LOG']}.lingered"])
+    step = "pass"
+if step == "budget":
+    emit({"type": "result", "subtype": "error_max_budget_usd", "is_error": True, "total_cost_usd": float(cost)})
     sys.exit(1)
 if step == "pass":
     (cwd / "solved").write_text("yes")

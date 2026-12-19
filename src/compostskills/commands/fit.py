@@ -81,8 +81,9 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         verdicts=dict(schedule.verdicts_for(plan, outcome.runs)),
         stopped=outcome.stopped,
         spent_usd=outcome.spent_usd,
+        unknown_cost=outcome.unknown_cost,
     )
     print(report.to_json() if args.json else report.to_text(), file=ctx.out)
     if outcome.stopped == schedule.SIGNED_OUT:
         return REFUSED
-    return PARTIAL if outcome.stopped == schedule.CEILING else OK
+    return PARTIAL if outcome.stopped in (schedule.CEILING, schedule.CEILING_UNKNOWN) else OK

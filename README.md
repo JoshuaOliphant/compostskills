@@ -131,12 +131,14 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   is copied in for the run and removed after), no personal skills, plugins, settings or tool
   servers, reads and writes kept to the copy, and its shell sandboxed with no network, or not
   started at all where Claude Code has no sandbox. The task's check command decides each run; a
-  run that ends on a model service error is run once more. Runs go round by round and stop as
+  run that ends on a model service error is run once more, and a run that still ends on an error
+  counts as neither a pass nor a fail. Runs go round by round and stop as
   soon as no remaining run could change a verdict, so a clear answer costs fewer runs. The
   report gives each arm's passes per task, cost and time, and its verdict against no skill:
   helps (2 or more passes ahead, no task behind), hurts (2 or more behind), or too close to
-  call. A run that reports no cost is named, never counted as zero. Spending stops at the
-  ceiling (exit 2), and a failed sign-in stops every run (exit 1). `--json` prints the report as
+  call, or not enough runs when the ceiling stopped them first. A run that reports no cost is
+  named, never counted as zero, and counts toward the ceiling as all it was allowed to spend.
+  Spending stops at the ceiling (exit 2), and a failed sign-in stops every run (exit 1). `--json` prints the report as
   one JSON document.
 
 Everything compostskills keeps lives in `~/.compostskills`, or in the folder `COMPOSTSKILLS_HOME`

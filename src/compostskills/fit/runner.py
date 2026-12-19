@@ -11,7 +11,6 @@ import contextlib
 import json
 import os
 import shutil
-import signal
 import subprocess
 import tempfile
 import time
@@ -33,6 +32,7 @@ MAX_TURNS = 30
 AGENT_SECONDS = 20 * 60
 CREDENTIALS = ".credentials.json"
 SIGNED_OUT = "authentication_failed"
+BUDGET_SPENT = "error_max_budget_usd"
 
 
 @dataclass(frozen=True)
@@ -53,6 +53,7 @@ class RunResult:
     files_read: list[str] = field(default_factory=list)  # the skill's files the agent opened
     why: str = ""  # for an error or a run that didn't happen
     model: str | None = None
+    retry: bool = False  # an error the model service caused, which one more try may get past
 
 
 class SignedOut(Exception):
@@ -63,6 +64,7 @@ class SignedOut(Exception):
 class _Agent:
     finished: bool = False  # the agent ended on its own terms, not on a model service error
     signed_out: bool = False
+    retry: bool = False  # it stopped on the model service, so one more try may go through
     cost_usd: float | None = None
     model: str | None = None
     files_read: list[str] = field(default_factory=list)
@@ -74,10 +76,11 @@ def _rule_path(folder: Path) -> str:
     return f"//{folder.as_posix().lstrip('/')}/**"
 
 
-def _settings(copy: Path, root: Path) -> dict[str, Any]:
+def _settings(copy: Path, root: Path, private: list[Path]) -> dict[str, Any]:
     """Reads and writes inside the copy (and the run's own temp folder), nothing of the person's
-    home, and a shell that runs sandboxed with no network or not at all."""
+    home or project, and a shell that runs sandboxed with no network or not at all."""
     inside = [_rule_path(copy), _rule_path(root / "tmp")]
+    open_to_shell = [str(copy), str(root)]
     return {
         "permissions": {
             "allow": [f"{tool}({path})" for tool in ("Read", "Edit", "Write") for path in inside],
@@ -89,6 +92,11 @@ def _settings(copy: Path, root: Path) -> dict[str, Any]:
             "autoAllowBashIfSandboxed": True,
             "allowUnsandboxedCommands": False,
             "network": {"allowedDomains": []},
+            "filesystem": {
+                "denyRead": [str(p) for p in private],
+                "allowRead": open_to_shell,
+                "allowWrite": open_to_shell,
+            },
         },
     }
 
@@ -106,13 +114,16 @@ def _skill_plugin(root: Path, arm: Arm, name: str) -> Path | None:
     return plugin
 
 
+def _real_config(ctx: Context) -> Path:
+    return Path(ctx.env.get("CLAUDE_CONFIG_DIR") or ctx.user_home / ".claude")
+
+
 def _child_env(ctx: Context, root: Path) -> dict[str, str]:
     kept = {k: v for k, v in ctx.env.items() if k not in REPO_ENV}
     rooms = {"HOME": root / "home", "CLAUDE_CONFIG_DIR": root / "config", "TMPDIR": root / "tmp"}
     for folder in rooms.values():
         folder.mkdir(mode=0o700)
-    real_config = ctx.env.get("CLAUDE_CONFIG_DIR") or str(ctx.user_home / ".claude")
-    credentials = Path(real_config) / CREDENTIALS
+    credentials = _real_config(ctx) / CREDENTIALS
     if credentials.is_file():
         shutil.copyfile(credentials, rooms["CLAUDE_CONFIG_DIR"] / CREDENTIALS)
         (rooms["CLAUDE_CONFIG_DIR"] / CREDENTIALS).chmod(0o600)
@@ -133,12 +144,12 @@ def _skill_file(path: object, skill: Path | None) -> str | None:
     if skill is None or not isinstance(path, str):
         return None
     with contextlib.suppress(ValueError):
-        return Path(os.path.normpath(path)).relative_to(skill).as_posix()
+        return Path(os.path.realpath(path)).relative_to(skill).as_posix()
     return None
 
 
 def _read(stream: Path, skill: Path | None) -> _Agent:
-    agent = _Agent(why="the agent stopped without a result")
+    agent = _Agent(why="the agent stopped without a result", retry=True)
     for message in _messages(stream):
         kind = message.get("type")
         if kind == "system" and message.get("subtype") == "init":
@@ -159,8 +170,14 @@ def _read(stream: Path, skill: Path | None) -> _Agent:
             if isinstance(cost, int | float) and not isinstance(cost, bool):
                 agent.cost_usd = float(cost)
             broke = message.get("is_error") and message.get("terminal_reason") == "api_error"
-            agent.finished = not broke
-            agent.why = "the model service returned an error" if broke else ""
+            broke_budget = message.get("subtype") == BUDGET_SPENT
+            agent.finished = not (broke or broke_budget)
+            agent.retry = bool(broke)
+            agent.why = ""
+            if broke:
+                agent.why = "the model service returned an error"
+            elif broke_budget:
+                agent.why = "the run used what was left of the ceiling"
     return agent
 
 
@@ -180,32 +197,25 @@ def _start(
         )
         try:
             return process.wait(timeout=seconds)
-        except subprocess.TimeoutExpired:
-            _stop(process)
-            raise
-        except BaseException:  # an interrupt from the person: nothing it started may outlive it
-            _stop(process)
-            raise
-
-
-def _stop(process: subprocess.Popen) -> None:
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGKILL)
-    process.wait()
+        finally:  # done, out of time or interrupted: nothing it started may outlive it
+            copies.stop_group(process)
 
 
 def _duration(seconds: int) -> str:
     return f"{seconds // 60} minutes" if seconds >= 120 else f"{seconds} seconds"
 
 
-def _agent(ctx: Context, copy: Path, arm: Arm, task: Task, limits: Limits, name: str) -> _Agent:
+def _agent(
+    ctx: Context, copy: Path, arm: Arm, task: Task, limits: Limits, name: str, project: list[Path]
+) -> _Agent:
     claude = claude_path(ctx.env)
     with tempfile.TemporaryDirectory(prefix="compostskills-run-") as where:
         root = Path(where)
         env = _child_env(ctx, root)
         plugin = _skill_plugin(root, arm, name)
         settings = root / "settings.json"
-        settings.write_text(json.dumps(_settings(copy, root)))
+        private = [ctx.user_home, _real_config(ctx), *project]
+        settings.write_text(json.dumps(_settings(copy, root, private)))
         prompt = root / "prompt.txt"
         prompt.write_text(task.prompt, encoding="utf-8")
         argv = [
@@ -229,7 +239,7 @@ def _agent(ctx: Context, copy: Path, arm: Arm, task: Task, limits: Limits, name:
             _start(argv, copy, env, prompt, stream, limits.seconds)
         except subprocess.TimeoutExpired:
             agent = _read(stream, None)
-            agent.finished = False
+            agent.finished = agent.retry = False
             agent.why = f"the agent took longer than {_duration(limits.seconds)}"
             return agent
         skill = (plugin / "skills" / name).resolve() if plugin is not None else None
@@ -265,6 +275,7 @@ def run_one(
     repeat: int,
     skill_name: str,
     hidden: Collection[str] = (),
+    project: Path | None = None,
 ) -> RunResult:
     """Run `task` once in `copy` with `arm`'s skill, then judge it by the task's check.
 
@@ -275,7 +286,7 @@ def run_one(
     if tasks_file.setup and not copies.run_command(ctx.env, copy, tasks_file.setup):
         return RunResult(arm.name, task.name, repeat, "error", 0.0, 0.0, why="the setup failed")
     began = time.monotonic()
-    agent = _agent(ctx, copy, arm, task, limits, skill_name)
+    agent = _agent(ctx, copy, arm, task, limits, skill_name, [project] if project else [])
     seconds = round(time.monotonic() - began, 1)
     if agent.signed_out:
         raise SignedOut("the agent couldn't sign in to the model service")
@@ -283,7 +294,7 @@ def run_one(
     def result(outcome: Outcome, why: str = "") -> RunResult:
         return RunResult(
             arm.name, task.name, repeat, outcome, agent.cost_usd, seconds,
-            agent.files_read, why, agent.model,
+            agent.files_read, why, agent.model, agent.retry and outcome == "error",
         )  # fmt: skip
 
     if not agent.finished:

@@ -126,14 +126,15 @@ def run_command(env: Mapping[str, str], copy: Path, command: str) -> bool:
     try:
         return process.wait(timeout=COMMAND_SECONDS) == 0
     except subprocess.TimeoutExpired:
-        _stop(process)
+        stop_group(process)
         return False
     except BaseException:  # an interrupt from the person: nothing it started may outlive it
-        _stop(process)
+        stop_group(process)
         raise
 
 
-def _stop(process: subprocess.Popen) -> None:
+def stop_group(process: subprocess.Popen) -> None:
+    """Stop a process started in a group of its own, and everything it started."""
     with contextlib.suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGKILL)
     process.wait()
