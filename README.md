@@ -36,7 +36,7 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
 - `compostskills add --path <folder> --from owner/repo/path/to/skill [--at <version or day>] [--as <remix>] [--name <source>]`
   links a skill you copied and edited by hand to where it came from (`--from owner/repo` for a
   skill at the top of a repo). It brings in the upstream skill at its newest version, as
-  `add owner/repo` does, and records a copy of your folder as a remix of it in
+  `add owner/repo` does (or at the version `--at` names, or the one a source it joins is at), and records a copy of your folder as a remix of it in
   `remixes/<remix>/`, named after your folder unless `--as` names it; `--name` names the source.
   In `lineage`, sections whose text still matches upstream show as unchanged and the rest as
   edited or yours; upstream sections your copy doesn't have show as removed from your remix or no

@@ -45,7 +45,7 @@ _REPO_ENV = frozenset(
 )
 _VERSION = re.compile(r"^[0-9a-f]{40}$")
 # A version as a person is shown it (12 characters) up to in full.
-_PREFIX = re.compile(r"^[0-9a-f]{12,40}$")
+VERSION_START = re.compile(r"^[0-9a-f]{12,40}$")
 NOT_FOUND = "it was not found, or this computer has no access to it"
 OFFLINE = "it could not be reached: check this computer's network connection"
 FAILED = "the download stopped part way; try again"
@@ -232,7 +232,7 @@ class GitHubAdapter:
 
         The copy is refreshed first, so a version newer than the last look is found.
         """
-        if not _PREFIX.match(given):
+        if not VERSION_START.match(given):
             raise UpstreamUnreachable(repo, f"'{given}' is not a version")
         copy = self._copy(repo, refresh=True)
         if _VERSION.match(given):

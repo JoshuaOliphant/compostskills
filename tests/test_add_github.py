@@ -698,3 +698,17 @@ def test_a_repo_that_is_not_owner_slash_name_is_refused(
         adapter(tmp_path, upstreams).current_version(repo)
 
     assert not (tmp_path / "evil").exists()
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Asia/Tokyo", "America/Los_Angeles"])
+def test_a_day_is_the_whole_day_in_utc_on_any_computer(
+    tmp_path: Path, upstreams: Path, zone: str
+) -> None:  # OLI-511 AC-2
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL}, when="2026-11-20T23:30:00Z")
+    late = git(repo, "rev-parse", "HEAD")
+    early_next = commit(repo, {"x/SKILL.md": "new\n"}, when="2026-11-21T00:30:00Z")
+    reader = adapter(tmp_path, upstreams, TZ=zone)
+
+    assert reader.version_on("acme/r", date(2026, 11, 19)) is None
+    assert reader.version_on("acme/r", date(2026, 11, 20)) == late
+    assert reader.version_on("acme/r", date(2026, 11, 21)) == early_next

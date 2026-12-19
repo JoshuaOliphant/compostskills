@@ -20,10 +20,9 @@ from compostskills import (
 from compostskills.context import Context
 from compostskills.errors import OK, Refusal
 from compostskills.store import SnapshotId, Store, UnsafePath, check_tree
-from compostskills.upstream.github import GitHubAdapter
+from compostskills.upstream.github import VERSION_START, GitHubAdapter
 
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_VERSION_START = re.compile(r"^[0-9a-f]{12,40}$")
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -151,7 +150,7 @@ def _started_at(adapter: GitHubAdapter, repo: str, given: str) -> tuple[str, str
         if version is None:
             raise Refusal(f"{repo} had no version on or before {given}. Nothing was added.")
         return version, f" (the newest on or before {given})"
-    if not _VERSION_START.fullmatch(given):
+    if not VERSION_START.fullmatch(given):
         raise Refusal(
             f"'{given}' is not a version or a day. Give --at a version as 'status' shows it "
             "(12 characters or more) or a day such as 2026-11-24. Nothing was added."
