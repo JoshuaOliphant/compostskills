@@ -41,6 +41,7 @@ class Plan:
     repeats: int
     ceiling_usd: float
     code_files: list[str]
+    skill: str = ""  # the upstream skill's name, which every arm's skill goes by in a run
 
     @property
     def runs(self) -> int:
@@ -59,8 +60,9 @@ def _upstream_label(m: manifest.Manifest, skill: str, sid: SnapshotId) -> str:
     return f"upstream {skill}, as brought in from {record.source}"
 
 
-def arms_for(ctx: Context, target: str) -> list[Arm]:
-    """No skill, then upstream, then the remix when `target` names one."""
+def arms_for(ctx: Context, target: str) -> tuple[list[Arm], str]:
+    """No skill, then upstream, then the remix when `target` names one; and the name of the
+    upstream skill."""
     m = manifest.open(ctx)
     store = Store(ctx.home)
     none = Arm("none", "no skill", None)
@@ -79,7 +81,8 @@ def arms_for(ctx: Context, target: str) -> list[Arm]:
             upstream = Arm(
                 "upstream", _upstream_label(m, remix.skill, sid), store.get(sid, remix.skill)
             )
-            return [none, upstream, Arm("remix", f"your remix {remix.name}", remix.folder)]
+            remixed = Arm("remix", f"your remix {remix.name}", remix.folder)
+            return [none, upstream, remixed], remix.skill
     taken = snapshots.for_skill(m, target)
     if not taken:
         raise Refusal(
@@ -88,7 +91,7 @@ def arms_for(ctx: Context, target: str) -> list[Arm]:
         )
     newest = taken[-1]
     folder = store.get(newest.id, target)
-    return [none, Arm("upstream", _upstream_label(m, target, newest.id), folder)]
+    return [none, Arm("upstream", _upstream_label(m, target, newest.id), folder)], target
 
 
 def _code_files(arms: list[Arm]) -> list[str]:
@@ -150,7 +153,7 @@ def plan(
     """What a fit test of `target` would run. Each task's check is tried once on a clean copy."""
     if sections:
         raise Refusal("Section mode isn't built yet. Run the fit test without --sections.")
-    arms = arms_for(ctx, target)
+    arms, skill = arms_for(ctx, target)
     versions = _versions(ctx.env, project, tasks_file.tasks)
     kept, dropped = [], []
     for task in tasks_file.tasks:
@@ -171,6 +174,7 @@ def plan(
         repeats=repeats,
         ceiling_usd=ceiling_usd,
         code_files=_code_files(arms),
+        skill=skill,
     )
 
 

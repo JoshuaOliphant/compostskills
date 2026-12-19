@@ -100,14 +100,18 @@ out=$(cs status)
 echo "$out"
 grep -q "  smoke-behind, Steps: changed upstream" <<<"$out" || { echo "smoke: status showed no card for the joined copy" >&2; exit 1; }
 grep -q "  smoke-at, Steps: changed upstream" <<<"$out" || { echo "smoke: status showed no card for the copy linked with --at" >&2; exit 1; }
-# a fit test's preview on a project of its own: the remix's arms, one task, and its runs
+# a fit test on a project of its own: the preview of the remix's arms, one task, and its runs
 mkdir -p "$home/project/.compostskills"
 git -C "$home/project" init --quiet
 echo "v1" > "$home/project/app.txt"
 git -C "$home/project" add app.txt
 git -C "$home/project" -c user.name=smoke -c user.email=smoke@example.com commit --quiet -m smoke
-printf -- '[[task]]\nname = "done"\nprompt = "Write done.txt."\ncheck = "test -f done.txt"\n' > "$home/project/.compostskills/tasks.toml"
-out=$(cs fit smoke-mine --project "$home/project" --yes 2>&1) && { echo "smoke: fit ran past its preview" >&2; exit 1; }
+printf -- '[[task]]\nname = "done"\nprompt = "Write solved."\ncheck = "test -f solved"\n' > "$home/project/.compostskills/tasks.toml"
+# then its runs, through a fake claude that solves the task only with a skill (nothing is spent)
+echo '{"none": ["fail"], "upstream": ["pass"], "remix": ["pass"]}' > "$home/fit-plan.json"
+out=$(PATH="$PWD/tests/fixtures/fit/fake_claude:$PATH" FAKE_FIT_PLAN="$home/fit-plan.json" FAKE_FIT_LOG="$home/fit-log.jsonl" \
+  cs fit smoke-mine --project "$home/project" --yes 2>&1) || { echo "$out"; echo "smoke: fit did not finish its runs" >&2; exit 1; }
 echo "$out"
 grep -q "^  your remix smoke-mine$" <<<"$out" && grep -q "^6 runs in all. Spending stops at \$5.00.$" <<<"$out" || { echo "smoke: fit did not preview the remix's arms and runs" >&2; exit 1; }
+grep -q "Against no skill: helps$" <<<"$out" || { echo "smoke: fit did not give upstream its verdict" >&2; exit 1; }
 echo "smoke: ok"

@@ -6,8 +6,10 @@ import math
 from pathlib import Path
 
 from compostskills.context import Context
-from compostskills.errors import REFUSED
-from compostskills.fit import preview, tasks
+from compostskills.errors import OK, PARTIAL, REFUSED
+from compostskills.fit import preview, schedule, tasks
+from compostskills.fit.report import FitReport
+from compostskills.fit.runner import RunResult
 
 
 def _ceiling(value: str) -> float:
@@ -43,14 +45,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--sections", action="store_true", help="also take out one section at a time"
     )
     parser.add_argument("--yes", action="store_true", help="start the runs without asking")
+    parser.add_argument("--json", action="store_true", help="print the report as one JSON document")
     parser.set_defaults(func=run)
 
 
-def _confirmed(ctx: Context, runs: int) -> bool:
-    print(f"Start these {runs} runs? [y/N] ", end="", file=ctx.out, flush=True)
+def _confirmed(ctx: Context, runs: int, shown) -> bool:
+    print(f"Start these {runs} runs? [y/N] ", end="", file=shown, flush=True)
     answer = ctx.inp.readline()
     if not answer.endswith("\n"):
-        print(file=ctx.out)
+        print(file=shown)
     return answer.strip().lower() in ("y", "yes")
 
 
@@ -60,13 +63,27 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     plan = preview.plan(
         ctx, args.target, tasks_file, project, sections=args.sections, ceiling_usd=args.ceiling
     )
-    print(preview.text(plan), file=ctx.out)
-    if not args.yes and not _confirmed(ctx, plan.runs):
-        print("No runs started.", file=ctx.out)
+    # With --json, stdout holds the report alone; everything else goes to stderr.
+    shown = ctx.err if args.json else ctx.out
+    print(preview.text(plan), file=shown)
+    if not args.yes and not _confirmed(ctx, plan.runs, shown):
+        print("No runs started.", file=shown)
         return REFUSED
-    print(
-        "Running isn't built yet: this version of compostskills stops after the preview. "
-        "No runs started.",
-        file=ctx.err,
+
+    def progress(done: int, total: int, run: RunResult) -> None:
+        how = run.outcome if run.outcome != "not run" else f"not run, {run.why}"
+        print(f"  {done} of {total}: {run.arm}, {run.task}, run {run.repeat}: {how}", file=ctx.err)
+
+    outcome = schedule.run_all(ctx, plan, tasks_file, on_run=progress)
+    report = FitReport(
+        plan=plan,
+        runs=outcome.runs,
+        verdicts=dict(schedule.verdicts_for(plan, outcome.runs)),
+        stopped=outcome.stopped,
+        spent_usd=outcome.spent_usd,
+        unknown_cost=outcome.unknown_cost,
     )
-    return REFUSED
+    print(report.to_json() if args.json else report.to_text(), file=ctx.out)
+    if outcome.stopped == schedule.SIGNED_OUT:
+        return REFUSED
+    return PARTIAL if outcome.stopped in (schedule.CEILING, schedule.CEILING_UNKNOWN) else OK
