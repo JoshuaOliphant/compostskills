@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -390,6 +391,37 @@ def test_an_empty_repo_has_no_version(tmp_path: Path, upstreams: Path) -> None:
 
     with pytest.raises(UpstreamUnreachable, match="it has nothing in it yet"):
         adapter(tmp_path, upstreams).current_version("acme/empty")
+
+
+def test_the_newest_version_by_a_day_follows_the_repos_main_line(
+    tmp_path: Path, upstreams: Path
+) -> None:  # OLI-511 AC-2
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL}, when="2026-11-20T12:00:00Z")
+    first = git(repo, "rev-parse", "HEAD")
+    # Work dated 22 November that reached the main line only on 1 December.
+    git(repo, "checkout", "--quiet", "-b", "aside")
+    commit(repo, {"x/extra.md": "aside\n"}, when="2026-11-22T12:00:00Z")
+    git(repo, "checkout", "--quiet", "main")
+    joined = {
+        "GIT_AUTHOR_DATE": "2026-12-01T12:00:00Z",
+        "GIT_COMMITTER_DATE": "2026-12-01T12:00:00Z",
+    }
+    git(repo, "merge", "--quiet", "--no-ff", "--message", "fixture", "aside", env=joined)
+    newest = git(repo, "rev-parse", "HEAD")
+    reader = adapter(tmp_path, upstreams)
+
+    assert reader.version_on("acme/r", date(2026, 11, 19)) is None
+    assert reader.version_on("acme/r", date(2026, 11, 24)) == first
+    assert reader.version_on("acme/r", date(2026, 12, 1)) == newest
+
+
+def test_an_empty_repo_has_no_version_by_any_day(tmp_path: Path, upstreams: Path) -> None:
+    repo = upstreams / "acme" / "empty.git"
+    repo.mkdir(parents=True)
+    git(repo, "init", "--quiet")
+
+    with pytest.raises(UpstreamUnreachable, match="it has nothing in it yet"):
+        adapter(tmp_path, upstreams).version_on("acme/empty", date(2026, 11, 24))
 
 
 def test_a_repo_that_goes_away_is_reported(tmp_path: Path, upstreams: Path) -> None:

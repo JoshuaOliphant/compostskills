@@ -33,7 +33,7 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   leads outside it, or anything that isn't a plain file, is refused and nothing is added. Each
   snapshot is checked whenever it is read; one whose files no longer match is reported as damaged
   and never used.
-- `compostskills add --path <folder> --from owner/repo/path/to/skill [--as <remix>] [--name <source>]`
+- `compostskills add --path <folder> --from owner/repo/path/to/skill [--at <version or day>] [--as <remix>] [--name <source>]`
   links a skill you copied and edited by hand to where it came from (`--from owner/repo` for a
   skill at the top of a repo). It brings in the upstream skill at its newest version, as
   `add owner/repo` does, and records a copy of your folder as a remix of it in
@@ -41,6 +41,13 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   In `lineage`, sections whose text still matches upstream show as unchanged and the rest as
   edited or yours; upstream sections your copy doesn't have show as removed from your remix or no
   longer in your remix, so their later changes still reach you. Your own folder is never changed, and its `.git` is never copied.
+  Add `--at <version or day>` when your copy started from an earlier version: a version as
+  `status` shows it (12 characters or more), or a day such as `--at 2026-11-24` for the newest
+  version on or before it. The source is recorded at that version, so the next `status` shows
+  every update card since, and `lineage` no longer counts upstream's later changes as your
+  edits. A second skill from the same repo joins the source already recorded for it, at the
+  version that source is at, so `status` reports the repo once; give `--name` to keep a link
+  under a source of its own. After joining, run `status` again before `advance`.
 - `compostskills remix <skill> --as <name>` makes your own editable copy of a skill, from its
   newest snapshot, in `remixes/<name>/`, and records where each section came from. A section is
   the frontmatter, the text before the first heading, each heading with its text, or any other

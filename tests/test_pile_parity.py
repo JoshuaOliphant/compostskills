@@ -11,6 +11,7 @@ so that test is marked `integration`; the check that the fixed versions cover ev
 runs offline with the rest.
 """
 
+import io
 import os
 import subprocess
 import tomllib
@@ -20,6 +21,7 @@ import pytest
 import tomlkit
 
 from compostskills import paths
+from compostskills.cli import main
 from compostskills.manifest import Manifest
 from tests.conftest import RunCli
 from tests.fixtures.compost_reference import COMPOST_FIXTURE_DIR, load_pile_py
@@ -143,3 +145,46 @@ def test_same_changes_as_pile_py_on_composts_real_pile_toml(
         name: fixed["later"][:12] for name, fixed in VERSIONS.items()
     }
     assert all(by_target or unmapped for _, by_target, unmapped in expected.values())
+
+
+@pytest.mark.integration
+def test_a_copy_linked_at_a_past_version_gets_the_card_upstream_announced(
+    mirrors: Path, tmp_path: Path
+) -> None:  # OLI-511 AC-5, its independent check
+    """mattpocock/skills' own change note says its tdd skill gained "Mock drift" between the two
+    fixed versions. A copy of the skill from the past one, linked with `--at`, must get that
+    card. The output is upstream's own text, so it is read here without the plain-words check.
+    """
+    past = VERSIONS["mattpocock"]["past"]
+    mirror = mirrors / "mattpocock" / "skills.git"
+    copy = tmp_path / "tdd"
+    copy.mkdir()
+    for name in _git(
+        "-C", str(mirror), "ls-tree", "--name-only", f"{past}:skills/engineering/tdd"
+    ).splitlines():
+        if name.endswith(".md"):
+            text = _git("-C", str(mirror), "show", f"{past}:skills/engineering/tdd/{name}")
+            (copy / name).write_text(text + "\n")
+    env = {
+        "HOME": str(tmp_path / "user"),
+        "PATH": os.environ["PATH"],
+        "COMPOSTSKILLS_HOME": str(tmp_path / "cs-home"),
+        "COMPOSTSKILLS_GITHUB_BASE": f"file://{mirrors}",
+        "GIT_ALLOW_PROTOCOL": "file",
+    }
+
+    def cli(*argv: str) -> str:
+        out, err = io.StringIO(), io.StringIO()
+        assert main(list(argv), env=env, stdout=out, stderr=err) == 0, err.getvalue()
+        return out.getvalue()
+
+    cli(
+        "add", "--path", str(copy), "--from", "mattpocock/skills/skills/engineering/tdd",
+        "--at", past[:12],
+    )  # fmt: skip
+    status = cli("status").splitlines()
+
+    card = status.index("  tdd, Test-Driven Development > Anti-patterns: changed upstream")
+    assert status[card + 1] == "    You have not edited this section in your remix."
+    added = [line for line in status[card:] if line.startswith("    +- **Mock drift**")]
+    assert len(added) == 1

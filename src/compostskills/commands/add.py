@@ -1,13 +1,29 @@
 """`compostskills add`: bring skills in and keep an exact snapshot of each."""
 
 import argparse
+import re
 import shutil
+from datetime import date
 from pathlib import Path, PurePosixPath
 
-from compostskills import license, manifest, remixes, sections, skills, snapshots, sources, upstream
+from compostskills import (
+    license,
+    manifest,
+    pending,
+    remixes,
+    sections,
+    skills,
+    snapshots,
+    sources,
+    upstream,
+)
 from compostskills.context import Context
 from compostskills.errors import OK, Refusal
 from compostskills.store import SnapshotId, Store, UnsafePath, check_tree
+from compostskills.upstream.github import GitHubAdapter
+
+_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_VERSION_START = re.compile(r"^[0-9a-f]{12,40}$")
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -33,6 +49,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         dest="remix_name",
         metavar="NAME",
         help="with --from: what to call the remix (default: the folder's name)",
+    )
+    parser.add_argument(
+        "--at",
+        metavar="VERSION_OR_DAY",
+        help="with --from: the upstream version your copy started from, as 'status' shows it "
+        "(12 characters or more), or a day such as 2026-11-24 for the newest version on or "
+        "before it (default: upstream's newest, or the version of the source it joins)",
     )
     parser.set_defaults(func=run)
 
@@ -62,6 +85,19 @@ def _local(args: argparse.Namespace) -> tuple[sources.Source, list[skills.Found]
     return source, found, f"from {folder}"
 
 
+def _source(name: str, repo: str, version: str, tree: Path) -> sources.Source:
+    """The record of `repo` at `version`, with the license its files carry there."""
+    license_name, copyright_line = license.detect(tree)
+    return sources.Source(
+        name=name,
+        kind="github",
+        repo=repo,
+        version=version,
+        license=license_name,
+        copyright=copyright_line,
+    )
+
+
 def _fetch(args: argparse.Namespace, ctx: Context, repo: str) -> tuple[sources.Source, Path, str]:
     """`repo` at its current version: its source record, its files, and where it came from."""
     adapter = upstream.github_adapter(ctx)
@@ -70,16 +106,8 @@ def _fetch(args: argparse.Namespace, ctx: Context, repo: str) -> tuple[sources.S
         tree = adapter.fetch(repo, version)
     except upstream.UpstreamUnreachable as unreachable:
         raise Refusal(f"{unreachable.message} Nothing was added.") from unreachable
-    name, copyright_line = license.detect(tree)
-    source = sources.Source(
-        name=args.name or repo,
-        kind="github",
-        repo=repo,
-        version=version,
-        license=name,
-        copyright=copyright_line,
-    )
-    return source, tree, f"from {repo} at version {version[:12]}, license {name}"
+    source = _source(args.name or repo, repo, version, tree)
+    return source, tree, f"from {repo} at version {version[:12]}, license {source.license}"
 
 
 def _github(
@@ -112,8 +140,39 @@ def _upstream_skill(text: str) -> tuple[str, str]:
     return repo, "/".join(parts[2:]) or "."
 
 
+def _started_at(adapter: GitHubAdapter, repo: str, given: str) -> tuple[str, str]:
+    """The upstream version `--at` names, and what to say of it when a day chose it."""
+    if _DAY.fullmatch(given):
+        try:
+            day = date.fromisoformat(given)
+        except ValueError:
+            raise Refusal(f"'{given}' is not a real day. Nothing was added.") from None
+        version = adapter.version_on(repo, day)
+        if version is None:
+            raise Refusal(f"{repo} had no version on or before {given}. Nothing was added.")
+        return version, f" (the newest on or before {given})"
+    if not _VERSION_START.fullmatch(given):
+        raise Refusal(
+            f"'{given}' is not a version or a day. Give --at a version as 'status' shows it "
+            "(12 characters or more) or a day such as 2026-11-24. Nothing was added."
+        )
+    found = adapter.resolve(repo, given)
+    if not found:
+        raise Refusal(f"{repo} has no version '{given}'. Nothing was added.")
+    if len(found) > 1:
+        raise Refusal(
+            f"More than one version of {repo} starts with '{given}'; give more. Nothing was added."
+        )
+    return found[0], ""
+
+
 def _link(args: argparse.Namespace, ctx: Context) -> int:
-    """Bring in the upstream skill named by --from, and record --path's folder as a remix of it."""
+    """Bring in the upstream skill named by --from, and record --path's folder as a remix of it.
+
+    The first link from a repo records the repo as a source, at upstream's newest version or
+    the one --at names. A later link under the same source name joins that source at the
+    version it is at, so a source keeps one version however many skills are linked to it.
+    """
     if args.repo is not None:
         raise Refusal("Give --from with a folder in --path, not with a repo.")
     if args.path is None:
@@ -126,13 +185,39 @@ def _link(args: argparse.Namespace, ctx: Context) -> int:
         check_tree(folder)
     except UnsafePath as unsafe:
         raise unsafe.in_skill(folder.name) from unsafe
-    source, tree, origin = _fetch(args, ctx, repo)
+    m = manifest.open(ctx)
+    name = args.name or repo
+    held = next((s for s in sources.all(m) if s.name == name), None)
+    at = held.version if held is not None and held.kind == "github" and held.repo == repo else None
+    if held is not None and at is None:
+        raise sources.taken(name)
+    adapter = upstream.github_adapter(ctx)
+    try:
+        version, chosen_by = (
+            _started_at(adapter, repo, args.at)
+            if args.at is not None
+            else (at or adapter.current_version(repo), "")
+        )
+        if at is not None and version != at:
+            raise Refusal(
+                f"'{name}' is at version {at[:12]}, and every skill linked to a source shares "
+                f"its version; --at '{args.at}' is version {version[:12]}. Leave --at out to link "
+                "at the source's version, or give this link its own source with --name. "
+                "Nothing was added."
+            )
+        tree = adapter.fetch(repo, version)
+    except upstream.UpstreamUnreachable as unreachable:
+        raise Refusal(f"{unreachable.message} Nothing was added.") from unreachable
     top = tree.resolve()
     where = "the top" if inside == "." else inside
 
+    # The newest version needs no naming; an earlier one is why the skill may not be there.
+    when = "" if args.at is None and held is None else f" at version {version[:12]}"
+
     def nothing() -> Refusal:
         return Refusal(
-            f"No skill at {where} of {repo}: no folder there holds a SKILL.md. Nothing was added."
+            f"No skill at {where} of {repo}{when}: no folder there holds a SKILL.md. "
+            "Nothing was added."
         )
 
     try:
@@ -143,17 +228,32 @@ def _link(args: argparse.Namespace, ctx: Context) -> int:
         raise nothing()
     inside = found.relative_to(top).as_posix()  # where a link inside the repo really leads
     skill = repo.partition("/")[2] if inside == "." else PurePosixPath(inside).name
-    m = manifest.open(ctx)
-    sources.add(m, source)
+    if held is None:
+        source = _source(name, repo, version, tree)
+        sources.add(m, source)
+        first = (
+            f"Added '{name}' from {repo} at version {version[:12]}{chosen_by}, "
+            f"license {source.license}:"
+        )
+    else:
+        source = held
+        # A comparison under way knows nothing of this skill: the next status makes it again.
+        pending.clear(m, name)
+        first = f"Joined '{name}', which is at version {version[:12]}:"
+    taken = [r for r in snapshots.for_source(m, name) if r.skill == skill]
+    if taken and taken[-1].path != inside:
+        raise Refusal(
+            f"'{name}' already holds a skill named '{skill}', from {taken[-1].path}. Give this "
+            "link its own source with --name. Nothing was added."
+        )
     store = Store(ctx.home)
     try:
         sid, created = store.keep(found, skill)
     except UnsafePath as unsafe:  # keep checks the skill folder before it writes anything
         raise unsafe.in_skill(skill) from unsafe
     try:
-        snapshots.record(
-            m, snapshots.SnapshotRecord(sid, source.name, skill, inside, source.version)
-        )
+        if not taken or taken[-1].id != sid:
+            snapshots.record(m, snapshots.SnapshotRecord(sid, name, skill, inside, version))
         remix = remixes.link_folder(
             m,
             store,
@@ -161,7 +261,7 @@ def _link(args: argparse.Namespace, ctx: Context) -> int:
             folder,
             sid,
             skill,
-            source.name,
+            name,
             folder.name if args.remix_name is None else args.remix_name,
         )
         try:
@@ -173,7 +273,7 @@ def _link(args: argparse.Namespace, ctx: Context) -> int:
         if created:
             store.discard(sid)
         raise
-    print(f"Added '{source.name}' {origin}:", file=ctx.out)
+    print(first, file=ctx.out)
     print(f"  {skill}  {sid}", file=ctx.out)
     print(
         f"Linked {folder} as remix '{remix.name}' of {skill}. Your folder was not changed; "
@@ -199,6 +299,8 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         return _link(args, ctx)
     if args.remix_name is not None:
         raise Refusal("--as names the remix that --from makes: give it with --from.")
+    if args.at is not None:
+        raise Refusal("--at says where a copy linked with --from started: give it with --from.")
     if args.repo is None and args.path is None:
         raise Refusal("Give a GitHub repo as owner/repo, or a folder with --path.")
     if args.repo is not None and args.path is not None:

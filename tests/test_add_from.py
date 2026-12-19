@@ -4,17 +4,26 @@ from pathlib import Path
 
 import pytest
 
-from compostskills import remixes, snapshots, sources
-from compostskills.commands import add as add_module
+from compostskills import pending, remixes, snapshots, sources
 from compostskills.errors import OK, REFUSED
 from compostskills.manifest import Manifest
 from compostskills.store import Store
+from compostskills.upstream.github import GitHubAdapter
 from tests.conftest import RunCli, make_skill, tree_state
 from tests.fixtures.repos import MIT, commit, git, make_repo
 
 FRONT = "---\nname: alpha\ndescription: alpha skill\n---\n"
 UPSTREAM = FRONT + "Read me first.\n# Steps\nDo it.\n# Next moves\nThen.\n# Their extra\nX.\n"
 LOCAL = FRONT + "Read me first.\n# Steps\nDo it my way.\n# Next moves\nThen.\n# My notes\nMine.\n"
+
+
+FIRST_DAY = "2026-11-20T12:00:00Z"
+SECOND_DAY = "2026-12-01T12:00:00Z"
+# Upstream's second version: a change to a section LOCAL left alone.
+UPSTREAM_2 = UPSTREAM.replace("# Next moves\nThen.\n", "# Next moves\nThen review.\n")
+
+BETA = "---\nname: beta\ndescription: beta skill\n---\n# Steps\nBeta it.\n"
+BETA_2 = BETA.replace("Beta it.", "Beta it twice.")
 
 
 @pytest.fixture
@@ -27,7 +36,62 @@ def repo(upstreams: Path) -> Path:
             "skills/alpha/SKILL.md": UPSTREAM,
             "skills/alpha/run.sh": "echo hi\n",
         },
+        when=FIRST_DAY,
     )
+
+
+@pytest.fixture
+def pair(upstreams: Path) -> Path:
+    """acme/pair: two skills, alpha and beta, at its first version."""
+    return make_repo(
+        upstreams,
+        "acme/pair",
+        {
+            "LICENSE": MIT,
+            "README.md": "Two skills.\n",
+            "skills/alpha/SKILL.md": UPSTREAM,
+            "skills/alpha/run.sh": "echo hi\n",
+            "skills/beta/SKILL.md": BETA,
+        },
+        when=FIRST_DAY,
+    )
+
+
+@pytest.fixture
+def beta(user_home: Path) -> Path:
+    """The loose skill `beta`, an unedited copy of acme/pair's skills/beta."""
+    return make_skill_text(user_home / ".claude" / "skills" / "beta", BETA)
+
+
+def make_skill_text(folder: Path, text: str) -> Path:
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text(text)
+    return folder
+
+
+def moved_on(pair: Path) -> str:
+    """acme/pair's second version: both skills changed, and one file outside them."""
+    return commit(
+        pair,
+        {
+            "README.md": "Two skills, revised.\n",
+            "skills/alpha/SKILL.md": UPSTREAM_2,
+            "skills/beta/SKILL.md": BETA_2,
+        },
+        when=SECOND_DAY,
+    )
+
+
+def link_pair(run: RunCli, folder: Path, *extra: str):
+    return run("add", "--path", str(folder), "--from", f"acme/pair/skills/{folder.name}", *extra)
+
+
+def recorded(home: Path) -> tuple[list[str], list[str], list[str]]:
+    """The names of the sources and remixes on record, and the skills with a snapshot."""
+    m = Manifest.load(home / "pile.toml")
+    names = [s.name for s in sources.all(m)]
+    held = [r.skill for name in names for r in snapshots.for_source(m, name)]
+    return names, [r.name for r in remixes.all(m, home)], held
 
 
 @pytest.fixture
@@ -86,14 +150,32 @@ def test_a_loose_skill_is_linked_to_where_it_came_from(
     ]
 
 
-def test_the_source_can_take_another_name(run: RunCli, repo: Path, alpha: Path, home: Path) -> None:
+def test_a_link_joins_a_source_that_already_holds_the_skill(
+    run: RunCli, repo: Path, alpha: Path, home: Path
+) -> None:  # OLI-511 AC-7
+    version = git(repo, "rev-parse", "HEAD")
     assert run("add", "acme/skills").code == OK
 
-    refused = link(run, alpha)
+    result = link(run, alpha)
+
+    assert result.code == OK, result.err
+    m = Manifest.load(home / "pile.toml")
+    assert [s.name for s in sources.all(m)] == ["acme/skills"]
+    [record] = snapshots.for_source(m, "acme/skills")
+    assert remixes.get(m, home, "alpha").source == "acme/skills"
+    assert result.out.splitlines()[:2] == [
+        f"Joined 'acme/skills', which is at version {version[:12]}:",
+        f"  alpha  {record.id}",
+    ]
+
+
+def test_a_link_can_have_a_source_of_its_own(
+    run: RunCli, repo: Path, alpha: Path, home: Path
+) -> None:
+    assert run("add", "acme/skills").code == OK
+
     named = link(run, alpha, "--name", "acme-again")
 
-    assert refused.code == REFUSED
-    assert "A source named 'acme/skills' is already recorded" in refused.err
     assert named.code == OK, named.err
     m = Manifest.load(home / "pile.toml")
     assert [s.name for s in sources.all(m)] == ["acme/skills", "acme-again"]
@@ -112,6 +194,16 @@ def test_the_source_can_take_another_name(run: RunCli, repo: Path, alpha: Path, 
             ["add", "--from", "acme/skills/skills/alpha"],
             "--from links a skill folder to where it came from: give it with --path.",
             id="without-a-folder",
+        ),
+        pytest.param(
+            ["add", "acme/skills", "--at", "2026-11-24"],
+            "--at says where a copy linked with --from started: give it with --from.",
+            id="at-with-a-repo",  # OLI-511 AC-4
+        ),
+        pytest.param(
+            ["add", "--path", "anywhere", "--at", "2026-11-24"],
+            "--at says where a copy linked with --from started: give it with --from.",
+            id="at-with-a-folder-alone",  # OLI-511 AC-4
         ),
     ],
 )
@@ -348,7 +440,7 @@ def test_a_file_that_turns_into_a_symlink_out_before_the_copy_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     (tmp_path / "secret").write_text("x\n")
-    fetch = add_module._fetch
+    fetch = GitHubAdapter.fetch
 
     def fetch_then_swap(*args, **kwargs):
         fetched = fetch(*args, **kwargs)
@@ -356,7 +448,7 @@ def test_a_file_that_turns_into_a_symlink_out_before_the_copy_is_refused(
         (alpha / "notes.md").symlink_to(tmp_path / "secret")
         return fetched
 
-    monkeypatch.setattr(add_module, "_fetch", fetch_then_swap)
+    monkeypatch.setattr(GitHubAdapter, "fetch", fetch_then_swap)
 
     result = link(run, alpha)
 
@@ -364,3 +456,282 @@ def test_a_file_that_turns_into_a_symlink_out_before_the_copy_is_refused(
     assert "notes.md points outside the skill folder" in result.err
     assert not (home / "remixes" / "alpha").exists()
     assert not (home / "pile.toml").exists()
+
+
+def test_a_copy_links_at_the_version_it_started_from(
+    run: RunCli, repo: Path, alpha: Path, home: Path
+) -> None:  # OLI-511 AC-1
+    first = git(repo, "rev-parse", "HEAD")
+    second = commit(repo, {"skills/alpha/SKILL.md": UPSTREAM_2}, when=SECOND_DAY)
+
+    result = link(run, alpha, "--at", first[:12])
+
+    assert result.code == OK, result.err
+    m = Manifest.load(home / "pile.toml")
+    assert sources.get(m, "acme/skills").version == first
+    [record] = snapshots.for_source(m, "acme/skills")
+    assert record.version == first
+    assert result.out.splitlines()[0] == (
+        f"Added 'acme/skills' from acme/skills at version {first[:12]}, license MIT:"
+    )
+    lineage = run("lineage", "alpha").out.splitlines()
+    assert "  Steps: from alpha, edited" in lineage
+    assert "  Next moves: from alpha, unchanged" in lineage
+    status = run("status").out.splitlines()
+    assert status[:3] == [
+        f"acme/skills: version {first[:12]} to {second[:12]}, 1 update card",
+        "  alpha, Next moves: changed upstream",
+        "    You have not edited this section in your remix.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("day", "second"),
+    [
+        pytest.param("2026-11-24", False, id="between-two-versions"),
+        pytest.param("2026-11-20", False, id="the-day-of-a-version-counts-whole"),
+        pytest.param("2026-12-01", True, id="the-day-of-the-newer-version"),
+        pytest.param("2027-01-01", True, id="after-the-newest"),
+    ],
+)
+def test_at_takes_a_day_and_links_at_the_newest_version_by_then(
+    run: RunCli, repo: Path, alpha: Path, home: Path, day: str, second: bool
+) -> None:  # OLI-511 AC-2
+    versions = [
+        git(repo, "rev-parse", "HEAD"),
+        commit(repo, {"skills/alpha/SKILL.md": UPSTREAM_2}, when=SECOND_DAY),
+    ]
+    expected = versions[second]
+
+    result = link(run, alpha, "--at", day)
+
+    assert result.code == OK, result.err
+    assert sources.get(Manifest.load(home / "pile.toml"), "acme/skills").version == expected
+    assert result.out.splitlines()[0] == (
+        f"Added 'acme/skills' from acme/skills at version {expected[:12]} "
+        f"(the newest on or before {day}), license MIT:"
+    )
+
+
+@pytest.mark.parametrize(
+    ("given", "said"),
+    [
+        pytest.param("a" * 12, f"acme/skills has no version '{'a' * 12}'.", id="no-such-version"),
+        pytest.param("yesterday", "'yesterday' is not a version or a day.", id="a-word"),
+        pytest.param("abc1234", "'abc1234' is not a version or a day.", id="too-few-characters"),
+        pytest.param("2026-13-40", "'2026-13-40' is not a real day.", id="not-a-real-day"),
+        pytest.param(
+            "2026-11-19",
+            "acme/skills had no version on or before 2026-11-19.",
+            id="a-day-before-the-first-version",
+        ),
+    ],
+)
+def test_a_bad_at_is_refused_and_adds_nothing(
+    run: RunCli, repo: Path, alpha: Path, home: Path, given: str, said: str
+) -> None:  # OLI-511 AC-3
+    commit(repo, {"skills/alpha/SKILL.md": UPSTREAM_2}, when=SECOND_DAY)
+
+    result = link(run, alpha, "--at", given)
+
+    assert result.code == REFUSED
+    assert said in result.err
+    assert result.err.rstrip().endswith("Nothing was added.")
+    assert not (home / "pile.toml").exists()
+    assert not (home / "snapshots").exists()
+    assert not (home / "remixes").exists()
+
+
+def test_at_that_could_mean_two_versions_is_refused(
+    run: RunCli, repo: Path, alpha: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # OLI-511 AC-3
+    monkeypatch.setattr(
+        GitHubAdapter, "resolve", lambda self, repo, given: ["a" * 40, "a" * 39 + "b"]
+    )
+
+    result = link(run, alpha, "--at", "a" * 12)
+
+    assert result.code == REFUSED
+    assert f"More than one version of acme/skills starts with '{'a' * 12}'; give more." in (
+        result.err
+    )
+    assert not (home / "pile.toml").exists()
+
+
+def test_at_a_version_before_the_skill_existed_is_refused(
+    run: RunCli, pair: Path, beta: Path, home: Path, upstreams: Path
+) -> None:  # OLI-511 AC-3
+    first = git(pair, "rev-parse", "HEAD")
+    commit(pair, {"skills/gamma/SKILL.md": BETA.replace("beta", "gamma")}, when=SECOND_DAY)
+    gamma = make_skill_text(beta.parent / "gamma", BETA.replace("beta", "gamma"))
+
+    result = link_pair(run, gamma, "--at", first[:12])
+
+    assert result.code == REFUSED
+    assert (
+        f"No skill at skills/gamma of acme/pair at version {first[:12]}: no folder there holds"
+        in result.err
+    )
+    assert not (home / "pile.toml").exists()
+
+
+def test_an_upstream_that_cannot_be_read_for_a_day_adds_nothing(
+    run: RunCli, alpha: Path, home: Path
+) -> None:
+    result = run(
+        "add", "--path", str(alpha), "--from", "acme/gone/skills/alpha", "--at", "2026-11-24"
+    )
+
+    assert result.code == REFUSED
+    assert "Could not read acme/gone" in result.err
+    assert result.err.rstrip().endswith("Nothing was added.")
+    assert not (home / "pile.toml").exists()
+
+
+def test_a_second_skill_joins_the_source_at_the_sources_version(
+    run: RunCli, pair: Path, alpha: Path, beta: Path, home: Path
+) -> None:  # OLI-511 AC-6
+    first = git(pair, "rev-parse", "HEAD")
+    assert link_pair(run, alpha).code == OK
+    moved_on(pair)
+
+    result = link_pair(run, beta)
+
+    assert result.code == OK, result.err
+    m = Manifest.load(home / "pile.toml")
+    [source] = sources.all(m)
+    assert (source.name, source.version) == ("acme/pair", first)
+    by_skill = {r.skill: r for r in snapshots.for_source(m, "acme/pair")}
+    assert by_skill["beta"].version == first
+    assert (Store(home).get(by_skill["beta"].id) / "SKILL.md").read_text() == BETA
+    assert remixes.get(m, home, "beta").source == "acme/pair"
+    assert result.out.splitlines()[:2] == [
+        f"Joined 'acme/pair', which is at version {first[:12]}:",
+        f"  beta  {by_skill['beta'].id}",
+    ]
+    assert run("lineage", "beta").out.splitlines()[1:] == [
+        "  frontmatter: from beta, unchanged",
+        "  Steps: from beta, unchanged",
+    ]
+
+
+def test_at_must_agree_with_the_source_being_joined(
+    run: RunCli, pair: Path, alpha: Path, beta: Path, home: Path
+) -> None:  # OLI-511 AC-8
+    first = git(pair, "rev-parse", "HEAD")
+    assert link_pair(run, alpha).code == OK
+    second = moved_on(pair)
+
+    refused = link_pair(run, beta, "--at", second[:12])
+    by_version = link_pair(run, beta, "--at", first[:12])
+    by_day = link_pair(run, beta, "--at", "2026-11-24", "--as", "beta-again")
+
+    assert refused.code == REFUSED
+    assert refused.err == (
+        f"'acme/pair' is at version {first[:12]}, and every skill linked to a source shares "
+        f"its version; --at '{second[:12]}' is version {second[:12]}. Leave --at out to link "
+        "at the source's version, or give this link its own source with --name. "
+        "Nothing was added.\n"
+    )
+    assert by_version.code == OK, by_version.err
+    assert by_day.code == OK, by_day.err
+    assert recorded(home) == (["acme/pair"], ["alpha", "beta", "beta-again"], ["alpha", "beta"])
+
+
+@pytest.mark.parametrize("held_by", ["a-local-folder", "another-repo"])
+def test_a_name_held_by_something_else_is_still_refused(
+    run: RunCli, repo: Path, pair: Path, beta: Path, home: Path, tmp_path: Path, held_by: str
+) -> None:  # OLI-511 AC-9
+    if held_by == "a-local-folder":
+        make_skill(tmp_path / "pack", "local")
+        assert run("add", "--path", str(tmp_path / "pack"), "--name", "taken").code == OK
+    else:
+        assert run("add", "acme/skills", "--name", "taken").code == OK
+    before = recorded(home)
+
+    result = link_pair(run, beta, "--name", "taken")
+
+    assert result.code == REFUSED
+    assert "A source named 'taken' is already recorded. Choose another name." in result.err
+    assert recorded(home) == before
+    assert not (home / "remixes").exists()
+
+
+def test_two_folders_of_one_name_cannot_share_a_source(
+    run: RunCli, pair: Path, alpha: Path, home: Path
+) -> None:  # OLI-511, found while building: a source knows its skills by name
+    commit(pair, {"more/alpha/SKILL.md": UPSTREAM})
+    assert link_pair(run, alpha).code == OK
+    before = recorded(home)
+
+    result = run(
+        "add", "--path", str(alpha), "--from", "acme/pair/more/alpha", "--as", "other-alpha"
+    )
+
+    assert result.code == REFUSED
+    assert result.err == (
+        "'acme/pair' already holds a skill named 'alpha', from skills/alpha. Give this link "
+        "its own source with --name. Nothing was added.\n"
+    )
+    assert recorded(home) == before
+    assert not (home / "remixes" / "other-alpha").exists()
+
+
+def test_joining_a_compared_source_makes_moving_on_wait_for_a_new_status(
+    run: RunCli, pair: Path, alpha: Path, beta: Path, home: Path
+) -> None:  # OLI-511 AC-10 and AC-11
+    first = git(pair, "rev-parse", "HEAD")
+    assert link_pair(run, alpha).code == OK
+    second = moved_on(pair)
+    assert run("status").code == OK
+    assert run("rule", "alpha", "Next moves", "ignore", "--note", "mine is fine").code == OK
+
+    assert link_pair(run, beta).code == OK
+    waiting = run("advance", "acme/pair")
+    status = run("status").out.splitlines()
+
+    assert waiting.code == REFUSED
+    assert "No update cards are waiting for source 'acme/pair'." in waiting.err
+    assert sources.get(Manifest.load(home / "pile.toml"), "acme/pair").version == first
+    assert status[0] == f"acme/pair: version {first[:12]} to {second[:12]}, 2 update cards"
+    assert [line for line in status if not line.startswith("    ")] == [
+        status[0],
+        "  alpha, Next moves: changed upstream",
+        "  beta, Steps: changed upstream",
+        "  Changes that feed nothing of yours:",
+    ]
+    assert status[status.index("  alpha, Next moves: changed upstream") + 1] == (
+        "    Ruled: ignore."
+    )
+    assert status[-2:] == ["  Changes that feed nothing of yours:", "    README.md"]
+    assert run("rule", "beta", "Steps", "adopt", "--note", "take it").code == OK
+    assert run("advance", "acme/pair").code == OK
+    assert sources.get(Manifest.load(home / "pile.toml"), "acme/pair").version == second
+
+
+def test_a_join_that_fails_to_save_leaves_the_source_as_it_was(
+    run: RunCli,
+    pair: Path,
+    alpha: Path,
+    beta: Path,
+    home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # OLI-511 AC-12
+    assert link_pair(run, alpha).code == OK
+    moved_on(pair)
+    assert run("status").code == OK
+    before = (home / "pile.toml").read_bytes()
+    stored = sorted(p.parent.name for p in (home / "snapshots").rglob("SKILL.md"))
+
+    def save(self: Manifest) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Manifest, "save", save)
+
+    with pytest.raises(OSError, match="No space left"):
+        link_pair(run, beta)
+
+    assert (home / "pile.toml").read_bytes() == before
+    assert pending.get(Manifest.load(home / "pile.toml"), "acme/pair") is not None
+    assert not (home / "remixes" / "beta").exists()
+    assert sorted(p.parent.name for p in (home / "snapshots").rglob("SKILL.md")) == stored

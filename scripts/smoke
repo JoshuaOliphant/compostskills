@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Boot compostskills against a throwaway home with one skill: scan finds it, add snapshots it,
 # add owner/repo snapshots a skill from a local repo standing in for GitHub, remix and lineage
-# follow a remix, add --from links a loose edited copy to its upstream, status shows an update
+# follow a remix, add --from links a loose edited copy to its upstream (joining a source, and at an earlier version with --at), status shows an update
 # card, rule and advance settle it, install writes the remix into Claude Code, status --paths reads a compost pile.toml, diff reads one of its changes, and notice writes its NOTICE.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -85,4 +85,19 @@ grep -q "^+++ skills/smoke-remote/SKILL.md at version" <<<"$out" || { echo "smok
 HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet compostskills --manifest "$home/compost-pile.toml" notice
 grep -q "^- acme: https://github.com/acme/skills (MIT), from " "$home/NOTICE" || { echo "smoke: notice did not credit acme" >&2; exit 1; }
 HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet compostskills --manifest "$home/compost-pile.toml" notice --check || { echo "smoke: notice --check failed right after notice" >&2; exit 1; }
+# a copy that started at upstream's first version: joined to acme/skills, which is still at
+# that version, and linked again under a source of its own with --at; each gets its card
+mkdir -p "$home/behind/smoke-behind" "$home/behind/smoke-at"
+git -C "$upstream" show "$(git -C "$upstream" rev-list --max-parents=0 HEAD):skills/smoke-remote/SKILL.md" | tee "$home/behind/smoke-behind/SKILL.md" > "$home/behind/smoke-at/SKILL.md"
+first=$(git -C "$upstream" rev-list --max-parents=0 HEAD | cut -c1-12)
+out=$(cs add --path "$home/behind/smoke-behind" --from acme/skills/skills/smoke-remote)
+echo "$out"
+grep -q "^Joined 'acme/skills', which is at version $first:" <<<"$out" || { echo "smoke: add --from did not join acme/skills" >&2; exit 1; }
+out=$(cs add --path "$home/behind/smoke-at" --from acme/skills/skills/smoke-remote --name acme-at --at "$first")
+echo "$out"
+grep -q "^Added 'acme-at' from acme/skills at version $first," <<<"$out" || { echo "smoke: add --from --at did not link at the first version" >&2; exit 1; }
+out=$(cs status)
+echo "$out"
+grep -q "  smoke-behind, Steps: changed upstream" <<<"$out" || { echo "smoke: status showed no card for the joined copy" >&2; exit 1; }
+grep -q "  smoke-at, Steps: changed upstream" <<<"$out" || { echo "smoke: status showed no card for the copy linked with --at" >&2; exit 1; }
 echo "smoke: ok"

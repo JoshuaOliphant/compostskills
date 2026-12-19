@@ -13,6 +13,7 @@ import stat
 import subprocess
 import tempfile
 from collections.abc import Mapping
+from datetime import date
 from pathlib import Path
 
 from compostskills.errors import Refusal
@@ -243,6 +244,22 @@ class GitHubAdapter:
                 return []
         found = (self._commit_of(repo, copy, name) for name in said.split())
         return sorted({version for version in found if version is not None})
+
+    def version_on(self, repo: str, day: date) -> str | None:
+        """The newest version the repo had by the end of `day` (UTC); None when it had none yet.
+
+        Only the repo's main line of versions counts, so the answer is a state the repo itself
+        was in, never one that only a side line of work ever held. The copy is refreshed first.
+        """
+        copy = self._copy(repo, refresh=True)
+        try:
+            said = self._git(
+                repo, "-C", str(copy), "rev-list", "-1", "--first-parent",
+                f"--before={day.isoformat()}T23:59:59Z", "refs/remotes/origin/HEAD",
+            )  # fmt: skip
+        except _GitFailed:
+            raise UpstreamUnreachable(repo, "it has nothing in it yet") from None
+        return said.strip() or None
 
     def _commit_of(self, repo: str, copy: Path, name: str) -> str | None:
         """The version `name` stands for, a tag followed to what it tags; None if it is none."""

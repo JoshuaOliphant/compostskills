@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+A copy that is behind its upstream can be linked where it started. `add --path <folder> --from
+owner/repo/path --at <version or day>` links at an earlier upstream version, given as `status`
+shows it or as a day (the newest version on or before it), so the next `status` shows every
+update card since and `lineage` tells your edits from upstream's. A second skill linked from
+the same repo now joins the source already recorded for it, at that source's version, instead
+of being refused; `status` then reports the repo once. Joining a source that `status` has
+already compared makes `advance` wait for a new `status`.
+
 ## 0.2.0
 
 compost can drop `pile.py`'s drift tracking for compostskills. `status --paths --references`
