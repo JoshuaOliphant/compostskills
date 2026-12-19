@@ -16,8 +16,10 @@ plain `uv run` has pytest, ruff and pyright.
   echoes of input may be full length. Pick test inputs (skill names, headings) that aren't git
   words, and build a `Refusal` only where it is raised.
 - Sample skills, plugins and upstream repos used as input live in `tests/fixtures/`.
-  `tests/fixtures/repos.py` builds local git repos (`make_repo`, `commit`) that answer at
-  `file://<root>/owner/repo.git`; point `COMPOSTSKILLS_GITHUB_BASE` at `file://<root>`.
+  `tests/fixtures/repos.py` builds local git repos (`make_repo`, `commit`, each taking `when` to
+  date a version) that answer at `file://<root>/owner/repo.git`; point
+  `COMPOSTSKILLS_GITHUB_BASE` at `file://<root>`, with `FILE_UPSTREAMS` from `tests/conftest.py`
+  in the environment so git reads a file address on every git version (the `run` fixture sets both).
   `tests/fixtures/acme.py` holds the acme/skills repo that status and rulings tests share
   (`acme`, the skill texts, `moved` for a new upstream version, `status` to run it).
 - `tests/fixtures/compost/` holds compost's own `pile.toml`, `pile.py` (with `claude_config.py`,
@@ -60,7 +62,7 @@ plain `uv run` has pytest, ruff and pyright.
 Smoke command: `scripts/smoke`. It runs `compostskills scan` against a throwaway home holding one
 skill, then `compostskills add --path` on that skills folder, then `compostskills add acme/skills` against a
 local repo standing in for GitHub, then `compostskills remix` and `compostskills lineage` on the
-local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, then `compostskills rule` and `compostskills advance` on its card, then `compostskills install` of the remix into Claude Code, then `compostskills status --paths`, `diff` and `notice` on a compost-style `pile.toml`, and exits non-zero when a skill isn't listed, no snapshot is kept, lineage doesn't
+local skill, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, then `compostskills rule` and `compostskills advance` on its card, then `compostskills install` of the remix into Claude Code, then `compostskills status --paths`, `diff` and `notice` on a compost-style `pile.toml`, then `add --path --from` on two copies of the skill's first version (one joining the recorded source, one with `--at`) and a `status` that shows a card for each, and exits non-zero when a skill isn't listed, no snapshot is kept, lineage doesn't
 show an unchanged and an added section, status shows no card for the changed section, rule doesn't adopt it or advance doesn't leave the source up to date, the local source isn't shown as having no upstream to watch, the installed remix or its NOTICE is missing, `status --paths` doesn't map the change to its target, `diff` doesn't show it, or `notice` doesn't credit the source. Later slices extend it as commands land.
 
 | Feature | How to reach it | Expected result |
@@ -69,6 +71,8 @@ show an unchanged and an added section, status shows no card for the changed sec
 | add | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills add --path <folder>` | each skill listed with its snapshot id; `pile.toml` records the source |
 | add from GitHub | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add owner/repo` | each skill listed; the source records its version and license |
 | add --from | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add --path <edited copy> --from owner/repo/<path to skill>`, then `uv run compostskills lineage <folder name>` | the upstream skill listed with its snapshot id; a remix named for the folder, matching sections unchanged, the rest edited or yours |
+| add --from --at | the same with `--at <version, 12 characters or more>` or `--at <YYYY-MM-DD>`, on a copy of an earlier version, then `uv run compostskills status` | "Added '<source>' from owner/repo at version <that version>" (with "the newest on or before <day>" for a day); status shows a card for each section upstream changed since |
+| add --from, joining | a second `add --path <copy> --from owner/repo/<another skill>` with the same source name | "Joined '<source>', which is at version <v>:"; one source for the repo, the new skill's snapshot at that version; `advance` asks for a new `status` first |
 | status | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills status`, after a new version upstream | one update card per section a remix took that changed or was removed, and per section added upstream, edited or not and any code named; a ruled card shows its ruling; other changes inside a skill a remix came from (a part no remix took, whether SKILL.md can run) as one-line notes, naming code; changes elsewhere under "Changes that feed nothing of yours"; a local source as "no upstream to watch"; a source it can't check as one line on stderr, with exit 2 |
 | status --paths | `COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills --manifest <compost pile.toml> status --paths` | for each compost source with role `input`: the files changed since its pin, under each target they feed, then "Feeds nothing in compost:"; the same changes as `pile.py status`, with targets in name order and every unmapped file listed |
 | status --paths --references | `... uv run compostskills --manifest <compost pile.toml> status --paths --references` | the same, with each `reference` source after it in manifest order, labelled `(owner/repo, reference)`, its changes under "Feeds nothing in compost:" |

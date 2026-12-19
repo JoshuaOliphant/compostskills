@@ -22,6 +22,10 @@ class CliResult:
 
 RunCli = Callable[..., CliResult]
 
+# Fixture upstreams answer at file://. Some git versions refuse that address when git itself
+# asks for a version its kept copy lacks, which GitHub's https address never hits.
+FILE_UPSTREAMS = {"GIT_ALLOW_PROTOCOL": "file"}
+
 
 @pytest.fixture(autouse=True)
 def refusals_use_plain_words(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -89,6 +93,7 @@ def run(run_cli: RunCli, home: Path, upstreams: Path) -> RunCli:
             "COMPOSTSKILLS_HOME": str(home),
             "COMPOSTSKILLS_GITHUB_BASE": f"file://{upstreams}",
             "PATH": os.environ["PATH"],
+            **FILE_UPSTREAMS,
         }
         return run_cli(*argv, env=base | (env or {}))
 

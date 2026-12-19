@@ -29,21 +29,28 @@ _IDENTITY = {
 }
 
 
-def git(repo: Path, *args: str) -> str:
+def git(repo: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
     result = subprocess.run(
         ["git", "-C", str(repo), *args],
         capture_output=True,
         text=True,
         check=True,
-        env=os.environ | _IDENTITY,
+        env=os.environ | _IDENTITY | dict(env or {}),
     )
     return result.stdout.strip()
 
 
 def commit(
-    repo: Path, files: Mapping[str, str | bytes | None], *, executable: Set[str] = frozenset()
+    repo: Path,
+    files: Mapping[str, str | bytes | None],
+    *,
+    executable: Set[str] = frozenset(),
+    when: str | None = None,
 ) -> str:
-    """Write `files` into `repo` (None deletes one) and record them; returns the new version."""
+    """Write `files` into `repo` (None deletes one) and record them; returns the new version.
+
+    `when` dates the version, as `2026-11-20T12:00:00Z`; left out, it is dated now.
+    """
     for rel, content in files.items():
         path = repo / rel
         if content is None:
@@ -57,18 +64,24 @@ def commit(
         if rel in executable:
             path.chmod(0o755)
     git(repo, "add", "--all")
-    git(repo, "commit", "--quiet", "--allow-empty", "--message", "fixture")
+    dated = {} if when is None else {"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+    git(repo, "commit", "--quiet", "--allow-empty", "--message", "fixture", env=dated)
     return git(repo, "rev-parse", "HEAD")
 
 
 def make_repo(
-    root: Path, name: str, files: Mapping[str, str | bytes], *, executable: Set[str] = frozenset()
+    root: Path,
+    name: str,
+    files: Mapping[str, str | bytes],
+    *,
+    executable: Set[str] = frozenset(),
+    when: str | None = None,
 ) -> Path:
-    """A repo at `root/<name>.git` holding `files`, with one version recorded."""
+    """A repo at `root/<name>.git` holding `files`, with one version recorded, dated `when`."""
     repo = root / f"{name}.git"
     repo.mkdir(parents=True)
     git(repo, "init", "--quiet", "--initial-branch", "main")
     git(repo, "config", "uploadpack.allowFilter", "true")
     git(repo, "config", "uploadpack.allowAnySHA1InWant", "true")
-    commit(repo, files, executable=executable)
+    commit(repo, files, executable=executable, when=when)
     return repo

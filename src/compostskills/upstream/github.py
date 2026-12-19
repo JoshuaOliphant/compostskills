@@ -13,6 +13,7 @@ import stat
 import subprocess
 import tempfile
 from collections.abc import Mapping
+from datetime import date
 from pathlib import Path
 
 from compostskills.errors import Refusal
@@ -44,7 +45,7 @@ _REPO_ENV = frozenset(
 )
 _VERSION = re.compile(r"^[0-9a-f]{40}$")
 # A version as a person is shown it (12 characters) up to in full.
-_PREFIX = re.compile(r"^[0-9a-f]{12,40}$")
+VERSION_START = re.compile(r"^[0-9a-f]{12,40}$")
 NOT_FOUND = "it was not found, or this computer has no access to it"
 OFFLINE = "it could not be reached: check this computer's network connection"
 FAILED = "the download stopped part way; try again"
@@ -231,7 +232,7 @@ class GitHubAdapter:
 
         The copy is refreshed first, so a version newer than the last look is found.
         """
-        if not _PREFIX.match(given):
+        if not VERSION_START.match(given):
             raise UpstreamUnreachable(repo, f"'{given}' is not a version")
         copy = self._copy(repo, refresh=True)
         if _VERSION.match(given):
@@ -243,6 +244,22 @@ class GitHubAdapter:
                 return []
         found = (self._commit_of(repo, copy, name) for name in said.split())
         return sorted({version for version in found if version is not None})
+
+    def version_on(self, repo: str, day: date) -> str | None:
+        """The newest version the repo had by the end of `day` (UTC); None when it had none yet.
+
+        Only the repo's main line of versions counts, so the answer is a state the repo itself
+        was in, never one that only a side line of work ever held. The copy is refreshed first.
+        """
+        copy = self._copy(repo, refresh=True)
+        try:
+            said = self._git(
+                repo, "-C", str(copy), "rev-list", "-1", "--first-parent",
+                f"--before={day.isoformat()}T23:59:59Z", "refs/remotes/origin/HEAD",
+            )  # fmt: skip
+        except _GitFailed:
+            raise UpstreamUnreachable(repo, "it has nothing in it yet") from None
+        return said.strip() or None
 
     def _commit_of(self, repo: str, copy: Path, name: str) -> str | None:
         """The version `name` stands for, a tag followed to what it tags; None if it is none."""

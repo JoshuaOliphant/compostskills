@@ -11,7 +11,7 @@ import pytest
 
 from compostskills import paths
 from compostskills.upstream import UpstreamUnreachable, github
-from tests.conftest import RunCli
+from tests.conftest import FILE_UPSTREAMS, RunCli
 from tests.fixtures.compost_reference import load_pile_py
 from tests.fixtures.repos import MIT, commit, git, make_repo
 
@@ -328,7 +328,9 @@ def test_changed_paths_takes_only_full_versions(
 ) -> None:
     v1 = git(repo, "rev-parse", "HEAD")
     adapter = github.GitHubAdapter(
-        tmp_path / "cache", f"file://{upstreams}/", env={"PATH": os.environ["PATH"]}
+        tmp_path / "cache",
+        f"file://{upstreams}/",
+        env={"PATH": os.environ["PATH"]} | FILE_UPSTREAMS,
     )
 
     with pytest.raises(UpstreamUnreachable, match="is not a full version"):

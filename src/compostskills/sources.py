@@ -46,9 +46,13 @@ def get(m: Manifest, name: str) -> Source:
     raise Refusal(f"No source named '{name}'.")
 
 
+def taken(name: str) -> Refusal:
+    return Refusal(f"A source named '{name}' is already recorded. Choose another name.")
+
+
 def add(m: Manifest, s: Source) -> None:
     if any(existing.name == s.name for existing in all(m)):
-        raise Refusal(f"A source named '{s.name}' is already recorded. Choose another name.")
+        raise taken(s.name)
     m.append(TABLE, asdict(s))
 
 
