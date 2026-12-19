@@ -11,7 +11,7 @@ import pytest
 from compostskills.errors import REFUSED, Refusal
 from compostskills.fit import copies, preview
 from compostskills.fit.tasks import EXAMPLE
-from tests.conftest import CliResult, RunCli, make_skill
+from tests.conftest import CliResult, RunCli, make_skill, tree_state
 from tests.fixtures.acme import acme, ok, v
 from tests.fixtures.repos import commit, git
 
@@ -385,3 +385,16 @@ def test_section_mode_is_refused_until_it_is_built(made: Path, run: RunCli, tmp_
     result = fit(run, make_project(tmp_path), "--sections")
     assert result.code == REFUSED
     assert "Section mode isn't built yet." in result.err
+
+
+def test_checks_run_in_a_copy_and_leave_the_project_as_it_was(
+    made: Path, run: RunCli, tmp_path: Path
+) -> None:
+    """The safety fact: a person's checks and setup run only in throwaway copies."""
+    project = make_project(
+        tmp_path, 'setup = "touch set-up"\n' + task("t1", "touch touched; false")
+    )
+    (project / ".env").write_text("TOKEN=1\n")
+    before = tree_state(project)
+    assert fit(run, project).code == REFUSED
+    assert tree_state(project) == before
