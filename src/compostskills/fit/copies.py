@@ -29,14 +29,19 @@ def _git(env: Mapping[str, str], project: Path, *args: str) -> subprocess.Comple
     if exe is None:
         raise Refusal("A fit test needs git to copy the project, and git is not installed.")
     kept = {k: v for k, v in env.items() if k not in REPO_ENV}
-    return subprocess.run(
-        [exe, "-C", str(project), *EXACT, *args],
-        capture_output=True,
-        check=False,
-        env=kept | {"GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"},
-        stdin=subprocess.DEVNULL,
-        timeout=GIT_SECONDS,
-    )
+    try:
+        return subprocess.run(
+            [exe, "-C", str(project), *EXACT, *args],
+            capture_output=True,
+            check=False,
+            env=kept | {"GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"},
+            stdin=subprocess.DEVNULL,
+            timeout=GIT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        raise Refusal(
+            f"Reading {project}'s saved files took more than {GIT_SECONDS} seconds. No agent ran."
+        ) from None
 
 
 def version_of(env: Mapping[str, str], project: Path, start: str | None) -> str | None:
@@ -53,9 +58,18 @@ def fresh_copy(env: Mapping[str, str], project: Path, version: str) -> Iterator[
     try:
         archive = _git(env, project, "archive", "--format=tar", version)
         if archive.returncode != 0:
-            raise Refusal(f"The files of {project} at version {version[:12]} could not be read.")
+            raise Refusal(
+                f"The files of {project} at version {version[:12]} could not be read. No agent ran."
+            )
         with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
-            tar.extractall(folder, filter="data")
+            try:
+                tar.extractall(folder, filter="data")
+            except tarfile.FilterError as error:
+                where = error.tarinfo.name
+                raise Refusal(
+                    f"A clean copy of {project} can't be made: {where} is a link that leads "
+                    "outside the project, and a copy keeps everything inside it. No agent ran."
+                ) from None
         (folder / FILE).unlink(missing_ok=True)
         shutil.rmtree(folder / CHECKS, ignore_errors=True)
         yield folder

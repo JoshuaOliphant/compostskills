@@ -61,11 +61,11 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     )
     print(preview.text(plan), file=ctx.out)
     if not args.yes and not _confirmed(ctx, plan.runs):
-        print("Nothing ran.", file=ctx.out)
+        print("No runs started.", file=ctx.out)
         return REFUSED
     print(
         "Running isn't built yet: this version of compostskills stops after the preview. "
-        "Nothing ran.",
+        "No runs started.",
         file=ctx.err,
     )
     return REFUSED

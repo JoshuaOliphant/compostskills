@@ -146,7 +146,7 @@ def test_ac2_every_task_left_out_is_refused(made: Path, run: RunCli, tmp_path: P
         "No task is left to run:",
         f"  t1: {preview.ALREADY_PASSES}",
         f"  t2: {preview.ALREADY_PASSES}",
-        "Nothing ran.",
+        "No agent ran.",
     ]
     assert result.out == ""
 
@@ -252,6 +252,39 @@ def test_a_version_whose_files_cannot_be_read_is_refused(tmp_path: Path) -> None
         copies.fresh_copy(os.environ, project, "0" * 40).__enter__()
 
 
+def test_a_link_leading_out_of_the_project_is_refused(
+    made: Path, run: RunCli, tmp_path: Path
+) -> None:
+    project = make_project(tmp_path)
+    (project / "config").symlink_to("/etc/hostname")
+    commit(project, {})
+    result = fit(run, project)
+    assert result.code == REFUSED
+    assert f"A clean copy of {project} can't be made: config is a link" in result.err
+
+
+def test_reading_the_project_too_long_is_refused(
+    made: Path, run: RunCli, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(copies, "GIT_SECONDS", 0)
+    result = fit(run, make_project(tmp_path))
+    assert result.code == REFUSED
+    assert "saved files took more than 0 seconds" in result.err
+
+
+def test_a_remix_with_no_recorded_sections_is_refused(
+    made: Path, run: RunCli, tmp_path: Path, home: Path
+) -> None:
+    pile = home / "pile.toml"
+    text = pile.read_text()
+    start = text.index("[[compostskills.remix.lineage]]")
+    end = text.index("[[compostskills.remix]]", start)
+    pile.write_text(text[:start] + text[end:])
+    result = fit(run, make_project(tmp_path))
+    assert result.code == REFUSED
+    assert "Remix 'myx' records no sections it came from" in result.err
+
+
 def test_an_unknown_target_is_refused(made: Path, run: RunCli, tmp_path: Path) -> None:
     result = fit(run, make_project(tmp_path), target="nothing-here")
     assert result.code == REFUSED
@@ -281,7 +314,7 @@ def test_ac4_the_preview_comes_first(made: Path, run: RunCli, tmp_path: Path) ->
         "",
         "18 runs in all. Spending stops at $5.00.",
         "Start these 18 runs? [y/N] ",
-        "Nothing ran.",
+        "No runs started.",
     ]
     assert result.err == ""
 
@@ -353,12 +386,13 @@ def test_ac5_code_in_the_skill_is_named(run: RunCli, tmp_path: Path) -> None:
 def test_ac6_declining_runs_nothing(
     made: Path, run: RunCli, tmp_path: Path, home: Path, answer: str
 ) -> None:
-    before = (home / "pile.toml").read_bytes()
-    result = fit(run, make_project(tmp_path), answer=answer)
+    project = make_project(tmp_path)
+    before = tree_state(home)
+    result = fit(run, project, answer=answer)
     assert result.code == REFUSED
-    assert result.out.endswith("Nothing ran.\n")
+    assert result.out.endswith("No runs started.\n")
     assert result.err == ""
-    assert (home / "pile.toml").read_bytes() == before
+    assert tree_state(home) == before
 
 
 # AC-7: confirming without a prompt
@@ -378,7 +412,7 @@ def test_ac7_a_yes_goes_on_to_the_runs(
 ) -> None:
     result = fit(run, make_project(tmp_path), answer=answer)
     assert NOT_BUILT in result.err
-    assert "Nothing ran." not in result.out
+    assert "No runs started." not in result.out
 
 
 def test_section_mode_is_refused_until_it_is_built(made: Path, run: RunCli, tmp_path: Path) -> None:

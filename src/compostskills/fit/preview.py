@@ -1,7 +1,8 @@
-"""The plan of a fit test, shown before anything runs: its arms, its tasks, its runs and its cost
+"""The plan of a fit test, shown before any agent runs: its arms, its tasks, its runs and its cost
 ceiling, and any code in the skill the agent may run.
 
-A task whose check already passes on a clean copy is left out, since no arm could change it.
+To make the plan, each task's setup and check run once on a clean copy, and a task whose check
+already passes there is left out, since no arm could change it.
 """
 
 import stat
@@ -61,6 +62,11 @@ def arms_for(ctx: Context, target: str) -> list[Arm]:
     none = Arm("none", "no skill", None)
     for remix in remixes.all(m, ctx.home):
         if remix.name == target:
+            if not remix.origins:
+                raise Refusal(
+                    f"Remix '{remix.name}' records no sections it came from, so it has no "
+                    "upstream to try it against. No agent ran."
+                )
             # The snapshot the remix is recorded against: the one most of its sections came from.
             sid = Counter(o.snapshot for o in remix.origins).most_common(1)[0][0]
             upstream = Arm(
@@ -118,7 +124,7 @@ def _passes_already(
             raise Refusal(
                 f"The setup command in the tasks file failed in a clean copy of {project} at "
                 f"version {version[:12]}, so every run would fail. Fix it and try again. "
-                "Nothing ran."
+                "No agent ran."
             )
         copies.put_checks(copy, tasks_file, task)
         return copies.run_command(ctx.env, copy, task.check)
@@ -147,7 +153,7 @@ def plan(
             kept.append(task)
     if not kept:
         lines = "".join(f"\n  {task.name}: {why}" for task, why in dropped)
-        raise Refusal(f"No task is left to run:{lines}\nNothing ran.")
+        raise Refusal(f"No task is left to run:{lines}\nNo agent ran.")
     return Plan(
         target=target,
         project=project,
