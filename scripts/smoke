@@ -114,4 +114,8 @@ out=$(PATH="$PWD/tests/fixtures/fit/fake_claude:$PATH" FAKE_FIT_PLAN="$home/fit-
 echo "$out"
 grep -q "^  your remix smoke-mine$" <<<"$out" && grep -q "^6 runs in all. Spending stops at \$5.00.$" <<<"$out" || { echo "smoke: fit did not preview the remix's arms and runs" >&2; exit 1; }
 grep -q "Against no skill: helps$" <<<"$out" || { echo "smoke: fit did not give upstream its verdict" >&2; exit 1; }
+grep -q "^your remix smoke-mine against upstream: " <<<"$out" || { echo "smoke: fit did not weigh the remix against upstream" >&2; exit 1; }
+out=$(cs lineage smoke-mine)
+echo "$out"
+grep -q "^Last fit test, .*upstream against no skill: helps" <<<"$out" || { echo "smoke: lineage did not name the last fit test" >&2; exit 1; }
 echo "smoke: ok"

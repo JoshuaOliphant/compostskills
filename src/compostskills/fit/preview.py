@@ -28,6 +28,7 @@ class Arm:
     name: str  # "none", "upstream" or "remix"
     label: str  # how the preview and report show it
     skill_folder: Path | None  # what the agent gets as the skill; None for no skill
+    snapshot: SnapshotId | None = None  # the upstream arm's snapshot
 
 
 @dataclass(frozen=True)
@@ -79,7 +80,7 @@ def arms_for(ctx: Context, target: str) -> tuple[list[Arm], str]:
             taken = {o.snapshot for o in remix.origins}
             sid = max(taken, key=lambda s: order.index(s) if s in order else -1)
             upstream = Arm(
-                "upstream", _upstream_label(m, remix.skill, sid), store.get(sid, remix.skill)
+                "upstream", _upstream_label(m, remix.skill, sid), store.get(sid, remix.skill), sid
             )
             remixed = Arm("remix", f"your remix {remix.name}", remix.folder)
             return [none, upstream, remixed], remix.skill
@@ -91,7 +92,8 @@ def arms_for(ctx: Context, target: str) -> tuple[list[Arm], str]:
         )
     newest = taken[-1]
     folder = store.get(newest.id, target)
-    return [none, Arm("upstream", _upstream_label(m, target, newest.id), folder)], target
+    upstream = Arm("upstream", _upstream_label(m, target, newest.id), folder, newest.id)
+    return [none, upstream], target
 
 
 def _code_files(arms: list[Arm]) -> list[str]:

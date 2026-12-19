@@ -48,23 +48,38 @@ def tally(plan: Plan, runs: list[RunResult], arm: str, pending: list[tuple[str, 
     return Tally.of((t.name for t in plan.tasks), done, left)
 
 
+REMIX_VS_UPSTREAM = "remix against upstream"
+
+
+def comparisons(plan: Plan) -> dict[str, tuple[str, str]]:
+    """Each verdict the report gives, by name: every arm against no skill, and the remix against
+    upstream when there is a remix."""
+    names = [a.name for a in plan.arms]
+    pairs = {a: (a, BASE) for a in names if a != BASE}
+    if "remix" in names and "upstream" in names:
+        pairs[REMIX_VS_UPSTREAM] = ("remix", "upstream")
+    return pairs
+
+
 def verdicts_for(
     plan: Plan, runs: list[RunResult], pending: list[tuple[str, str]] | None = None
 ) -> dict[str, Verdict]:
-    """Each arm's verdict against no skill."""
-    base = tally(plan, runs, BASE, pending or [])
+    """Each verdict the report gives, by the name `comparisons` gives it."""
     return {
-        arm.name: verdicts.verdict(tally(plan, runs, arm.name, pending or []), base)
-        for arm in plan.arms
-        if arm.name != BASE
+        name: verdicts.verdict(
+            tally(plan, runs, arm, pending or []), tally(plan, runs, base, pending or [])
+        )
+        for name, (arm, base) in comparisons(plan).items()
     }
 
 
 def _settled(plan: Plan, runs: list[RunResult], pending: list[tuple[str, str]], arm: str) -> bool:
-    base = tally(plan, runs, BASE, pending)
-    others = [a.name for a in plan.arms if a.name != BASE]
-    weighed = others if arm == BASE else [arm]
-    return all(verdicts.settled(tally(plan, runs, a, pending), base) for a in weighed)
+    """Whether every verdict `arm`'s runs count toward is settled already."""
+    return all(
+        verdicts.settled(tally(plan, runs, a, pending), tally(plan, runs, b, pending))
+        for a, b in comparisons(plan).values()
+        if arm in (a, b)
+    )
 
 
 def _attempt(

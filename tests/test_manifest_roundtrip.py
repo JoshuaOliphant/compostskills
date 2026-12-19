@@ -283,3 +283,20 @@ def test_a_manifest_option_naming_a_folder_is_refused(run_cli: RunCli, tmp_path:
     assert result.code == REFUSED
     assert result.err.strip() == f"The manifest {folder} is not a file."
     assert list(folder.iterdir()) == []
+
+
+def test_a_fit_record_keeps_compost_untouched(
+    compost_pile_toml: Path, compost_pile_py: Path
+) -> None:  # OLI-537: a fit record in compost's own pile.toml
+    original = compost_pile_toml.read_text()
+    before = tomllib.loads(original)
+    m = Manifest.load(compost_pile_toml)
+    verdicts = {"upstream": "helps", "remix against upstream": "too close to call"}
+    m.append("fit", {"date": "2026-12-19", "remix": "myx", "verdicts": verdicts})
+    m.save()
+    saved = compost_pile_toml.read_text()
+    assert saved.startswith(original)
+    assert tomllib.loads(saved)["compostskills"]["fit"][0]["verdicts"] == verdicts
+    assert pile_py_loads(compost_pile_py, compost_pile_toml) == [
+        s["name"] for s in before["source"]
+    ]

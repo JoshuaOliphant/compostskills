@@ -56,7 +56,8 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   is refused and nothing changes.
 - `compostskills lineage <name>` lists each section of a remix as unchanged or edited (from the
   skill), yours, removed from your remix, or no longer in your remix (a heading you renamed,
-  keeping at least half of its text).
+  keeping at least half of its text). After a fit test of the remix, it ends with one line: the
+  last fit test's date, the upstream snapshot it tested, and each verdict.
 - `compostskills status` checks every source's upstream. For each section a remix took that
   changed upstream since the version you brought in, it shows an update card: upstream's change,
   whether you edited that section, and "Adds or changes code" naming any changed file that can
@@ -135,17 +136,19 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   run that ends on a model service error is run once more, and a run that still ends on an error
   counts as neither a pass nor a fail. Runs go round by round and stop as
   soon as no remaining run could change a verdict, so a clear answer costs fewer runs. The
-  report gives each arm's passes per task, cost and time, and its verdict against no skill:
+  report gives each arm's passes per task, cost and time, and its verdict against no skill (and,
+  for a remix, the remix against upstream by the same rule):
   helps (2 or more passes ahead, no task behind), hurts (2 or more behind), or too close to
   call, or not enough runs when the runs that counted can't settle it (runs the ceiling stopped,
   or that ended on an error, count as neither a pass nor a fail). A run that reports no cost is
   named, never counted as zero, and counts toward the ceiling as all it was allowed to spend.
   Spending stops at the ceiling (exit 2), and a failed sign-in stops every run (exit 1). `--json` prints the report as
-  one JSON document.
+  one JSON document. Every fit test that ran keeps its full report in `fits/`, named by date,
+  and a record in `pile.toml` that `lineage` reads.
 
 Everything compostskills keeps lives in `~/.compostskills`, or in the folder `COMPOSTSKILLS_HOME`
 names: snapshots in `snapshots/`, downloaded repos in `cache/upstream/`, remixes in `remixes/`,
-and each source, the snapshots taken from it, each remix's lineage and each install in `pile.toml`, under its
+fit reports in `fits/`, and each source, the snapshots taken from it, each remix's lineage, each install and each fit test in `pile.toml`, under its
 `[compostskills]` table. Anything else in `pile.toml` (compost's own settings) is left as it was.
 
 `compostskills --manifest <path> <command>` uses another `pile.toml`, such as compost's own,

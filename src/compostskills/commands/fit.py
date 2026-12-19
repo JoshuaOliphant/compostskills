@@ -5,9 +5,10 @@ import argparse
 import math
 from pathlib import Path
 
+from compostskills import manifest
 from compostskills.context import Context
 from compostskills.errors import OK, PARTIAL, REFUSED
-from compostskills.fit import preview, schedule, tasks
+from compostskills.fit import preview, record, schedule, tasks
 from compostskills.fit.report import FitReport
 from compostskills.fit.runner import RunResult
 
@@ -86,4 +87,6 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     print(report.to_json() if args.json else report.to_text(), file=ctx.out)
     if outcome.stopped == schedule.SIGNED_OUT:
         return REFUSED
+    kept = record.save(ctx, manifest.open(ctx), report, tasks_file.content_id)
+    print(f"The full report is kept at {kept}.", file=shown)
     return PARTIAL if outcome.stopped in (schedule.CEILING, schedule.CEILING_UNKNOWN) else OK
