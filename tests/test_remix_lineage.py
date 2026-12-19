@@ -501,6 +501,24 @@ def test_a_gone_heading_is_a_rename_only_when_its_text_stayed(
     assert shown(run)[4:6] == [f"  Next moves: from x, {gone}", "  Later: yours"]
 
 
+@pytest.mark.parametrize(
+    ("text", "gone"),
+    [
+        pytest.param("one two five six\n", "no longer in your remix", id="half-kept"),
+        pytest.param("one five six seven\n", "removed from your remix", id="under-half-kept"),
+    ],
+)
+def test_a_rename_keeps_at_least_half_of_the_words(
+    run: RunCli, tmp_path: Path, home: Path, text: str, gone: str
+) -> None:  # OLI-516 AC-6, at the threshold
+    make_skill(tmp_path / "four", "u", "# A\none two three four\n# B\nb\n")
+    assert run("add", "--path", str(tmp_path / "four")).code == OK
+    assert run("remix", "u", "--as", "mine").code == OK
+    edit(home / "remixes" / "mine" / "SKILL.md", "# A\none two three four\n", f"# Y\n{text}")
+
+    assert shown(run)[2:4] == [f"  A: from u, {gone}", "  Y: yours"]
+
+
 def test_a_heading_with_no_text_counts_as_renamed_by_one_of_yours_in_its_place(
     run: RunCli, tmp_path: Path, home: Path
 ) -> None:  # OLI-516: nothing under the heading, so nothing to have kept
