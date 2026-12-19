@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 When the computer stops a command, such as a folder you can't write or a full disk, the command
 now says what it couldn't use and why in one line and exits 1, instead of printing a Python
