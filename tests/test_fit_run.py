@@ -354,11 +354,14 @@ def test_ac15_json_holds_every_run_and_nothing_else(
     data = json.loads(result.out)
     assert [(r["arm"], r["task"], r["repeat"], r["result"]) for r in data["runs"]] == [
         ("none", "t1", 1, "fail"), ("upstream", "t1", 1, "pass"), ("remix", "t1", 1, "fail"),
-        ("none", "t1", 2, "fail"), ("upstream", "t1", 2, "pass"), ("remix", "t1", 2, "not run"),
+        ("none", "t1", 2, "fail"), ("upstream", "t1", 2, "pass"), ("remix", "t1", 2, "fail"),
     ]  # fmt: skip
-    assert all(r["cost_usd"] == 0.1 for r in data["runs"][:5])
-    assert data["runs"][5]["why"] == "the verdict was already settled"
-    assert data["verdicts"] == {"upstream": "helps", "remix": "too close to call"}
+    assert all(r["cost_usd"] == 0.1 for r in data["runs"])
+    assert data["verdicts"] == {
+        "upstream": "helps",
+        "remix": "too close to call",
+        "remix against upstream": "hurts",  # why the remix's second run still ran
+    }
     assert data["model"] == "example-model"
     assert "Fit test of myx" in result.err
 

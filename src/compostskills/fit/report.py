@@ -1,12 +1,13 @@
-"""The fit report: each arm's passes per task, its cost and time, and its verdict against no skill,
-as text a person reads or as one JSON document."""
+"""The fit report: each arm's passes per task, its cost and time, its verdict against no skill,
+and the remix against upstream when there is one, as text a person reads or as one JSON
+document."""
 
 import json
 from dataclasses import dataclass
 
 from compostskills.fit.preview import Plan
 from compostskills.fit.runner import RunResult
-from compostskills.fit.schedule import BASE
+from compostskills.fit.schedule import BASE, REMIX_VS_UPSTREAM
 
 MARGIN_NOTE = (
     "A verdict needs a difference of at least 2 passes; with {n} runs per task it catches only "
@@ -64,6 +65,9 @@ class FitReport:
                 errors = sum(r.outcome == "error" for r in runs)
                 line = f"  {task.name}: {sum(r.outcome == 'pass' for r in runs)} of {len(runs)}"
                 lines.append(line + (f" ({errors} stopped on an error)" if errors else ""))
+        if REMIX_VS_UPSTREAM in self.verdicts:
+            remix = next(a.label for a in p.arms if a.name == "remix")
+            lines += ["", f"{remix} against upstream: {self.verdicts[REMIX_VS_UPSTREAM]}"]
         lines += ["", MARGIN_NOTE.format(n=p.repeats)]
         skipped = [r for r in self.runs if r.outcome == "not run"]
         if skipped:
