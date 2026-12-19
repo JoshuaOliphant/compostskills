@@ -78,7 +78,8 @@ class FitReport:
             lines += [f"  {self._run_name(r)}" for r in self.unknown_cost]
         spent = f"Spent {_money(self.spent_usd)} of the {_money(p.ceiling_usd)} ceiling"
         if self.unknown_cost:
-            spent += f", not counting {len(self.unknown_cost)} runs of unknown cost"
+            n = len(self.unknown_cost)
+            spent += f", not counting {n} run{'' if n == 1 else 's'} of unknown cost"
         lines += ["", spent + "."]
         return "\n".join(lines)
 

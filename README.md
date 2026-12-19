@@ -129,14 +129,16 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   Each run is your own Claude Code (`claude -p`) working one task in a fresh copy, with that arm's
   skill or none, and nothing personal: a fresh home and settings folder for every run (your login
   is copied in for the run and removed after), no personal skills, plugins, settings or tool
-  servers, reads and writes kept to the copy, and its shell sandboxed with no network, or not
-  started at all where Claude Code has no sandbox. The task's check command decides each run; a
+  servers, reads and writes kept to the copy, and its shell sandboxed with no network and no
+  reading of your Claude settings, compostskills' own folder, your project or the usual places
+  sign-in secrets are kept, or not started at all where Claude Code has no sandbox. The task's check command decides each run; a
   run that ends on a model service error is run once more, and a run that still ends on an error
   counts as neither a pass nor a fail. Runs go round by round and stop as
   soon as no remaining run could change a verdict, so a clear answer costs fewer runs. The
   report gives each arm's passes per task, cost and time, and its verdict against no skill:
   helps (2 or more passes ahead, no task behind), hurts (2 or more behind), or too close to
-  call, or not enough runs when the ceiling stopped them first. A run that reports no cost is
+  call, or not enough runs when the runs that counted can't settle it (runs the ceiling stopped,
+  or that ended on an error, count as neither a pass nor a fail). A run that reports no cost is
   named, never counted as zero, and counts toward the ceiling as all it was allowed to spend.
   Spending stops at the ceiling (exit 2), and a failed sign-in stops every run (exit 1). `--json` prints the report as
   one JSON document.

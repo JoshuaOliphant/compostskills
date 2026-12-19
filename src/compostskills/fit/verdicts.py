@@ -2,7 +2,8 @@
 
 The rule: "helps" needs at least 2 more passes than the base in total and no task with fewer
 passes than the base; "hurts" needs at least 2 fewer; anything else is too close to call. Errors
-and runs that didn't happen count as neither a pass nor a fail.
+and runs that didn't happen count as neither a pass nor a fail: they are runs whose outcome is
+unknown, and when the runs that did count can't settle the verdict, it is "not enough runs".
 
 A verdict is settled when no outcome of the runs still to come could change it. The fit test
 stops running an arm once its verdict is settled, which is what keeps a fit test cheap.
@@ -49,6 +50,7 @@ def settled(arm: Tally, base: Tally) -> Verdict | None:
 
 
 def verdict(arm: Tally, base: Tally) -> Verdict:
-    """The verdict now. With no runs left it always is one; with runs left over (the ceiling
-    stopped them) it is the settled verdict when there is one, and "not enough runs" when not."""
+    """The verdict now. With every run counted it always is one. When runs are left uncounted
+    (the ceiling or a sign-in stopped them, or they ended on an error) it is the settled verdict
+    when there is one, and "not enough runs" when the runs that counted can't settle it."""
     return settled(arm, base) or "not enough runs"

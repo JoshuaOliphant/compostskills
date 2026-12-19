@@ -6,14 +6,15 @@ import json
 import os
 import subprocess
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from compostskills.errors import OK, PARTIAL, REFUSED
-from compostskills.fit import runner
+from compostskills.fit import runner, schedule
+from compostskills.fit.runner import RunResult
 from tests.conftest import CliResult, RunCli, tree_state
 from tests.fixtures.acme import acme
 from tests.fixtures.repos import commit, git
@@ -173,7 +174,10 @@ def test_ac9_each_arm_gets_its_own_skill_and_nothing_personal(
         assert call["settings"]["sandbox"]["failIfUnavailable"] is True
         assert call["settings"]["sandbox"]["network"]["allowedDomains"] == []
         shell = call["settings"]["sandbox"]["filesystem"]
-        assert {str(user_home), str(user_home / ".claude"), str(project)} <= set(shell["denyRead"])
+        private = {str(user_home / ".claude"), str(user_home / ".ssh"), str(project)}
+        assert private <= set(shell["denyRead"])
+        assert str(Path(call["config"])) in shell["denyRead"]  # the copied sign-in too
+        assert str(user_home) not in shell["denyRead"]  # toolchains under home still run
         assert call["cwd"] in shell["allowRead"] and call["cwd"] in shell["allowWrite"]
         assert call["prompt"] == "Do t1."
 
@@ -282,7 +286,7 @@ def test_ac13_a_run_that_reports_no_cost_is_named_and_counted_as_all_it_could_sp
     assert "1 of 1 runs passed, $0.00 and 1 of unknown cost, 0s." in text
     assert "Cost unknown (a try reported none, so the totals leave it out):" in text
     assert ", t1, run 1\n" in text
-    assert "Spent $0.10 of the $5.00 ceiling, not counting 1 runs of unknown cost." in text
+    assert "Spent $0.10 of the $5.00 ceiling, not counting 1 run of unknown cost." in text
     assert "Stopped early: the cost ceiling was reached, counting a run that reported" in text
     assert len(fake.calls()) == 2  # no skill, then upstream; the remix never started
 
@@ -457,3 +461,20 @@ def test_whatever_the_agent_left_running_is_stopped_when_it_finishes(
     go(run, one_task(tmp_path), fake, upstream=["linger"])
     time.sleep(1.5)
     assert not Path(str(fake.root / "log.jsonl") + ".lingered").exists()
+
+
+def test_a_retried_run_adds_both_tries_time_and_keeps_a_cost_either_reported() -> None:
+    first = RunResult("upstream", "t1", 1, "error", None, 1.2, retry=True)
+    second = RunResult("upstream", "t1", 1, "pass", 0.25, 0.5)
+    merged = schedule._merged(first, second)
+    assert (merged.outcome, merged.cost_usd, merged.seconds) == ("pass", 0.25, 1.7)
+    neither = schedule._merged(first, replace(second, cost_usd=None))
+    assert neither.cost_usd is None
+
+
+def test_a_sign_in_failure_on_the_retry_keeps_the_first_tries_cost(
+    remix_marked: Path, run: RunCli, tmp_path: Path, fake: Fake
+) -> None:
+    result = go(run, one_task(tmp_path), fake, "--json", none=["error@0.30", "signed-out"])
+    runs = json.loads(result.out)["runs"]
+    assert runs[0]["cost_usd"] == 0.3 and runs[0]["why"].startswith("the agent couldn't sign in")

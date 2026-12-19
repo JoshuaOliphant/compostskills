@@ -125,13 +125,16 @@ def run_all(
             on_run(i + 1, len(order), runs[-1])
             continue
         task = by_name[task_name]
+        first = None
         try:
-            result = attempt(arm, task, repeat)
+            result = first = attempt(arm, task, repeat)
             if result.retry and charged < plan.ceiling_usd:  # once more, in a new copy
-                result = _merged(result, attempt(arm, task, repeat))
+                result = _merged(first, attempt(arm, task, repeat))
         except runner.SignedOut:
-            result = RunResult(arm.name, task.name, repeat, "error", 0.0, 0.0, why=SIGNED_OUT)
             stopped = SIGNED_OUT
+            result = RunResult(arm.name, task.name, repeat, "error", 0.0, 0.0, why=SIGNED_OUT)
+            if first is not None:
+                result = _merged(first, result)
         runs.append(result)
         on_run(i + 1, len(order), result)
     slots = {(t.arm, t.task, t.repeat) for t in tries if t.cost_usd is None}

@@ -20,7 +20,7 @@ People bring in agent skills from many places, make their own versions, see what
 - **Task**: a prompt for the agent and a check command whose exit code says whether the work is done, kept in the project's tasks file.
 - **Arm**: what the agent gets as the skill in a run: no skill, the upstream snapshot, or the person's remix.
 - **Fit report**: a fit test's passes, cost and time per arm and task, and each arm's verdict.
-- **Verdict**: helps, hurts or too close to call, for an arm against the one it is compared with; "not enough runs" when the ceiling stopped the runs before the verdict was settled.
+- **Verdict**: helps, hurts or too close to call, for an arm against the one it is compared with; "not enough runs" when the runs that counted (not stopped early, not ended on an error) can't settle it.
 
 Avoid in anything a user reads: commit, branch, merge, rebase, SHA, HEAD, clone, pin. Say "version".
 

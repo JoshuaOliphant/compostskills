@@ -31,6 +31,13 @@ TOOLS = "Read,Edit,Write,Glob,Grep,Bash,Skill"
 MAX_TURNS = 30
 AGENT_SECONDS = 20 * 60
 CREDENTIALS = ".credentials.json"
+# What under the person's home the agent's shell may not read: sign-in secrets, and every place
+# their own skills or compostskills' copies of them live. The rest of home stays readable, so the
+# toolchains a project's own commands run (uv, nvm, cargo and the like) still work.
+PRIVATE_IN_HOME = (
+    ".ssh", ".aws", ".gnupg", ".config/gh", ".netrc", ".git-credentials", ".docker", ".kube",
+    ".npmrc", ".pypirc", ".agents",
+)  # fmt: skip
 SIGNED_OUT = "authentication_failed"
 BUDGET_SPENT = "error_max_budget_usd"
 
@@ -64,7 +71,7 @@ class SignedOut(Exception):
 class _Agent:
     finished: bool = False  # the agent ended on its own terms, not on a model service error
     signed_out: bool = False
-    retry: bool = False  # it stopped on the model service, so one more try may go through
+    retry: bool = False  # the model service stopped it, so one more try may go through
     cost_usd: float | None = None
     model: str | None = None
     files_read: list[str] = field(default_factory=list)
@@ -149,7 +156,7 @@ def _skill_file(path: object, skill: Path | None) -> str | None:
 
 
 def _read(stream: Path, skill: Path | None) -> _Agent:
-    agent = _Agent(why="the agent stopped without a result", retry=True)
+    agent = _Agent(why="the agent stopped without a result")
     for message in _messages(stream):
         kind = message.get("type")
         if kind == "system" and message.get("subtype") == "init":
@@ -214,7 +221,13 @@ def _agent(
         env = _child_env(ctx, root)
         plugin = _skill_plugin(root, arm, name)
         settings = root / "settings.json"
-        private = [ctx.user_home, _real_config(ctx), *project]
+        private = [
+            *(ctx.user_home / p for p in PRIVATE_IN_HOME),
+            _real_config(ctx),
+            ctx.home,
+            root / "config",
+            *project,
+        ]
         settings.write_text(json.dumps(_settings(copy, root, private)))
         prompt = root / "prompt.txt"
         prompt.write_text(task.prompt, encoding="utf-8")
