@@ -2,6 +2,7 @@
 runs and the cost ceiling, and the confirm step (OLI-533 AC-1 to AC-7, built in OLI-535)."""
 
 import os
+import subprocess
 import time
 import tomllib
 from collections.abc import Callable
@@ -287,15 +288,60 @@ def test_a_remix_with_no_recorded_sections_is_refused(
     assert "Remix 'myx' records no sections it came from" in result.err
 
 
-def test_a_git_that_cannot_read_the_project_is_refused(
+def test_a_git_too_old_for_the_copy_settings_is_refused_in_plain_words(
     made: Path, run: RunCli, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """An option this git doesn't know, as a git older than 2.40 says of the copy settings."""
     monkeypatch.setattr(copies, "EXACT", [*copies.EXACT, "--no-such-option"])
     result = fit(run, make_project(tmp_path))
     assert result.code == REFUSED
-    assert "git couldn't read" in result.err
-    assert "no-such-option" in result.err
-    assert "holds no saved versions" not in result.err
+    assert "this git is too old, and a fit test needs git 2.40 or newer" in result.err
+    assert "no-such-option" not in result.err
+
+
+@pytest.mark.parametrize(
+    ("said", "why"),
+    [
+        pytest.param(
+            "fatal: detected dubious ownership in repository at '/srv/app'\n",
+            "another user owns the folder",
+            id="owned-by-another-user",
+        ),
+        pytest.param("fatal: something else\n", "check that git can read the folder", id="other"),
+    ],
+)
+def test_other_git_failures_are_named_in_plain_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, said: str, why: str
+) -> None:
+    """git's own words never reach the person: they can hold words and full versions."""
+
+    def refused(env: object, project: Path, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.CompletedProcess(["git"], 128, b"", said.encode())
+
+    monkeypatch.setattr(copies, "_git", refused)
+    with pytest.raises(Refusal) as refusal:
+        copies.version_of(os.environ, tmp_path, None)
+    assert why in refusal.value.message
+    assert "fatal" not in refusal.value.message
+
+
+def test_an_interrupted_check_stops_everything_it_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The person's Ctrl-C ends the check's whole process group, not only compostskills."""
+    real_wait = subprocess.Popen.wait
+
+    def interrupted(self: subprocess.Popen, timeout: float | None = None) -> int:
+        if timeout is not None:
+            raise KeyboardInterrupt
+        return real_wait(self)
+
+    monkeypatch.setattr(subprocess.Popen, "wait", interrupted)
+    marker = tmp_path / "still-running"
+    with pytest.raises(KeyboardInterrupt):
+        copies.run_command(os.environ, tmp_path, f"(sleep 1; touch {marker}) & sleep 5")
+    time.sleep(1.5)
+    assert not marker.exists()
 
 
 def test_checks_never_see_git_settings_that_point_at_another_repo(

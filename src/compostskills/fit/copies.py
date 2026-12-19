@@ -53,14 +53,23 @@ def version_of(env: Mapping[str, str], project: Path, start: str | None) -> str 
     found = _git(env, project, "rev-parse", "--verify", "--quiet", "--end-of-options", wanted)
     if found.returncode == 0:
         return found.stdout.decode().strip()
-    said = found.stderr.decode(errors="replace").strip()
-    if found.returncode == 1 and not said or "not a git repository" in said:
+    said = found.stderr.decode(errors="replace")
+    if found.returncode == 1 and not said.strip() or "not a git repository" in said:
         return None  # no such version, or no history at all
-    first = (said or f"it stopped with code {found.returncode}").splitlines()[0]
-    raise Refusal(
-        f"git couldn't read {project}'s saved versions ({first}). A fit test needs git 2.40 or "
-        "newer. No agent ran."
-    )
+    raise Refusal(f"git couldn't read {project}'s saved versions: {_why(said)}. No agent ran.")
+
+
+def _why(said: str) -> str:
+    """What git's complaint means for the person, in plain words; git's own text can hold words
+    and versions they shouldn't have to read."""
+    if "unknown option" in said:
+        return "this git is too old, and a fit test needs git 2.40 or newer"
+    if "dubious ownership" in said:
+        return (
+            "another user owns the folder, so git won't read it until git's safe.directory "
+            "setting allows it"
+        )
+    return "check that git can read the folder, then try again"
 
 
 @contextmanager
@@ -117,7 +126,14 @@ def run_command(env: Mapping[str, str], copy: Path, command: str) -> bool:
     try:
         return process.wait(timeout=COMMAND_SECONDS) == 0
     except subprocess.TimeoutExpired:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
-        process.wait()
+        _stop(process)
         return False
+    except BaseException:  # an interrupt from the person: nothing it started may outlive it
+        _stop(process)
+        raise
+
+
+def _stop(process: subprocess.Popen) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
