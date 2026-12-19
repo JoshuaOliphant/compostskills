@@ -6,8 +6,11 @@ project's history is sent. The tasks file and the checks folder are taken out of
 `put_checks` puts a task's own checks in only once the work they judge is done.
 """
 
+import contextlib
 import io
+import os
 import shutil
+import signal
 import subprocess
 import tarfile
 import tempfile
@@ -48,7 +51,16 @@ def version_of(env: Mapping[str, str], project: Path, start: str | None) -> str 
     """The full version `start` names in the project's history (its newest when None), or None."""
     wanted = f"{start or 'HEAD'}^{{commit}}"
     found = _git(env, project, "rev-parse", "--verify", "--quiet", "--end-of-options", wanted)
-    return found.stdout.decode().strip() if found.returncode == 0 else None
+    if found.returncode == 0:
+        return found.stdout.decode().strip()
+    said = found.stderr.decode(errors="replace").strip()
+    if found.returncode == 1 and not said or "not a git repository" in said:
+        return None  # no such version, or no history at all
+    first = (said or f"it stopped with code {found.returncode}").splitlines()[0]
+    raise Refusal(
+        f"git couldn't read {project}'s saved versions ({first}). A fit test needs git 2.40 or "
+        "newer. No agent ran."
+    )
 
 
 @contextmanager
@@ -67,8 +79,9 @@ def fresh_copy(env: Mapping[str, str], project: Path, version: str) -> Iterator[
             except tarfile.FilterError as error:
                 where = error.tarinfo.name
                 raise Refusal(
-                    f"A clean copy of {project} can't be made: {where} is a link that leads "
-                    "outside the project, and a copy keeps everything inside it. No agent ran."
+                    f"A clean copy of {project} can't be made: {where} is a link a copy can't "
+                    "keep (it leads outside the project, or names its target by a full path). "
+                    "No agent ran."
                 ) from None
         (folder / FILE).unlink(missing_ok=True)
         shutil.rmtree(folder / CHECKS, ignore_errors=True)
@@ -88,19 +101,23 @@ def put_checks(copy: Path, tasks_file: TasksFile, task: Task) -> None:
 
 def run_command(env: Mapping[str, str], copy: Path, command: str) -> bool:
     """Whether a person's own setup or check command succeeds in the copy, within the time
-    allowed. Its output is kept from the screen."""
+    allowed. Its output is kept from the screen. The command runs in a process group of its own,
+    so everything it started stops with it when time runs out."""
+    kept = {k: v for k, v in env.items() if k not in REPO_ENV}
+    process = subprocess.Popen(
+        command,
+        shell=True,
+        cwd=copy,
+        env=kept,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
     try:
-        done = subprocess.run(
-            command,
-            shell=True,
-            cwd=copy,
-            env=dict(env),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=COMMAND_SECONDS,
-            check=False,
-        )
+        return process.wait(timeout=COMMAND_SECONDS) == 0
     except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
         return False
-    return done.returncode == 0

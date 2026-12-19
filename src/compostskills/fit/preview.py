@@ -6,7 +6,6 @@ already passes there is left out, since no arm could change it.
 """
 
 import stat
-from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,7 +48,12 @@ class Plan:
 
 
 def _upstream_label(m: manifest.Manifest, skill: str, sid: SnapshotId) -> str:
-    record = next(r for r in snapshots.for_skill(m, skill) if r.id == sid)
+    record = next((r for r in snapshots.for_skill(m, skill) if r.id == sid), None)
+    if record is None:
+        raise Refusal(
+            f"The manifest {m.path} has no record of the snapshot of {skill} that a remix came "
+            "from. Nothing ran."
+        )
     if record.version:
         return f"upstream {skill}, version {record.version[:12]}"
     return f"upstream {skill}, as brought in from {record.source}"
@@ -67,8 +71,11 @@ def arms_for(ctx: Context, target: str) -> list[Arm]:
                     f"Remix '{remix.name}' records no sections it came from, so it has no "
                     "upstream to try it against. No agent ran."
                 )
-            # The snapshot the remix is recorded against: the one most of its sections came from.
-            sid = Counter(o.snapshot for o in remix.origins).most_common(1)[0][0]
+            # The snapshot the remix is recorded against: the newest its sections came from, since
+            # advance moves only the sections upstream changed.
+            order = [r.id for r in snapshots.for_skill(m, remix.skill)]
+            taken = {o.snapshot for o in remix.origins}
+            sid = max(taken, key=lambda s: order.index(s) if s in order else -1)
             upstream = Arm(
                 "upstream", _upstream_label(m, remix.skill, sid), store.get(sid, remix.skill)
             )

@@ -2,6 +2,7 @@
 upstream, after a preview of what will run and what it may cost."""
 
 import argparse
+import math
 from pathlib import Path
 
 from compostskills.context import Context
@@ -14,8 +15,8 @@ def _ceiling(value: str) -> float:
         dollars = float(value)
     except ValueError:
         dollars = 0.0
-    if not dollars > 0:
-        raise argparse.ArgumentTypeError(f"'{value}' isn't an amount of dollars above 0")
+    if not (math.isfinite(dollars) and dollars >= 0.01):
+        raise argparse.ArgumentTypeError(f"'{value}' isn't an amount of dollars, a cent or more")
     return dollars
 
 

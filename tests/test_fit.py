@@ -2,17 +2,19 @@
 runs and the cost ceiling, and the confirm step (OLI-533 AC-1 to AC-7, built in OLI-535)."""
 
 import os
+import time
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import tomlkit
 
 from compostskills.errors import REFUSED, Refusal
 from compostskills.fit import copies, preview
 from compostskills.fit.tasks import EXAMPLE
 from tests.conftest import CliResult, RunCli, make_skill, tree_state
-from tests.fixtures.acme import acme, ok, v
+from tests.fixtures.acme import SKILL_X, acme, ok, v
 from tests.fixtures.repos import commit, git
 
 NOT_BUILT = "Running isn't built yet: this version of compostskills stops after the preview."
@@ -285,6 +287,71 @@ def test_a_remix_with_no_recorded_sections_is_refused(
     assert "Remix 'myx' records no sections it came from" in result.err
 
 
+def test_a_git_that_cannot_read_the_project_is_refused(
+    made: Path, run: RunCli, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(copies, "EXACT", [*copies.EXACT, "--no-such-option"])
+    result = fit(run, make_project(tmp_path))
+    assert result.code == REFUSED
+    assert "git couldn't read" in result.err
+    assert "no-such-option" in result.err
+    assert "holds no saved versions" not in result.err
+
+
+def test_checks_never_see_git_settings_that_point_at_another_repo(
+    made: Path, run: RunCli, tmp_path: Path
+) -> None:
+    project = make_project(tmp_path, FAILING + task("t0", 'test -z \\"$GIT_DIR$GIT_WORK_TREE\\"'))
+    env = {"GIT_DIR": str(project / ".git"), "GIT_WORK_TREE": str(project)}
+    lines = run("fit", "myx", "--project", str(project), env=env).out.splitlines()
+    assert f"  t0: {preview.ALREADY_PASSES}" in lines
+
+
+def test_a_check_out_of_time_stops_everything_it_started(
+    made: Path, run: RunCli, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(copies, "COMMAND_SECONDS", 0.5)
+    marker = tmp_path / "still-running"
+    project = make_project(tmp_path, FAILING + task("t0", f"(sleep 1.5; touch {marker}) & sleep 5"))
+    assert "  t0" in fit(run, project).out.splitlines()
+    time.sleep(2)
+    assert not marker.exists()
+
+
+def test_a_remix_whose_snapshot_has_no_record_is_refused(
+    made: Path, run: RunCli, tmp_path: Path, home: Path
+) -> None:
+    pile = home / "pile.toml"
+    doc = tomlkit.parse(pile.read_text())
+    doc["compostskills"]["snapshot"] = [
+        s for s in doc["compostskills"]["snapshot"] if s["skill"] != "x"
+    ]
+    pile.write_text(tomlkit.dumps(doc))
+    result = fit(run, make_project(tmp_path))
+    assert result.code == REFUSED
+    assert "has no record of the snapshot of x that a remix came from" in result.err
+
+
+def test_the_upstream_arm_is_the_newest_snapshot_the_remix_came_from(
+    made: Path, run: RunCli, tmp_path: Path, home: Path
+) -> None:
+    """A remix whose sections came from two versions is tried against the newer one, even when
+    most of its sections came from the older."""
+    v2 = commit(made, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it well.")})
+    ok(run, "status")
+    ok(run, "rule", "myx", "Steps", "adopt", "--note", "take it")
+    ok(run, "advance", "acme/skills")
+    pile = home / "pile.toml"
+    doc = tomlkit.parse(pile.read_text())
+    older = next(s["id"] for s in doc["compostskills"]["snapshot"] if s["skill"] == "x")
+    myx = next(r for r in doc["compostskills"]["remix"] if r["name"] == "myx")
+    for origin in myx["lineage"][1:]:
+        origin["snapshot"] = older
+    pile.write_text(tomlkit.dumps(doc))
+    lines = fit(run, make_project(tmp_path)).out.splitlines()
+    assert f"  upstream x, version {v2[:12]}" in lines
+
+
 def test_an_unknown_target_is_refused(made: Path, run: RunCli, tmp_path: Path) -> None:
     result = fit(run, make_project(tmp_path), target="nothing-here")
     assert result.code == REFUSED
@@ -345,13 +412,13 @@ def test_ac4_the_ceiling_can_be_set(made: Path, run: RunCli, tmp_path: Path) -> 
     assert "18 runs in all. Spending stops at $2.50." in lines
 
 
-@pytest.mark.parametrize("ceiling", ["0", "-1", "lots"])
+@pytest.mark.parametrize("ceiling", ["0", "-1", "lots", "inf", "nan", "0.001"])
 def test_ac4_a_ceiling_that_is_no_amount_is_refused(
     made: Path, run: RunCli, tmp_path: Path, ceiling: str
 ) -> None:
     result = fit(run, make_project(tmp_path), f"--ceiling={ceiling}")
     assert result.code == REFUSED
-    assert f"'{ceiling}' isn't an amount of dollars above 0" in result.err
+    assert f"'{ceiling}' isn't an amount of dollars, a cent or more" in result.err
     assert result.out == ""
 
 
