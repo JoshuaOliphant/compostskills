@@ -361,7 +361,7 @@ def test_classify_lists_gone_sections_where_they_were(run: RunCli, mine: Path, h
     edit(mine, "# Next moves\nThen.\n", "# Next moves\nThen.\n# Mine\n")
 
     remix = remixes.get(Manifest.load(home / "pile.toml"), home, "mine")
-    entries = [(e.key, e.status) for e in lineage.classify(remix)]
+    entries = [(e.key, e.status) for e in lineage.classify(remix, Store(home))]
 
     assert entries == [
         ("frontmatter", "unchanged"),
@@ -448,6 +448,28 @@ def test_a_rename_at_the_very_start_is_found(run: RunCli, mine: Path) -> None:
         "  intro: from x, removed from your remix",
         "  Steps: from x, no longer in your remix",
     ]
+
+
+@pytest.mark.parametrize(
+    ("replacement", "gone"),
+    [
+        pytest.param("# Later\nThen.\n", "no longer in your remix", id="renamed-text-kept"),
+        pytest.param(
+            "# Later\nThen, slowly.\n", "no longer in your remix", id="renamed-text-edited"
+        ),
+        pytest.param(  # OLI-516 AC-5: the last section deleted and a new one of the person's own
+            "# Later\nMy own words about something else.\n",
+            "removed from your remix",
+            id="replaced-by-new-text",
+        ),
+    ],
+)
+def test_a_gone_heading_is_a_rename_only_when_its_text_stayed(
+    run: RunCli, mine: Path, replacement: str, gone: str
+) -> None:  # OLI-516 AC-5, AC-6
+    edit(mine, "# Next moves\nThen.\n", replacement)
+
+    assert shown(run)[4:6] == [f"  Next moves: from x, {gone}", "  Later: yours"]
 
 
 def test_a_rename_at_the_very_end_is_found(run: RunCli, mine: Path) -> None:

@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import stat
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -515,8 +516,8 @@ def test_a_failed_save_while_keeping_leaves_the_folder_and_no_new_snapshot(
         raise OSError("disk full")
 
     monkeypatch.setattr(Manifest, "save", refuse)
-    with pytest.raises(OSError, match="disk full"):
-        run("install", "myx", "--tool", "claude-code", "--replace")
+    result = run("install", "myx", "--tool", "claude-code", "--replace")
+    assert (result.code, result.err) == (REFUSED, "compostskills stopped: disk full.\n")
     assert everything(dest) == before
     assert (home / "snapshots" / sid.removeprefix("sha256:")).exists() == already_stored
 
@@ -542,9 +543,32 @@ def test_a_failed_copy_leaves_the_folder_as_it_was(
         raise OSError("disk full")
 
     monkeypatch.setattr(shutil, "copymode", fail)
-    with pytest.raises(OSError, match="disk full"):
-        run("install", "myx", "--tool", "claude-code")
+    result = run("install", "myx", "--tool", "claude-code")
+    assert (result.code, result.err) == (REFUSED, "compostskills stopped: disk full.\n")
     assert files_there() == before
+
+
+def test_installing_into_a_folder_that_cant_be_written_says_which(
+    run: RunCli, remix: Path, personal: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # OLI-516 AC-2
+    personal.mkdir(parents=True)
+    made = tempfile.mkdtemp
+
+    def mkdtemp(prefix: str, dir: Path) -> str:
+        if Path(dir) == personal:  # the tool's skills folder, as the computer refuses it
+            raise PermissionError(13, "Permission denied", str(Path(dir) / f"{prefix}x1y2"))
+        return made(prefix=prefix, dir=dir)
+
+    monkeypatch.setattr(tempfile, "mkdtemp", mkdtemp)
+
+    result = run("install", "myx", "--tool", "claude-code")
+
+    assert (result.code, result.err) == (
+        REFUSED,
+        f"Can't use {personal}: permission denied. Check that you can read and write there, "
+        "then try again.\n",
+    )
+    assert list(personal.iterdir()) == []
 
 
 @pytest.mark.parametrize("installed_before", [False, True], ids=["fresh", "reinstall"])
@@ -569,8 +593,8 @@ def test_a_failed_swap_puts_the_old_install_back(
         return rename(self, target)
 
     monkeypatch.setattr(Path, "rename", fail_incoming)
-    with pytest.raises(OSError, match="cross-device link"):
-        run("install", "myx", "--tool", "claude-code")
+    result = run("install", "myx", "--tool", "claude-code")
+    assert (result.code, result.err) == (REFUSED, "compostskills stopped: cross-device link.\n")
     assert everything(personal) == before
 
 
@@ -621,6 +645,7 @@ def test_render_names_a_repo_with_no_version_recorded() -> None:
         pytest.param("MIT and Apache-2.0", True, id="mit-among-several"),
         pytest.param("Apache-2.0 and MIT", True, id="mit-named-last"),
         pytest.param("MIT-0", False, id="a-name-that-only-starts-with-mit"),
+        pytest.param("MIT (by name only)", True, id="mit-by-name-only"),  # OLI-516 AC-9
     ],
 )
 def test_the_mit_text_comes_with_any_source_that_carries_mit(

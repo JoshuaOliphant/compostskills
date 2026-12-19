@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+When the computer stops a command, such as a folder you can't write or a full disk, the command
+now says what it couldn't use and why in one line and exits 1, instead of printing a Python
+traceback; as before, it leaves nothing half done. `lineage` reads a heading as renamed only when
+a heading of your own in its place keeps at least half of its text, so a section you deleted and
+replaced with your own now reads "removed from your remix". A license file that only names the
+MIT License by its title reads "MIT (by name only)", and a remix's NOTICE still carries the MIT
+text for it.
+
 ## 0.3.0
 
 A copy that is behind its upstream can be linked where it started. `add --path <folder> --from

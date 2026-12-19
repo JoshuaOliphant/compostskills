@@ -639,6 +639,27 @@ GPL3 = (
         pytest.param(
             "LICENSE", "All rights reserved.\n", ("unrecognized (see LICENSE)", None), id="other"
         ),
+        *(  # OLI-516 AC-8: a file that only names MIT, as GitHub's own detector finds no license
+            pytest.param(
+                "LICENSE",
+                f"{title}\n\nCopyright (c) 2026 Acme\n",
+                ("MIT (by name only)", "Copyright (c) 2026 Acme"),
+                id=f"mit-by-name-{title}",
+            )
+            for title in ("MIT License", "The MIT License", "The MIT License (MIT)", "MIT")
+        ),
+        pytest.param(  # OLI-516 AC-10
+            "LICENSE",
+            "Apache License\nCopyright 2026 Acme\n",
+            ("unrecognized (see LICENSE)", "Copyright 2026 Acme"),
+            id="another-license-by-name",
+        ),
+        pytest.param(
+            "LICENSE",
+            "MIT License\nUse it for good, not evil.\n",
+            ("unrecognized (see LICENSE)", None),
+            id="mit-title-with-other-terms",
+        ),
     ],
 )
 def test_detect_names_the_license_and_its_copyright_line(

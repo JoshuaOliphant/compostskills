@@ -1,14 +1,18 @@
 """Lineage: where each section of a remix came from, and what the person has done to it."""
 
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from typing import Literal
 
 from compostskills import sections
 from compostskills.errors import Refusal
 from compostskills.remixes import Remix, SectionOrigin
-from compostskills.store import UnsafePath
+from compostskills.store import Store, UnsafePath
 
 Status = Literal["unchanged", "edited", "yours", "removed", "no_longer"]
+
+# How much of a gone heading's text a heading of the person's own must keep to be its rename.
+RENAME_LIKENESS = 0.5
 
 
 @dataclass(frozen=True)
@@ -18,12 +22,13 @@ class Entry:
     origin: SectionOrigin | None
 
 
-def classify(r: Remix) -> list[Entry]:
+def classify(r: Remix, store: Store) -> list[Entry]:
     """Every section of the remix folder as it is now, and every origin section now gone.
 
     A gone origin is "no_longer" when it was a heading and a heading of the person's own now
-    sits between its nearest surviving neighbours (a rename, so its upstream changes still
-    matter), otherwise "removed". Each gone origin is listed after its nearest surviving
+    sits between its nearest surviving neighbours and keeps at least half of its text (a
+    rename, so its upstream changes still matter), otherwise "removed". `store` holds the
+    snapshots the gone text is read from. Each gone origin is listed after its nearest surviving
     predecessor of its own kind (SKILL.md section or file), or first among its kind when it has
     none, so SKILL.md's sections still come before the files.
     """
@@ -55,8 +60,11 @@ def classify(r: Remix) -> list[Entry]:
             + [len(current) if after is None else where[after]]
         )
         between = current[ends[0] + 1 : ends[1]]
-        if any(s.key not in origins and sections.is_heading(s.key) for s in between):
-            return "no_longer"
+        candidates = [s for s in between if s.key not in origins and sections.is_heading(s.key)]
+        if candidates:
+            gone = _body(_origin_text(store, origins[order[i]]))
+            if any(_alike(gone, _body(s.text)) for s in candidates):
+                return "no_longer"
         return "removed"
 
     def is_file(key: str) -> bool:
@@ -82,3 +90,17 @@ def classify(r: Remix) -> list[Entry]:
                 entries.append(Entry(s.key, "unchanged" if same else "edited", origin))
             entries += trailing.get((kind, s.key), [])
     return entries
+
+
+def _origin_text(store: Store, origin: SectionOrigin) -> str:
+    stored = sections.split(store.get(origin.snapshot, origin.skill))
+    return next(s.text for s in stored if s.key == origin.source_key)
+
+
+def _body(text: str) -> str:
+    """A heading section's text under its heading line."""
+    return text.partition("\n")[2]
+
+
+def _alike(gone: str, mine: str) -> bool:
+    return SequenceMatcher(None, gone, mine, autojunk=False).ratio() >= RENAME_LIKENESS

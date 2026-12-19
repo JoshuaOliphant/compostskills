@@ -13,6 +13,7 @@ from pathlib import Path
 
 from compostskills import sections, snapshots
 from compostskills.errors import Refusal
+from compostskills.files import INCOMING
 from compostskills.manifest import Manifest, field
 from compostskills.store import SnapshotId, Store, is_snapshot_id
 from compostskills.store import files as store_files
@@ -132,7 +133,7 @@ def _place(source: Path, folder: Path) -> None:
     refused, and what a snapshot never stores (a `.git`, which may lead anywhere) is not copied.
     """
     folder.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=folder.parent))
+    staging = Path(tempfile.mkdtemp(prefix=INCOMING, dir=folder.parent))
     try:
         staging.chmod(0o755)  # mkdtemp makes it private; a remix is read like any folder
         for rel, path in store_files(source):

@@ -149,7 +149,7 @@ def test_moving_on_after_every_ruling(run: RunCli, repo: Path, home: Path, remix
     assert (record.skill, record.path, record.version) == ("x", "skills/x", v2)
     assert len(snapshots.for_source(m, "acme/skills")) == 3  # y did not change: no new record
     r = remixes.get(m, home, "myx")
-    assert {e.status for e in lineage.classify(r)} == {"unchanged"}
+    assert {e.status for e in lineage.classify(r, Store(home))} == {"unchanged"}
     assert status(run)[0] == f"acme/skills: version {v2[:12]} to {v3[:12]}, no update cards"
     assert v1 != v2
 
@@ -228,7 +228,7 @@ def test_sections_added_or_removed_upstream_are_cards_adopt_applies(
     ok(run, "advance", "acme/skills")
 
     assert (remixed / "SKILL.md").read_text() == after
-    entries = lineage.classify(remixes.get(manifest(home), home, "myx"))
+    entries = lineage.classify(remixes.get(manifest(home), home, "myx"), Store(home))
     kept = {"yours"} if ("Steps", "ignore") in rulings_made else set()
     assert {e.status for e in entries} == {"unchanged", *kept}
 
@@ -607,8 +607,11 @@ def test_a_failed_save_leaves_the_remix_as_it_was(
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(Manifest, "save", save)
-    with pytest.raises(OSError, match="No space left"):
-        run("rule", "myx", section, ruling, "--note", NOTE)
+    result = run("rule", "myx", section, ruling, "--note", NOTE)
+    assert (result.code, result.err) == (
+        REFUSED,
+        "compostskills stopped: no space left on device. Free some space, then try again.\n",
+    )
 
     assert tree_state(remixed) == before
     assert {p.name: p.stat().st_mode for p in remixed.iterdir()} == modes
@@ -622,6 +625,11 @@ def test_a_failed_save_leaves_the_remix_as_it_was(
             lambda t: t.replace("# Steps\n", "# Doing\n"),
             None,
             id="renamed",
+        ),
+        pytest.param(
+            lambda t: t.replace("# Steps\nDo it.\n", "# Doing\nDo it now.\n"),
+            None,
+            id="renamed-and-edited",
         ),
         pytest.param(
             lambda t: t.replace("# Steps\nDo it.\n", ""),

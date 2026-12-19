@@ -24,7 +24,8 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   scan lists the rest and says why plugins were skipped. `--json` prints one JSON document.
 - `compostskills add owner/repo [--name <name>]` brings in every skill in a GitHub repo (any
   folder holding a `SKILL.md`) at its newest version, and records that version, the license and
-  its copyright line. A repo with no license file is added with a warning: you can remix its
+  its copyright line. A license file that only names the MIT License by its title reads "MIT (by
+  name only)". A repo with no license file is added with a warning: you can remix its
   skills for yourself, but remixes of it can't be shared. Private repos work with whatever
   sign-in git already has on the computer (`gh auth setup-git` sets one up); compostskills
   stores none. It never writes into a tool's skills folder.
@@ -54,7 +55,8 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   file in the skill. The name must be new: an existing remix, or anything already in its folder,
   is refused and nothing changes.
 - `compostskills lineage <name>` lists each section of a remix as unchanged or edited (from the
-  skill), yours, removed from your remix, or no longer in your remix (a heading you renamed).
+  skill), yours, removed from your remix, or no longer in your remix (a heading you renamed,
+  keeping at least half of its text).
 - `compostskills status` checks every source's upstream. For each section a remix took that
   changed upstream since the version you brought in, it shows an update card: upstream's change,
   whether you edited that section, and "Adds or changes code" naming any changed file that can

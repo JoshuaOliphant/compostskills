@@ -5,6 +5,7 @@ import argparse
 from compostskills import lineage, manifest, remixes
 from compostskills.context import Context
 from compostskills.errors import OK
+from compostskills.store import Store
 
 _SHOWN = {
     "unchanged": "unchanged",
@@ -23,7 +24,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 def run(args: argparse.Namespace, ctx: Context) -> int:
     remix = remixes.get(manifest.open(ctx), ctx.home, args.name)
     print(f"{remix.name}, a remix of {remix.skill} from {remix.source}:", file=ctx.out)
-    for entry in lineage.classify(remix):
+    for entry in lineage.classify(remix, Store(ctx.home)):
         if entry.origin is None:
             print(f"  {entry.key}: yours", file=ctx.out)
         else:

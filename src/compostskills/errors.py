@@ -1,4 +1,9 @@
-"""Exit codes and the refusal every command raises when it won't do what was asked."""
+"""Exit codes, the refusal every command raises when it won't do what was asked, and the line
+a person reads when the computer itself stops a command (a folder they can't write, a full disk)."""
+
+import errno
+
+from compostskills.files import shown_path
 
 OK = 0
 REFUSED = 1
@@ -11,3 +16,31 @@ class Refusal(Exception):
     def __init__(self, message: str) -> None:
         super().__init__(message)
         self.message = message
+
+
+_ADVICE = {
+    errno.EACCES: "Check that you can read and write {there}, then try again.",
+    errno.EPERM: "Check that you can read and write {there}, then try again.",
+    errno.EROFS: "{It} can only be read. Use a place that can be written, then try again.",
+    errno.ENOSPC: "Free some space{on_it}, then try again.",
+    errno.EDQUOT: "Free some space{on_it}, then try again.",
+}
+
+
+def describe(error: OSError) -> str:
+    """One line for a person: what couldn't be used, why, and what to check."""
+    why = (error.strerror or str(error)).strip()
+    why = why[:1].lower() + why[1:]
+    if error.filename:
+        where = f"Can't use {shown_path(str(error.filename))}: {why}."
+    else:
+        where = f"compostskills stopped: {why}."
+    advice = _ADVICE.get(error.errno) if error.errno is not None else None
+    if advice is None:
+        return where
+    words = (
+        {"there": "there", "It": "That place", "on_it": " there"}
+        if error.filename
+        else {"there": "where compostskills keeps its files", "It": "The disk", "on_it": ""}
+    )
+    return f"{where} {advice.format(**words)}"

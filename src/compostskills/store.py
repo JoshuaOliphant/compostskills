@@ -25,6 +25,7 @@ from pathlib import Path, PurePosixPath
 from typing import NewType
 
 from compostskills.errors import Refusal
+from compostskills.files import INCOMING
 
 SnapshotId = NewType("SnapshotId", str)
 PREFIX = "sha256:"
@@ -205,7 +206,7 @@ class Store:
             self.get(sid, skill)
             return sid, False
         self.root.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=self.root))
+        staging = Path(tempfile.mkdtemp(prefix=INCOMING, dir=self.root))
         try:
             for rel, path in files(folder):
                 dest = staging / rel

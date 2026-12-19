@@ -9,7 +9,7 @@ People bring in agent skills from many places, make their own versions, see what
 - **Snapshot**: an exact, immutable copy of one skill at one version, known by a content id (`sha256:...`). The same files always give the same id.
 - **Remix**: the person's own editable version of a skill, started from a snapshot.
 - **Section**: a part of a skill: the frontmatter, the text before the first heading, each heading with its text up to the next heading of any level, or any other file. Known by its heading path.
-- **Lineage**: which snapshot section each remix section came from, and whether it is unchanged, edited, the person's own, removed, or no longer in the remix (its heading was renamed or replaced).
+- **Lineage**: which snapshot section each remix section came from, and whether it is unchanged, edited, the person's own, removed, or no longer in the remix (its heading was renamed, and the new heading keeps at least half of its text).
 - **Update card**: one upstream change that touches a section a remix came from.
 - **Ruling**: what the person or their agent decided about an update card: adopt, adapt or ignore.
 - **Pending version**: the upstream version the last status compared against; rulings and advance refer to it.

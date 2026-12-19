@@ -7,6 +7,7 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
+from compostskills.files import INCOMING, OUTGOING
 from compostskills.store import UnsafePath, files, holds_unkept, read, snapshot_id
 from compostskills.tools import InstalledSkill, Place, ScanResult, claude_plugins, skill_folders
 
@@ -40,7 +41,7 @@ class ClaudeCode:
 
     def install(self, src: Path, dest: Path, notice: str, marker: dict[str, str]) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=dest.parent))
+        staging = Path(tempfile.mkdtemp(prefix=INCOMING, dir=dest.parent))
         try:
             staging.chmod(0o755)  # mkdtemp makes it private; a skill is read like any folder
             for rel, path in files(src):
@@ -58,7 +59,7 @@ class ClaudeCode:
             (staging / MARKER).write_text(json.dumps(stamp, indent=2) + "\n", encoding="utf-8")
             old = None
             if dest.exists():
-                old = Path(tempfile.mkdtemp(prefix=".outgoing-", dir=dest.parent))
+                old = Path(tempfile.mkdtemp(prefix=OUTGOING, dir=dest.parent))
                 dest.rename(old / dest.name)
             try:
                 staging.rename(dest)

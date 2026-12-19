@@ -1,6 +1,7 @@
 """The NOTICE an installed remix carries: each source it was made from, with its license and
 copyright line, in the shape of compost's own `render_notice`."""
 
+from compostskills import license
 from compostskills.sources import Source
 
 MIT_PERMISSION = """\
@@ -39,7 +40,7 @@ def render(sources: list[Source]) -> str:
     for source in sources:
         lines.append(f"- {source.name}: {_where(source)}")
         lines.append(f"  {source.copyright or 'No copyright line was found.'}")
-    if any("MIT" in source.license.split(" and ") for source in sources):  # see license.detect
+    if any(license.is_mit(source.license) for source in sources):
         lines += [
             "",
             "The MIT License that those marked MIT carry, under their copyright lines above:",
