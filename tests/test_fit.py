@@ -506,12 +506,6 @@ def test_ac6_declining_runs_nothing(
     assert tree_state(home) == before
 
 
-def test_section_mode_is_refused_until_it_is_built(made: Path, run: RunCli, tmp_path: Path) -> None:
-    result = fit(run, make_project(tmp_path), "--sections")
-    assert result.code == REFUSED
-    assert "Section mode isn't built yet." in result.err
-
-
 def test_checks_run_in_a_copy_and_leave_the_project_as_it_was(
     made: Path, run: RunCli, tmp_path: Path
 ) -> None:

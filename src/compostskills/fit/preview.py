@@ -13,6 +13,7 @@ from pathlib import Path
 from compostskills import drift, manifest, remixes, snapshots
 from compostskills.context import Context
 from compostskills.errors import Refusal
+from compostskills.fit import arms as fit_arms
 from compostskills.fit import copies
 from compostskills.fit.tasks import Task, TasksFile
 from compostskills.store import SnapshotId, Store
@@ -29,6 +30,7 @@ class Arm:
     label: str  # how the preview and report show it
     skill_folder: Path | None  # what the agent gets as the skill; None for no skill
     snapshot: SnapshotId | None = None  # the upstream arm's snapshot
+    without: str | None = None  # for a section arm: the top-level section taken out
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,15 @@ def arms_for(ctx: Context, target: str) -> tuple[list[Arm], str]:
     return [none, upstream], target
 
 
+def section_arms(whole: Arm) -> list[Arm]:
+    """One arm per top-level section of `whole`'s SKILL.md, each with that section taken out."""
+    assert whole.skill_folder is not None  # the remix or upstream arm always has a skill
+    return [
+        Arm(f"without {key}", f"without {key}", whole.skill_folder, without=key)
+        for key in fit_arms.top_level(whole.skill_folder)
+    ]
+
+
 def _code_files(arms: list[Arm]) -> list[str]:
     """Each file any arm's skill holds that is code, by the rule update cards use."""
     found: set[str] = set()
@@ -154,9 +165,9 @@ def plan(
     repeats: int = REPEATS,
 ) -> Plan:
     """What a fit test of `target` would run. Each task's check is tried once on a clean copy."""
-    if sections:
-        raise Refusal("Section mode isn't built yet. Run the fit test without --sections.")
     arms, skill = arms_for(ctx, target)
+    if sections:
+        arms += section_arms(arms[-1])
     versions = _versions(ctx.env, project, tasks_file.tasks)
     kept, dropped = [], []
     for task in tasks_file.tasks:

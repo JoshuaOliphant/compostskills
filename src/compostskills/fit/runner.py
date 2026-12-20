@@ -21,7 +21,7 @@ from typing import Any, Literal
 
 from compostskills.context import Context
 from compostskills.errors import Refusal
-from compostskills.fit import copies
+from compostskills.fit import arms, copies
 from compostskills.fit.preview import Arm
 from compostskills.fit.tasks import Task, TasksFile
 from compostskills.upstream.github import REPO_ENV
@@ -39,6 +39,7 @@ PRIVATE_IN_HOME = (
     ".npmrc", ".pypirc", ".agents",
 )  # fmt: skip
 SIGNED_OUT = "authentication_failed"
+SKILL_MD = "SKILL.md"
 BUDGET_SPENT = "error_max_budget_usd"
 
 
@@ -117,7 +118,10 @@ def _skill_plugin(root: Path, arm: Arm, name: str) -> Path | None:
     (plugin / ".claude-plugin" / "plugin.json").write_text(
         json.dumps({"name": name, "version": "0.0.0"})
     )
-    shutil.copytree(arm.skill_folder, plugin / "skills" / name, symlinks=False)
+    if arm.without is not None:
+        arms.without_section(arm.skill_folder, arm.without, plugin / "skills" / name)
+    else:
+        shutil.copytree(arm.skill_folder, plugin / "skills" / name, symlinks=False)
     return plugin
 
 
@@ -155,6 +159,11 @@ def _skill_file(path: object, skill: Path | None) -> str | None:
     return None
 
 
+def _names(said: object, skill: Path | None) -> bool:
+    """Whether a Skill tool call names the tested skill, bare or as `plugin:skill`."""
+    return skill is not None and isinstance(said, str) and said.split(":")[-1] == skill.name
+
+
 def _read(stream: Path, skill: Path | None) -> _Agent:
     agent = _Agent(why="the agent stopped without a result")
     for message in _messages(stream):
@@ -168,7 +177,10 @@ def _read(stream: Path, skill: Path | None) -> _Agent:
             content = (message.get("message") or {}).get("content") or []
             for block in content if isinstance(content, list) else []:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
-                    opened = _skill_file((block.get("input") or {}).get("file_path"), skill)
+                    given = block.get("input") or {}
+                    opened = _skill_file(given.get("file_path"), skill)
+                    if block.get("name") == "Skill" and _names(given.get("skill"), skill):
+                        opened = SKILL_MD  # the Skill tool hands the agent the skill's SKILL.md
                     if opened and opened not in agent.files_read:
                         agent.files_read.append(opened)
         elif kind == "result":

@@ -116,7 +116,7 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   that can run are copied like any other file and never run. An unknown tool is refused with the
   list of supported tools. Copying `~/.compostskills` to another computer and installing there
   gives the same folder.
-- `compostskills fit <remix or skill> --project <folder> [--ceiling <dollars>] [--yes] [--json]`
+- `compostskills fit <remix or skill> --project <folder> [--sections] [--ceiling <dollars>] [--yes] [--json]`
   runs a fit test of a remix or skill on your own tasks: no skill, the upstream version, and your remix
   when you name one, each on every task twice. The tasks live in
   `<folder>/.compostskills/tasks.toml`, each a prompt and a command that checks the work, with an
@@ -143,7 +143,12 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   or that ended on an error, count as neither a pass nor a fail). A run that reports no cost is
   named, never counted as zero, and counts toward the ceiling as all it was allowed to spend.
   Spending stops at the ceiling (exit 2), and a failed sign-in stops every run (exit 1). `--json` prints the report as
-  one JSON document. Every fit test that ran keeps its full report in `fits/`, named by date,
+  one JSON document. The report also lists each of the skill's files and in how many runs the
+  agent opened it, from the runs' own records. `--sections` adds one arm per top-level section of
+  SKILL.md (the intro, and each heading at the shallowest level with everything under it), each
+  running the skill with only that section taken out and weighed against the whole skill (your
+  remix, or upstream when there is none): "taking it out hurt" names a section worth keeping in a
+  remix. Every fit test that ran keeps its full report in `fits/`, named by date,
   and a record in `pile.toml` that `lineage` reads.
 
 Everything compostskills keeps lives in `~/.compostskills`, or in the folder `COMPOSTSKILLS_HOME`
