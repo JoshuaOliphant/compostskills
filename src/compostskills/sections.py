@@ -80,6 +80,14 @@ def _free_key(path: str, used: set[str]) -> str:
     return key
 
 
+def level(section: Section) -> int | None:
+    """The heading level a section starts with, or None for the frontmatter, intro and files."""
+    if section.key in (FRONTMATTER, INTRO) or section.key.startswith(FILE_PREFIX):
+        return None
+    found = _heading(_LINE.findall(section.text)[0])
+    return found[0] if found else None
+
+
 def split_text(text: str) -> list[Section]:
     """The sections of one SKILL.md text, in order; joined, they are `text` again."""
     lines = _LINE.findall(text)

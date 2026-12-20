@@ -7,7 +7,8 @@ given, "upstream" for a skill without one, "without <marker>" for a skill lackin
 A step is "pass" (writes `solved` in its folder), "fail", "error" (a model service error),
 "signed-out", "hang", "budget" (stops at its spending cap), or "linger" (passes, leaving
 a background process behind); "@<dollars>" or "@none" sets the reported cost (default 0.10) and
-"+read:<file>" opens one of the skill's files first. Once a list runs out its last step repeats.
+"+read:<file>" opens one of the skill's files first, and "+skill" loads the skill through the
+Skill tool. Once a list runs out its last step repeats.
 """
 import json
 import os
@@ -58,6 +59,8 @@ with open(os.environ["FAKE_FIT_LOG"], "a") as log:
 
 step, _, cost = step.partition("@") if "@" in step else (step, "", "0.10")
 reads = []
+use_skill = "+skill" in step
+step = step.replace("+skill", "")
 if "+read:" in step:
     step, _, read = step.partition("+read:")
     reads = read.split(",")
@@ -66,6 +69,9 @@ emit({"type": "system", "subtype": "init", "model": "example-model", "cwd": str(
 for read in reads:
     emit({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "name": "Read", "input": {"file_path": str(skill / read)}}]}})
+if use_skill:
+    emit({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "Skill", "input": {"skill": f"{skill.name}:{skill.name}"}}]}})
 if step == "hang":
     time.sleep(60)
 if step == "signed-out":

@@ -79,6 +79,18 @@ def test_ac19_a_deeper_heading_before_the_first_top_level_one_starts_its_own_sec
 ) -> None:
     skill = make_skill(tmp_path, "odd", "### Early\nx\n\n## Main\ny\n\n### Under\nz\n")
     assert arms.top_level(skill) == ["Early", "Main"]
+    # The usual layout, a blank line after the frontmatter: the intro doesn't take Early.
+    spaced = make_skill(tmp_path, "spaced", "\n### Early\nx\n\n## Main\ny\n")
+    assert arms.top_level(spaced) == ["Early", "Main"]
+    cut = (arms.without_section(spaced, "Early", tmp_path / "cut") / "SKILL.md").read_text()
+    assert "### Early" not in cut and "## Main" in cut
+
+
+def test_ac19_a_skill_md_that_isnt_utf8_is_cut_byte_for_byte(tmp_path: Path) -> None:
+    skill = make_skill(tmp_path, "latin", "")
+    (skill / "SKILL.md").write_bytes(b"---\nname: latin\n---\nCaf\xe9.\n\n# Steps\nx\n")
+    cut = arms.without_section(skill, "Steps", tmp_path / "cut")
+    assert (cut / "SKILL.md").read_bytes() == b"---\nname: latin\n---\nCaf\xe9.\n\n"
 
 
 # AC-20: section results use the same rule, against the whole skill
@@ -98,19 +110,48 @@ def test_ac20_each_section_reads_by_the_rule_against_the_whole_skill(
     assert "  Steps: taking it out hurt, so it is worth keeping in a remix" in text
     assert "  intro: too close to call" in text
     assert "  Next moves: too close to call" in text
-    assert "without Steps: 0 of" in text and "Against no skill" not in text.split("without")[1]
+    section_lines = [line for line in text.splitlines() if line.startswith("without ")]
+    assert len(section_lines) == 3
+    assert not any("Against no skill" in line for line in section_lines)
 
 
-def test_ac20_section_arms_are_weighed_against_the_remix_when_there_is_one(
+def test_ac20_a_section_whose_removal_helped_or_errs_reads_so(
     fitme: Path, run: RunCli, tmp_path: Path, fake: Fake
 ) -> None:
+    result = sections_fit(
+        run, make_project(tmp_path, TWO), fake,
+        none=["fail"], upstream=["fail"], **{
+            "without intro": ["pass"], "without steps": ["error"], "without next": ["fail"],
+        },
+    )  # fmt: skip
+    text = report(result)
+    assert "  intro: taking it out helped" in text
+    assert "  Steps: not enough runs" in text  # errors are neither passes nor fails
+    assert "  Next moves: too close to call" in text
+
+
+def test_ac20_section_arms_come_from_the_remix_and_are_weighed_against_it(
+    fitme: Path, run: RunCli, tmp_path: Path, fake: Fake, home: Path
+) -> None:
     ok(run, "remix", "fitme", "--as", "mine")
-    env = fake.env() | MARKERS
+    skill_md = home / "remixes" / "mine" / "SKILL.md"
+    skill_md.write_text(skill_md.read_text() + "\n# Mine\nMy own part.\nfake-arm: remix\n")
+    env = (
+        fake.env(
+            none=["fail"],
+            upstream=["fail"],
+            remix=["pass"],
+            **{"without intro": ["pass"], "without steps": ["fail"], "without next": ["pass"]},
+        )
+        | MARKERS
+    )
     project = make_project(tmp_path, TWO)
     result = run("fit", "mine", "--project", str(project), "--sections", "--yes", "--json", env=env)
-    data = json.loads(result.out)
-    assert {"without intro", "without Steps", "without Next moves"} <= set(data["verdicts"])
-    assert "remix against upstream" in data["verdicts"]
+    verdicts = json.loads(result.out)["verdicts"]
+    assert "without Mine" in verdicts  # a section only the remix has: the sections are the remix's
+    # Against the remix (all passes) taking Steps out hurt; against upstream (all fails) it
+    # would have been too close to call.
+    assert verdicts["without Steps"] == "hurts"
 
 
 # AC-18: which of the skill's files the agent opened
@@ -122,7 +163,7 @@ def test_ac18_the_report_counts_the_runs_that_opened_each_skill_file(
     project = make_project(tmp_path, TWO)
     result = run(
         "fit", "fitme", "--project", str(project), "--yes",
-        env=fake.env(upstream=["pass+read:SKILL.md,reference.md", "pass+read:SKILL.md"]),
+        env=fake.env(upstream=["pass+read:SKILL.md,reference.md", "pass+skill"]),
     )  # fmt: skip
     text = report(result)
     assert "Skill files the agent opened:" in text
