@@ -33,13 +33,14 @@ def skill_folders(root: Path) -> list[Path]:
 
 @dataclass(frozen=True)
 class Place:
-    """Where a skill is installed: the person's own skills, or one project's."""
+    """Where a skill is installed: the person's own skills, one project's, or a folder they named
+    with `install --to` (held in `project`, the folder its skills go in)."""
 
-    kind: Literal["personal", "project"]
+    kind: Literal["personal", "project", "folder"]
     project: Path | None = None
 
     def label(self) -> str:
-        return "personal" if self.kind == "personal" else f"project {self.project}"
+        return "personal" if self.kind == "personal" else f"{self.kind} {self.project}"
 
 
 class ToolAdapter(Protocol):

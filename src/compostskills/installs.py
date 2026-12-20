@@ -14,6 +14,7 @@ from compostskills.context import Context
 from compostskills.errors import Refusal
 from compostskills.manifest import Manifest, field
 from compostskills.store import SnapshotId, Store, UnsafePath, check_tree, holds_unkept
+from compostskills.tools.folder import Folder
 
 TABLE = "install"
 
@@ -121,16 +122,18 @@ def install(
     m: Manifest,
     store: Store,
     remix: str,
-    tool: str,
+    tool: str | None,
     project: Path | None,
     replace: bool,
+    to: Path | None = None,
 ) -> Installed:
-    """Write the remix `remix` into `tool`'s skills folder, personal or in `project`.
+    """Write the remix `remix` into `tool`'s skills folder, personal or in `project`, or, with no
+    tool, into the folder `to` as `to/<remix>`.
 
     Saves the manifest: first the kept snapshot of a replaced folder, so it is recorded before
     the folder goes, then the install record once the install is in place.
     """
-    adapter = tools.get(tool)
+    adapter: tools.ToolAdapter = Folder() if tool is None else tools.get(tool)
     r = remixes.get(m, ctx.home, remix)
     if not r.folder.is_dir() or r.folder.is_symlink():
         raise Refusal(f"The folder of remix '{r.name}' is missing: nothing is at {r.folder}.")
@@ -152,7 +155,12 @@ def install(
             f"Can't install remix '{r.name}': it holds a folder named NOTICE, where an install "
             "writes the NOTICE file. Rename that folder. Nothing was installed."
         )
-    place = tools.Place("personal") if project is None else tools.Place("project", project)
+    if to is not None:
+        place = tools.Place("folder", to)
+    elif project is not None:
+        place = tools.Place("project", project)
+    else:
+        place = tools.Place("personal")
     dest = adapter.skill_folder(ctx.user_home, place, r.name)
     text = notice.render(_sources(m, r))
     must_keep = _check_dest(adapter, dest, replace)
@@ -160,8 +168,8 @@ def install(
     origins = " ".join(sorted({o.snapshot for o in r.origins}))
     adapter.install(r.folder, dest, text, {"remix": r.name, "skill": r.skill, "from": origins})
     item = {"remix": r.name, "tool": adapter.name, "place": place.kind, "path": str(dest)}
-    if project is not None:
-        item["project"] = str(project)
+    if place.kind != "personal":
+        item[place.kind] = str(place.project)
     _record(m, item)
     m.save()
     return Installed(dest, adapter.title, place, kept)
