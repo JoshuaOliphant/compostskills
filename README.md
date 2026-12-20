@@ -105,7 +105,10 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   exits 1 when the `NOTICE` is missing or out of date.
 - `compostskills install <remix> --tool claude-code [--project <folder>] [--replace]` writes a
   remix into Claude Code's skills: your personal skills in `~/.claude/skills/<remix>`, or a
-  project's in `<folder>/.claude/skills/<remix>`. Beside the remix's files it writes a `NOTICE`
+  project's in `<folder>/.claude/skills/<remix>`. For any other tool, `install <remix> --to
+  <folder> [--replace]` writes it into `<folder>/<remix>`, where `<folder>` is the folder your
+  tool keeps a folder per skill in; the folder must already exist, and can't be inside
+  compostskills' own folder. Everything below holds for `--to` as well. Beside the remix's files it writes a `NOTICE`
   naming each source the remix came from, its license and copyright line (with the MIT text when
   a source is MIT; a remix's own `NOTICE` follows it), and a `.compostskills.json` marker. Run it
   again after editing the remix and the installed copy matches it, files you deleted included;
