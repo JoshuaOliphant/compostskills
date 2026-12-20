@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2
+
+`install <remix> --to <folder>` writes a remix into any tool's skills folder, as
+`<folder>/<remix>`, with its NOTICE and marker, for agents other than Claude Code. It follows the
+same rules as `--tool claude-code` on what it may write over, and refuses a missing folder or any
+install that would land in or on compostskills' own folder. The README now opens with what
+compostskills does, a quick start for keeping your own copy of a skill repo, and which commands
+need Claude Code.
+
 ## 0.4.1
 
 `fit --sections` now splits the usual skill shape, one `# Title` over its `##` sections, into an
