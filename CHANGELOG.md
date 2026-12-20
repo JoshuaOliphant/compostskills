@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+`fit` runs a fit test: your own Claude Code works your own tasks with no skill, with the upstream
+skill and with your remix, and the task's check command decides each run. The tasks live in
+`.compostskills/tasks.toml` in your project, and a preview names the arms, the tasks, the runs,
+the cost ceiling ($5 unless `--ceiling` says) and any code in the skill before anything runs.
+Each run gets a fresh copy of the project, a fresh home and settings folder, and a sandboxed
+shell with no network. The report gives each arm's verdict against no skill, and the remix's
+against upstream: helps, hurts, too close to call or not enough runs. Runs stop once no remaining
+run could change a verdict, and spending stops at the ceiling. `--sections` takes each top-level
+section of SKILL.md out in turn to show which ones earn their place, and the report lists which
+of the skill's files the agent opened. Every fit test keeps its report in `fits/`, and `lineage`
+ends with the last fit test's verdicts.
+
 ## 0.3.1
 
 When the computer stops a command, such as a folder you can't write or a full disk, the command
