@@ -1,22 +1,95 @@
 # compostskills
 
-Bring in agent skills from anywhere, make your own versions of them, install your versions into
-the tools you use, and see what changed upstream where it touches your versions.
+If you keep your own edited copy of someone else's agent skills, compostskills tells you what
+changed upstream since you copied them, section by section, and lets you decide what to take.
 
-This repo is the open core: a Python library and the `compostskills` CLI that wraps it.
+It keeps a snapshot of the upstream skill, records which sections of your copy you changed, and
+turns each upstream change that touches your copy into an update card you rule on: adopt it,
+adapt it yourself, or ignore it. It never runs anything it fetches, and it never changes your own
+folder.
 
-## Run
+## Install
 
 ```sh
-uvx compostskills scan
+uv tool install compostskills
 ```
 
-Or install it with `uv tool install compostskills` (or `pipx install compostskills`). From a
-checkout: `uv run compostskills scan`.
+Or `pipx install compostskills`, or run any command once with `uvx compostskills <command>`. It
+needs Python 3.12 or newer, and git 2.40 or newer to bring skills in from GitHub.
 
-Bringing skills in from GitHub needs git 2.40 or newer on the computer.
+## Quick start: you keep your own copy of a skill repo
 
-## Commands
+Say you copied a skill from a repo on GitHub some time ago and have been editing your copy since.
+
+1. Link your copy to where it came from:
+
+   ```sh
+   compostskills add --path ~/my-skills/tdd --from owner/repo/path/to/tdd --at 2026-11-24
+   ```
+
+   `--from` is the skill's place on GitHub: the repo, then the folder that holds its `SKILL.md`.
+   `--at` is the day you copied it (or the upstream version, as `status` shows it), so your edits
+   aren't mixed up with what changed upstream since. Leave it out if your copy is up to date with
+   upstream. compostskills keeps its own copy of your skill as a remix named `tdd`, in
+   `~/.compostskills/remixes/tdd`. Run the command once per skill: skills from the same repo
+   share one source.
+
+2. See what you changed:
+
+   ```sh
+   compostskills lineage tdd
+   ```
+
+   Each section of your remix reads unchanged, edited, yours, or removed from your remix.
+
+3. See what changed upstream:
+
+   ```sh
+   compostskills status
+   ```
+
+   Each upstream change that touches your remix is an update card, and it says whether you
+   edited that section too. A card that adds or changes a file that can run says so.
+
+4. Rule on each card, then move the source on:
+
+   ```sh
+   compostskills rule tdd "TDD > Steps" adopt --note "their fix is better than mine"
+   compostskills advance owner/repo
+   ```
+
+   Name the section as its card does, such as `TDD > Steps` for a `## Steps` heading under
+   `# TDD`, and the source as `status` does (`owner/repo` unless you gave it a `--name`). Adopt puts upstream's version of that section in your remix. Adapt and ignore leave your remix
+   as it is. `advance` moves the source on once every card has a ruling, so the next `status`
+   shows only what changed after that.
+
+5. Put your remix where your agent reads skills:
+
+   ```sh
+   compostskills install tdd --tool claude-code       # ~/.claude/skills/tdd
+   compostskills install tdd --to ~/.codex/skills     # any other tool's skills folder
+   ```
+
+compostskills works on its copy in `~/.compostskills/remixes/`, not on your original folder. Edit
+the remix there, and `install` writes it where your agent reads it. Your original folder is left
+as it was.
+
+## Which commands need Claude Code
+
+Most of compostskills only reads and writes its own folder, so it works with any agent:
+
+- **Any agent:** `add`, `remix`, `lineage`, `status`, `rule`, `advance`, and `install --to
+  <folder>`.
+- **Claude Code only:** `scan` (lists the skills Claude Code can see, including its plugins),
+  `install --tool claude-code`, and `fit` (runs each trial through Claude Code).
+
+If your agent isn't Claude Code, use `install --to` with the folder your agent keeps a folder per
+skill in.
+
+This repo is the open core: a Python library and the `compostskills` CLI that wraps it. From a
+checkout, run `uv run compostskills <command>`.
+
+## Command reference
 
 - `compostskills scan [--project <folder>]... [--json]` lists the skills Claude Code can see on
   this computer and where each came from: personal skills, each project's skills, and the skills
