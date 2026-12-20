@@ -145,7 +145,8 @@ Bringing skills in from GitHub needs git 2.40 or newer on the computer.
   Spending stops at the ceiling (exit 2), and a failed sign-in stops every run (exit 1). `--json` prints the report as
   one JSON document. The report also lists each of the skill's files and in how many runs the
   agent opened it, from the runs' own records. `--sections` adds one arm per top-level section of
-  SKILL.md (the intro, and each heading at the shallowest level with everything under it), each
+  SKILL.md (the intro, and each heading at the shallowest level with everything under it; for a
+  skill with one `# Title` over its `##` sections, each `##` section, and the title's own text), each
   running the skill with only that section taken out and weighed against the whole skill (your
   remix, or upstream when there is none): "taking it out hurt" names a section worth keeping in a
   remix. Every fit test that ran keeps its full report in `fits/`, named by date,

@@ -77,8 +77,8 @@ def test_ac19_a_skill_with_no_headings_has_its_intro_as_its_one_section(tmp_path
 def test_ac19_a_deeper_heading_before_the_first_top_level_one_starts_its_own_section(
     tmp_path: Path,
 ) -> None:
-    skill = make_skill(tmp_path, "odd", "### Early\nx\n\n## Main\ny\n\n### Under\nz\n")
-    assert arms.top_level(skill) == ["Early", "Main"]
+    body = "### Early\nx\n\n## Main\ny\n\n### Under\nz\n\n## Last\nw\n"
+    assert arms.top_level(make_skill(tmp_path, "odd", body)) == ["Early", "Main", "Last"]
     # The usual layout, a blank line after the frontmatter: the intro doesn't take Early.
     spaced = make_skill(tmp_path, "spaced", "\n### Early\nx\n\n## Main\ny\n")
     assert arms.top_level(spaced) == ["Early", "Main"]
@@ -91,6 +91,24 @@ def test_ac19_a_skill_md_that_isnt_utf8_is_cut_byte_for_byte(tmp_path: Path) -> 
     (skill / "SKILL.md").write_bytes(b"---\nname: latin\n---\nCaf\xe9.\n\n# Steps\nx\n")
     cut = arms.without_section(skill, "Steps", tmp_path / "cut")
     assert (cut / "SKILL.md").read_bytes() == b"---\nname: latin\n---\nCaf\xe9.\n\n"
+
+
+def test_ac19_a_lone_title_steps_down_to_the_sections_under_it(tmp_path: Path) -> None:
+    # The shape most skills have (OLI-587): one `# Title` holding every `##` section.
+    skill = make_skill(
+        tmp_path, "greet", "# Greet\nSay hi.\n\n## Style\nLower.\n\n## Tone\nWarm.\n"
+    )
+    assert arms.top_level(skill) == ["Greet", "Greet > Style", "Greet > Tone"]
+    cut = (arms.without_section(skill, "Greet", tmp_path / "cut") / "SKILL.md").read_text()
+    assert "Say hi." not in cut and "## Style\nLower." in cut and "## Tone" in cut
+    # A title with nothing of its own under it is no section: taking out one line tells nothing.
+    bare = make_skill(tmp_path, "bare", "Intro.\n\n# Bare\n\n## Style\nLower.\n\n## Tone\nWarm.\n")
+    assert arms.top_level(bare) == ["intro", "Bare > Style", "Bare > Tone"]
+    # It keeps stepping while each level holds one heading, and stops at the deepest.
+    nested = make_skill(tmp_path, "nested", "# A\n\n## B\n\n### C\nc\n\n### D\nd\n")
+    assert arms.top_level(nested) == ["A > B > C", "A > B > D"]
+    single = make_skill(tmp_path, "single", "# Only\nAll of it.\n\n## Part\np\n")
+    assert arms.top_level(single) == ["Only", "Only > Part"]
 
 
 # AC-20: section results use the same rule, against the whole skill

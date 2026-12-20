@@ -19,7 +19,7 @@ People bring in agent skills from many places, make their own versions, see what
 - **Fit test**: a remix or skill tried on the person's own tasks in one project, in arms, each run in a clean copy of the project's saved files.
 - **Task**: a prompt for the agent and a check command whose exit code says whether the work is done, kept in the project's tasks file.
 - **Arm**: what the agent gets as the skill in a run: no skill, the upstream snapshot, the person's remix, or a section arm.
-- **Top-level section**: the intro, or a heading at the shallowest level a SKILL.md uses with every deeper heading under it (a deeper heading before any top-level one stands alone).
+- **Top-level section**: the intro, or a heading at the shallowest level a SKILL.md uses with every deeper heading under it (a deeper heading before any top-level one stands alone). A level holding only one heading, such as a lone `# Title`, is stepped past to the level below it, and the title keeps only its own text before the first heading under it; a heading with no text of its own is no section.
 - **Section arm**: an arm that runs the skill under test with one top-level section of its SKILL.md taken out, weighed against the whole skill.
 - **Fit report**: a fit test's passes, cost and time per arm and task, and each arm's verdict.
 - **Verdict**: helps, hurts or too close to call, for an arm against the one it is compared with; "not enough runs" when the runs that counted (not stopped early, not ended on an error) can't settle it.

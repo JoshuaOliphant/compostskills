@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+`fit --sections` now splits the usual skill shape, one `# Title` over its `##` sections, into an
+arm per `##` section and one for the title's own text, instead of a single arm that took out the
+whole body. A heading with no text of its own under it no longer gets an arm.
+
 ## 0.4.0
 
 `fit` runs a fit test: your own Claude Code works your own tasks with no skill, with the upstream
