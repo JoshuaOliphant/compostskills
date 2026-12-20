@@ -162,6 +162,12 @@ def install(
     else:
         place = tools.Place("personal")
     dest = adapter.skill_folder(ctx.user_home, place, r.name)
+    own = ctx.home.resolve()
+    if place.kind == "folder" and (dest == own or dest in own.parents):
+        raise Refusal(
+            f"Installing remix '{r.name}' at {dest} would write over compostskills' own folder "
+            f"{own}. Nothing was installed. Name another folder."
+        )
     text = notice.render(_sources(m, r))
     must_keep = _check_dest(adapter, dest, replace)
     kept = _keep(m, store, adapter.name, place, dest) if must_keep else None

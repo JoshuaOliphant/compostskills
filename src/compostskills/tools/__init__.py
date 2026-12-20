@@ -40,7 +40,9 @@ class Place:
     project: Path | None = None
 
     def label(self) -> str:
-        return "personal" if self.kind == "personal" else f"{self.kind} {self.project}"
+        if self.kind == "folder":
+            return str(self.project)
+        return "personal" if self.kind == "personal" else f"project {self.project}"
 
 
 class ToolAdapter(Protocol):

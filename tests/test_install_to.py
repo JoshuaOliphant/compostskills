@@ -117,7 +117,7 @@ def test_install_to_with_replace_keeps_a_snapshot_first(
     kept = home / "snapshots" / sid.removeprefix("sha256:")
     assert out.splitlines() == [
         f"The folder that was at {theirs} is kept as snapshot {sid} "
-        f"(source 'replaced:folder:folder {skills}:myx'). Its files are at {kept}.",
+        f"(source 'replaced:folder:{skills}:myx'). Its files are at {kept}.",
         f"Installed remix 'myx' at {theirs}",
     ]
     assert everything(kept) == before
@@ -185,3 +185,31 @@ def test_install_to_compostskills_own_folder_is_refused(
         "outside it.\n"
     )
     assert everything(home) == before
+
+
+@pytest.mark.parametrize("depth", [0, 1], ids=["is-it", "holds-it"])
+def test_install_to_never_installs_over_compostskills_own_folder(
+    run_cli: RunCli, user_home: Path, tmp_path: Path, depth: int
+) -> None:
+    # COMPOSTSKILLS_HOME at x/cs (or x/work/cs), and a remix named cs (or work) installed to x
+    own = tmp_path / "x" / ("work/cs" if depth else "cs")
+    env = {"COMPOSTSKILLS_HOME": str(own)}
+    make_skill(tmp_path / "pack", "skill", "# Steps\nDo it.\n")
+    name = "work" if depth else "cs"
+    for argv in (["add", "--path", str(tmp_path / "pack")], ["remix", "skill", "--as", name]):
+        assert run_cli(*argv, env=env).code == 0
+    before = everything(own)
+    result = run_cli("install", name, "--to", str(tmp_path / "x"), "--replace", env=env)
+    assert (result.code, result.err) == (
+        REFUSED,
+        f"Installing remix '{name}' at {tmp_path / 'x' / name} would write over compostskills' "
+        f"own folder {own}. Nothing was installed. Name another folder.\n",
+    )
+    assert everything(own) == before
+
+
+def test_a_folder_finds_nothing_to_scan(tmp_path: Path) -> None:
+    from compostskills.tools.folder import Folder
+
+    make_skill(tmp_path / ".claude" / "skills", "seen", "# Steps\nx\n")
+    assert Folder().find(tmp_path, [tmp_path], {}).skills == []
