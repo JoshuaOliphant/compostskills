@@ -2,8 +2,8 @@
 
 Every `run_cli` call in the suite checks its stdout and stderr against `GIT_WORDS` (see
 `tests/conftest.py`), so every command and outcome the other acceptance criteria drive is
-checked here too, with no second copy of their setups. `scan --json` and the manifest are not
-read by a person and are left out.
+checked here too, with no second copy of their setups. `scan --json`, `status --json` and the
+manifest are not read by a person and are left out.
 """
 
 import re

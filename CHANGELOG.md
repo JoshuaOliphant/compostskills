@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+`status` counts the changed files that feed nothing of yours in one line instead of listing them;
+`status --all` lists them. `status --json` and `lineage --json` print one JSON document for a
+program or an agent to read. At a terminal, `status` and `lineage` print card headers, diffs and
+section statuses in color; `NO_COLOR` turns it off and `FORCE_COLOR` turns it on. When a plugin
+was installed more than once, `scan` labels its skills with the full plugin id and says so on
+stderr.
+
 ## 0.4.3
 
 A heading of your own added after a section no longer makes that section read edited: blank
