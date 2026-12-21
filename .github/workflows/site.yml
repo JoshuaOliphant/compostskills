@@ -1,0 +1,65 @@
+name: Site
+
+# Deploys website/ to the Cloudflare Pages project compostskills-preview, which serves
+# compostskills.com. A push to main that changes the page deploys it as production; a pull request
+# that changes it gets a preview address in the job summary. Changes that don't touch the page
+# start no run, except that a pull request editing this file runs it once to check itself. Without the two secrets below (before they are added, or on a pull request from a
+# fork) the job says so and stops green, so it never blocks CI or a release.
+#
+# Secrets: CLOUDFLARE_API_TOKEN (an API token with Account > Cloudflare Pages > Edit) and
+# CLOUDFLARE_ACCOUNT_ID.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+  pull_request:
+    paths:
+      - "website/**"
+      - ".github/workflows/site.yml"
+
+# One run per pull request, and one for main, at a time; a newer push cancels the older run.
+# Keyed by pull request number so a fork's pull request from its own main can't cancel production.
+concurrency:
+  group: site-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy website/ to Cloudflare Pages
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # main is the Pages project's production branch; any other name makes a preview.
+      PAGES_BRANCH: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - id: secrets
+        name: Are the Cloudflare secrets set?
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipped the site deploy: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID aren't both set for this run."
+            echo "Skipped the site deploy: the Cloudflare secrets aren't set for this run." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+      - id: deploy
+        if: steps.secrets.outputs.ready == 'true'
+        name: Upload website/
+        # An explicit bash adds pipefail, so a failed upload fails the step despite the tee.
+        shell: bash
+        run: |
+          npx --yes wrangler@4.176.0 pages deploy website \
+            --project-name=compostskills-preview \
+            --branch="$PAGES_BRANCH" \
+            --commit-hash="$GITHUB_SHA" \
+            --commit-dirty=false | tee deploy.log
+          url=$(grep -Eo 'https://[a-z0-9.-]+\.pages\.dev' deploy.log | tail -n 1)
+          echo "Deployed website/ from $PAGES_BRANCH: ${url:-see the log above}" >> "$GITHUB_STEP_SUMMARY"
