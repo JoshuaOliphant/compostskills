@@ -1,0 +1,99 @@
+# Preregistration for the fit test's calibration run (OLI-539, AC-17 of OLI-533).
+# Checked with compost's prereg.py and committed before any real run.
+
+question = "Run for real on Joshua's Mac, does compostskills 0.4.4's fit test keep an unrelated decoy skill from reading as helps, load the skill it tests, and reach a verdict for both skills inside a $5 ceiling each?"
+hypothesis = "The verdict rule needs 2 more passes in total and no task behind, so a decoy that changes nothing should land on too close to call. Three small bug fixes in humanize should cost well under $5 for 12 runs, so both fit tests settle. The helpful skill is unlikely to show helps, because Claude Code probably fixes these bugs without help (a ceiling effect), which this run will show as no-skill passes."
+prediction = "decoy_helps = 0, helpful_hurts = 0, both fit tests settled (1), SKILL.md opened in at least one skill run; cost per run between $0.10 and $0.40; helpful verdict too close to call, with no-skill passes at 4 or more of 6 runs."
+scorer = "python3 evals/fit-calibration/2026-12-21/score.py evals/fit-calibration/2026-12-21/results"
+stop = "After one fit test per skill, as run.sh runs them. A fit test that stops on a sign-in failure or a setup error is fixed and rerun once, and logged as a deviation. No extra runs to rescue a miss."
+budget = "$10 of Claude usage: two fit tests with a $5 ceiling each (OLI-533 Q4)."
+n = 1
+
+controls = [
+  "The no-skill arm inside each fit test, run on the same tasks and repeats.",
+  "Each task's check was run on Dec 21 at its start version (fails: 6, 1 and 5 tests) and at the fix commit (passes: 76, 241 and 232 tests).",
+  "A dry run of run.sh with a stand-in claude that applies the real fix only in the skill arm gave helps (4 to 0), proving the copies, setup, hidden checks and scorer work end to end.",
+]
+
+decoys = [
+  "brand-guidelines from anthropics/skills at c82f95bc9d46711013adb11f692bcd915f559ce0: Anthropic's brand colors and typography, nothing about Python, numbers or debugging. One decoy, run as its own fit test on the same three tasks; bar decoy_helps == 0.",
+]
+
+[decision]
+pass = "Post the result, the cost per run and the time per run on OLI-533 and OLI-539, and mark AC-17's decoy half met. The blog post can describe a fit test that ran, with these numbers. If no-skill passes 5 or 6 of 6, file a follow-up to test sensitivity on harder tasks."
+miss = "Post the miss on OLI-533 and OLI-539 with the bar it missed, file the cause as an issue before anyone relies on fit verdicts, and keep the fit test out of the blog post until a rerun passes."
+
+[subject]
+repo = "JoshuaOliphant/compostskills"
+ref = "d73ec3619cc989896160f302eb5a1384ad61bbd1"
+
+[arms]
+treatment = "systematic-debugging from obra/superpowers at 522986dabe61efd8bee711a6ffe30df679cf6195, against no skill, run by compostskills 0.4.4 (the subject ref)"
+control = "no skill, the fit test's own base arm, in the same fit test"
+decoy = "brand-guidelines from anthropics/skills at c82f95bc9d46711013adb11f692bcd915f559ce0, against no skill, in a second fit test"
+
+[sets]
+tasks = ["naturalsize-rollover", "intword-carry", "fractional-whole"]
+
+[[bars]]
+metric = "decoy_helps"
+set = "tasks"
+op = "=="
+value = 0
+aggregate = "each"
+
+[[bars]]
+metric = "helpful_hurts"
+set = "tasks"
+op = "=="
+value = 0
+aggregate = "each"
+
+[[bars]]
+metric = "helpful_settled"
+set = "tasks"
+op = "=="
+value = 1
+aggregate = "each"
+
+[[bars]]
+metric = "decoy_settled"
+set = "tasks"
+op = "=="
+value = 1
+aggregate = "each"
+
+[[bars]]
+metric = "helpful_skill_runs_opened_skill_md"
+set = "tasks"
+op = ">="
+value = 1
+aggregate = "each"
+
+[[basis]]
+claim = "The verdict rule gives helps only with at least 2 more passes in total and no task behind the base."
+evidence = "src/compostskills/fit/verdicts.py:3-5 and MARGIN = 2 at verdicts.py:19, read Dec 21 at the subject ref."
+
+[[basis]]
+claim = "Each check fails at its task's start version and passes once the real fix is in, so no task is dropped and a correct fix passes."
+evidence = "Ran each check on Dec 21: naturalsize-rollover 6 failed at 7574e0c, 76 passed at 823ad60; intword-carry 1 failed at f971127, 241 passed at ca892b3; fractional-whole 5 failed at e1a5c7c, 232 passed at 08cf2c3 (humanize, Python 3.13, uv)."
+
+[[basis]]
+claim = "The run's machinery (setup in each copy, hidden checks laid in after the agent, early stop, scoring) works on this kit."
+evidence = "Dry run of run.sh on Dec 21 with the stand-in claude from tests/fixtures/fit/fake_claude: 8 of 12 runs, then the rest skipped as settled; skill arm 4 passes, no skill 0; score.py wrote results.json."
+
+[[basis]]
+claim = "The decoy has nothing to do with the tasks."
+evidence = "skills/brand-guidelines/SKILL.md at c82f95b describes Anthropic brand colors and typography for artifacts; the tasks are number formatting fixes in humanize."
+
+[[basis]]
+claim = "Claude Code fixes most of these bugs without a skill, so the helpful skill reads too close to call."
+evidence = "unchecked: no real run exists yet; each prompt names the failing call and the expected output, and each fix is under 15 lines."
+
+[[basis]]
+claim = "A run costs $0.10 to $0.40, so 12 runs fit in $5."
+evidence = "unchecked: no fit test has run against a real Claude Code; this run measures it. A run that reports no cost counts as the whole ceiling (README, fit section)."
+
+[[basis]]
+claim = "Claude Code signs in and starts its sandboxed shell from the fresh settings folder each run gets on macOS."
+evidence = "unchecked: never run against a real Claude Code (OLI-539 comment, Dec 20); a failed sign-in stops the fit test at no cost."
