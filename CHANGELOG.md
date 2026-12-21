@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.3
 
 A heading of your own added after a section no longer makes that section read edited: blank
 lines at the end of a section don't count as a change in `lineage`, so its update card says you
