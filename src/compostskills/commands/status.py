@@ -1,11 +1,13 @@
 """`compostskills status`: what changed upstream of each source, as update cards."""
 
 import argparse
+import json
 
 from compostskills import drift, manifest, paths, pending, rulings, sources
 from compostskills.context import Context
-from compostskills.errors import OK, PARTIAL
+from compostskills.errors import OK, PARTIAL, Refusal
 from compostskills.store import Store
+from compostskills.style import paint, wanted
 from compostskills.upstream import UpstreamUnreachable
 
 
@@ -22,6 +24,14 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         action="store_true",
         help="with --paths: list compost's reference sources too, whose changes all feed nothing",
     )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="also list every changed file that feeds nothing of yours, not only how many",
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="print the sources and their cards as one JSON document"
+    )
     parser.set_defaults(func=run)
 
 
@@ -29,42 +39,101 @@ def _count(n: int) -> str:
     return "no update cards" if n == 0 else f"{n} update card{'' if n == 1 else 's'}"
 
 
-def _show(report: drift.SourceReport, ruled: list[rulings.RulingRecord], ctx: Context) -> None:
-    out = ctx.out
+def _files(n: int) -> str:
+    return "1 changed file feeds" if n == 1 else f"{n} changed files feed"
+
+
+def _diff_line(line: str, on: bool) -> str:
+    if line.startswith(("+++", "---")):
+        return paint(on, line, "bold")
+    if line.startswith("@@"):
+        return paint(on, line, "cyan")
+    if line.startswith("+"):
+        return paint(on, line, "green")
+    if line.startswith("-"):
+        return paint(on, line, "red")
+    return line
+
+
+def _show(
+    report: drift.SourceReport, ruled: list[rulings.RulingRecord], ctx: Context, *, every: bool
+) -> None:
+    out, on = ctx.out, wanted(ctx)
+    name = paint(on, report.source, "bold")
     if report.state == "local":
-        print(f"{report.source}: no upstream to watch", file=out)
+        print(f"{name}: no upstream to watch", file=out)
         return
     if report.state == "unreachable":
         print(f"{report.source}: {report.error}", file=ctx.err)
         return
     old = (report.version or "")[:12]
     if report.state == "up_to_date":
-        print(f"{report.source}: up to date at version {old}", file=out)
+        print(f"{name}: up to date at version {old}", file=out)
         return
     new = (report.new_version or "")[:12]
-    print(f"{report.source}: version {old} to {new}, {_count(len(report.cards))}", file=out)
+    print(f"{name}: version {old} to {new}, {_count(len(report.cards))}", file=out)
     for card in report.cards:
-        print(f"  {drift.describe(card)}", file=out)
+        print(f"  {paint(on, drift.describe(card), 'bold', 'yellow')}", file=out)
         done = rulings.ruling_for(ruled, card)
         if done is not None:
-            print(f"    Ruled: {done.ruling}.", file=out)
+            print(f"    {paint(on, f'Ruled: {done.ruling}.', 'green')}", file=out)
         if card.kind != "added":
-            edited = "You have edited" if card.user_edited else "You have not edited"
-            print(f"    {edited} this section in your remix.", file=out)
+            if card.user_edited:
+                said = paint(on, "You have edited this section in your remix.", "yellow")
+            else:
+                said = paint(on, "You have not edited this section in your remix.", "dim")
+            print(f"    {said}", file=out)
         elif card.user_edited:
             print(
                 "    Your remix already has a section with this name. Adopt replaces it.", file=out
             )
         if card.code_files:
-            print(f"    Adds or changes code: {', '.join(card.code_files)}", file=out)
+            code = f"Adds or changes code: {', '.join(card.code_files)}"
+            print(f"    {paint(on, code, 'red')}", file=out)
         for line in card.diff.splitlines():
-            print(f"    {line}", file=out)
+            print(f"    {_diff_line(line, on)}", file=out)
     for note in report.notes:
         print(f"  {note}", file=out)
-    if report.feeds_nothing:
+    if report.feeds_nothing and every:
         print("  Changes that feed nothing of yours:", file=out)
         for path in report.feeds_nothing:
             print(f"    {path}", file=out)
+    elif report.feeds_nothing:
+        count = _files(len(report.feeds_nothing))
+        print(
+            paint(
+                on,
+                f"  {count} nothing of yours. 'compostskills status --all' lists them.",
+                "dim",
+            ),
+            file=out,
+        )
+
+
+def _card_json(card: drift.UpdateCard, ruled: list[rulings.RulingRecord]) -> dict:
+    done = rulings.ruling_for(ruled, card)
+    return {
+        "remix": card.remix,
+        "section": drift.label(card.section),
+        "kind": card.kind,
+        "edited_in_remix": card.user_edited,
+        "code_files": card.code_files,
+        "diff": card.diff,
+        "ruling": None if done is None else {"ruling": done.ruling, "note": done.note},
+    }
+
+
+def _report_json(report: drift.SourceReport, ruled: list[rulings.RulingRecord]) -> dict:
+    return {
+        "source": report.source,
+        "state": report.state,
+        "version": report.version,
+        "new_version": report.new_version,
+        "error": report.error,
+        "cards": [_card_json(c, ruled) for c in report.cards],
+        "notes": report.notes,
+        "feeds_nothing": report.feeds_nothing,
+    }
 
 
 def _show_paths(found: paths.PathReport, ctx: Context) -> None:
@@ -106,10 +175,15 @@ def run_paths(m: manifest.Manifest, ctx: Context, *, references: bool = False) -
 def run(args: argparse.Namespace, ctx: Context) -> int:
     m = manifest.open(ctx)
     if args.paths or args.references:  # --references alone means the compost view too
+        if args.json or args.all:
+            raise Refusal("--json and --all work with status alone, not with --paths.")
         return run_paths(m, ctx, references=args.references)
     found = sources.all(m)
     if not found:
-        print("No sources yet. Bring skills in with 'compostskills add'.", file=ctx.out)
+        if args.json:
+            print(json.dumps({"sources": []}, indent=2), file=ctx.out)
+        else:
+            print("No sources yet. Bring skills in with 'compostskills add'.", file=ctx.out)
         return OK
     store = Store(ctx.home)
     before = m.items(pending.TABLE)
@@ -117,6 +191,13 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     if m.items(pending.TABLE) != before:
         m.save()  # a new pending version recorded, or one cleared
     ruled = rulings.all(m)
-    for report in reports:
-        _show(report, ruled, ctx)
+    if args.json:
+        for report in reports:
+            if report.state == "unreachable":
+                print(f"{report.source}: {report.error}", file=ctx.err)
+        document = {"sources": [_report_json(r, ruled) for r in reports]}
+        print(json.dumps(document, indent=2), file=ctx.out)
+    else:
+        for report in reports:
+            _show(report, ruled, ctx, every=args.all)
     return PARTIAL if any(r.state == "unreachable" for r in reports) else OK

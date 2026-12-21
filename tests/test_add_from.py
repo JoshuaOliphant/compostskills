@@ -704,12 +704,15 @@ def test_joining_a_compared_source_makes_moving_on_wait_for_a_new_status(
         status[0],
         "  alpha, Next moves: changed upstream",
         "  beta, Steps: changed upstream",
-        "  Changes that feed nothing of yours:",
+        "  1 changed file feeds nothing of yours. 'compostskills status --all' lists them.",
     ]
     assert status[status.index("  alpha, Next moves: changed upstream") + 1] == (
         "    Ruled: ignore."
     )
-    assert status[-2:] == ["  Changes that feed nothing of yours:", "    README.md"]
+    assert run("status", "--all").out.splitlines()[-2:] == [
+        "  Changes that feed nothing of yours:",
+        "    README.md",
+    ]
     assert run("rule", "beta", "Steps", "adopt", "--note", "take it").code == OK
     assert run("advance", "acme/pair").code == OK
     assert sources.get(Manifest.load(home / "pile.toml"), "acme/pair").version == second

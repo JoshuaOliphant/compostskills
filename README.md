@@ -86,6 +86,9 @@ Most of compostskills only reads and writes its own folder, so it works with any
 If your agent isn't Claude Code, use `install --to` with the folder your agent keeps a folder per
 skill in.
 
+At a terminal, `status` and `lineage` print headings, cards, diffs and statuses in color. Pipes,
+files and `--json` get plain text; `NO_COLOR` turns color off and `FORCE_COLOR` turns it on.
+
 This repo is the open core: a Python library and the `compostskills` CLI that wraps it. From a
 checkout, run `uv run compostskills <command>`.
 
@@ -94,7 +97,9 @@ checkout, run `uv run compostskills <command>`.
 - `compostskills scan [--project <folder>]... [--json]` lists the skills Claude Code can see on
   this computer and where each came from: personal skills, each project's skills, and the skills
   inside installed plugins. Plugin skills are read through the `claude` command; without it, the
-  scan lists the rest and says why plugins were skipped. `--json` prints one JSON document.
+  scan lists the rest and says why plugins were skipped. A plugin installed more than once
+  (from two marketplaces, or in two scopes) is labelled by each install's full id, with a line
+  on stderr saying Claude Code loads the skills of each. `--json` prints one JSON document.
 - `compostskills add owner/repo [--name <name>]` brings in every skill in a GitHub repo (any
   folder holding a `SKILL.md`) at its newest version, and records that version, the license and
   its copyright line. A license file that only names the MIT License by its title reads "MIT (by
@@ -127,11 +132,13 @@ checkout, run `uv run compostskills <command>`.
   the frontmatter, the text before the first heading, each heading with its text, or any other
   file in the skill. The name must be new: an existing remix, or anything already in its folder,
   is refused and nothing changes.
-- `compostskills lineage <name>` lists each section of a remix as unchanged or edited (from the
+- `compostskills lineage <name> [--json]` lists each section of a remix as unchanged or edited (from the
   skill), yours, removed from your remix, or no longer in your remix (a heading you renamed,
   keeping at least half of its text). After a fit test of the remix, it ends with one line: the
-  last fit test's date, the upstream snapshot it tested, and each verdict.
-- `compostskills status` checks every source's upstream. For each section a remix took that
+  last fit test's date, the upstream snapshot it tested, and each verdict. `--json` prints one
+  JSON document: the remix, its skill and source, each section's status and origin, and the last
+  fit test or null.
+- `compostskills status [--all] [--json]` checks every source's upstream. For each section a remix took that
   changed upstream since the version you brought in, it shows an update card: upstream's change,
   whether you edited that section, and "Adds or changes code" naming any changed file that can
   run. A section or file upstream added, or removed from what your remix took, gets a card too
@@ -139,10 +146,14 @@ checkout, run `uv run compostskills <command>`.
   to a part your remix never took, or a whole skill gone upstream, gets a one-line note, also
   naming code it adds or changes. A card you have ruled on shows "Ruled: adopt." (or adapt,
   ignore) under it. Changed files
-  outside those skills are listed once under "Changes that feed nothing of yours". A local
+  outside those skills are counted in one line, "N changed files feed nothing of yours";
+  `--all` lists them under "Changes that feed nothing of yours". A local
   folder shows "no upstream to watch". It reads only the skills the source was brought in for,
   records the version it compared against, for rulings later, and moves nothing on by itself.
   A source it can't check takes one line on stderr, the rest still show, and it exits 2.
+  `--json` prints one JSON document instead: each source's state and versions, its cards (with
+  the section named as `rule` takes it, whether you edited it, its diff and any ruling), notes,
+  and every file that feeds nothing. Problems still go to stderr, with the same exit codes.
   compostskills never runs a file it fetched.
 - `compostskills rule <remix> <section> adopt|adapt|ignore --note "<why>"` rules on one update
   card. Adopt puts upstream's version in your remix (a new section goes after the one before it

@@ -364,3 +364,23 @@ def test_scan_json_carries_notes_when_plugins_cannot_be_read(run_cli: RunCli) ->
     assert json.loads(result.out)["notes"] == [
         "Plugin skills could not be read: the Claude Code CLI (claude) was not found."
     ]
+
+
+def test_a_plugin_installed_twice_is_told_apart_and_noted(
+    run_cli: RunCli, plugins: Plugins
+) -> None:  # OLI-611 AC-2
+    plugins.install("compost@oliphant-plugins", "spec")
+    plugins.install("compost@compost", "spec")
+    plugins.plugins[-1]["scope"] = "project"
+    plugins.install("other@m", "solo")
+
+    result = run_cli("scan", env=plugins.env())
+
+    lines = result.out.splitlines()
+    assert "spec  [Claude Code, plugin compost@oliphant-plugins]  origin: unknown" in lines
+    assert "spec  [Claude Code, plugin compost@compost, project scope]  origin: unknown" in lines
+    assert "solo  [Claude Code, plugin other]  origin: unknown" in lines
+    assert (
+        "Plugin compost is installed 2 times (compost@oliphant-plugins; compost@compost, "
+        "project scope), and Claude Code loads the skills of each."
+    ) in result.err.splitlines()

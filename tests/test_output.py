@@ -1,0 +1,219 @@
+"""Output a tester can read and an agent can pipe (OLI-611): JSON for status and lineage, and
+color only for a person at a terminal."""
+
+import io
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from compostskills import style
+from compostskills.cli import main
+from compostskills.context import Context
+from compostskills.errors import OK, PARTIAL, REFUSED
+from compostskills.fit import record
+from compostskills.manifest import Manifest
+from tests.conftest import RunCli
+from tests.fixtures.acme import SKILL_X, SKILL_Y, acme, ok, v
+from tests.fixtures.repos import MIT, commit, make_repo
+
+
+@pytest.fixture
+def repo(upstreams: Path, run: RunCli, tmp_path: Path) -> Path:
+    return acme(upstreams, run, tmp_path)
+
+
+def as_json(run: RunCli, *argv: str, code: int = OK) -> dict:
+    result = run(*argv, "--json")
+    assert result.code == code, result.err
+    return json.loads(result.out)
+
+
+# AC-4: status --json
+
+
+def test_status_json_holds_each_source_its_cards_and_what_feeds_nothing(
+    run: RunCli, repo: Path, home: Path
+) -> None:
+    v1 = v(repo)
+    v2 = commit(
+        repo,
+        {"skills/x/SKILL.md": SKILL_X.replace("Keep.", "Hold."), "README.md": "Skills!\n"},
+    )
+    remixed = home / "remixes" / "myx" / "SKILL.md"
+    remixed.write_text(remixed.read_text().replace("Do it.", "Do it my way."))
+    ok(run, "status")
+    ok(run, "rule", "myx", "Notes", "ignore", "--note", "not now")
+
+    document = as_json(run, "status")
+
+    acme_skills, pack = document["sources"]
+    assert acme_skills == {
+        "source": "acme/skills",
+        "state": "changed",
+        "version": v1,
+        "new_version": v2,
+        "error": None,
+        "cards": [
+            {
+                "remix": "myx",
+                "section": "Notes",
+                "kind": "changed",
+                "edited_in_remix": False,
+                "code_files": [],
+                "diff": acme_skills["cards"][0]["diff"],
+                "ruling": {"ruling": "ignore", "note": "not now"},
+            }
+        ],
+        "notes": [],
+        "feeds_nothing": ["README.md"],
+    }
+    assert "+Hold." in acme_skills["cards"][0]["diff"]
+    assert pack["source"] == "pack" and pack["state"] == "local"
+
+
+def test_status_json_keeps_problems_on_stderr_and_the_same_exit_code(
+    run: RunCli, repo: Path, upstreams: Path
+) -> None:
+    make_repo(upstreams, "acme/other", {"LICENSE": MIT, "skills/o/SKILL.md": SKILL_Y})
+    ok(run, "add", "acme/other")
+    shutil.rmtree(upstreams / "acme" / "other.git")
+
+    result = run("status", "--json")
+
+    assert result.code == PARTIAL
+    gone = next(s for s in json.loads(result.out)["sources"] if s["source"] == "acme/other")
+    assert gone["state"] == "unreachable" and gone["error"]
+    assert result.err.splitlines() == [f"acme/other: {gone['error']}"]
+
+
+def test_status_json_with_no_sources_is_an_empty_list(run: RunCli) -> None:
+    assert as_json(run, "status") == {"sources": []}
+
+
+@pytest.mark.parametrize("flag", ["--json", "--all"])
+def test_json_and_all_are_refused_with_compost_paths(run: RunCli, flag: str) -> None:  # AC-6
+    result = run("status", "--paths", flag)
+    assert result.code == REFUSED
+    assert "--json and --all work with status alone, not with --paths." in result.err
+
+
+# AC-5: lineage --json
+
+
+def test_lineage_json_lists_each_section_and_the_last_fit_test(
+    run: RunCli, repo: Path, home: Path
+) -> None:
+    remixed = home / "remixes" / "myx" / "SKILL.md"
+    remixed.write_text(remixed.read_text().replace("Do it.", "Do it my way.") + "# Mine\nMe.\n")
+
+    document = as_json(run, "lineage", "myx")
+
+    assert {k: document[k] for k in ("remix", "skill", "source", "last_fit")} == {
+        "remix": "myx",
+        "skill": "x",
+        "source": "acme/skills",
+        "last_fit": None,
+    }
+    assert [s for s in document["sections"] if s["section"] in ("Steps", "Notes", "Mine")] == [
+        {"section": "Steps", "status": "edited", "from": "x"},
+        {"section": "Notes", "status": "unchanged", "from": "x"},
+        {"section": "Mine", "status": "yours", "from": None},
+    ]
+
+    m = Manifest.load(home / "pile.toml")
+    m.append(
+        record.TABLE,
+        {
+            "date": "2026-12-21",
+            "project": "/p",
+            "snapshots": ["abc"],
+            "remix": "myx",
+            "tasks": "t",
+            "verdicts": {"upstream": "helps"},
+            "report": "/r.txt",
+        },
+    )
+    m.save()
+    assert as_json(run, "lineage", "myx")["last_fit"] == {
+        "date": "2026-12-21",
+        "snapshots": ["abc"],
+        "verdicts": {"upstream": "helps"},
+    }
+
+
+# AC-3: color
+
+
+ESC = "\033["
+
+
+def test_color_shows_with_force_color_and_not_without(run: RunCli, repo: Path) -> None:
+    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Keep.", "Hold.")})
+
+    plain = run("status")
+    colored = run("status", env={"FORCE_COLOR": "1"})
+    off = run("status", env={"FORCE_COLOR": "1", "NO_COLOR": "1"})
+
+    assert ESC not in plain.out and ESC not in off.out
+    assert f"{ESC}1;33m  myx, Notes: changed upstream" not in colored.out  # indent stays plain
+    assert f"  {ESC}1;33mmyx, Notes: changed upstream{ESC}0m" in colored.out
+    assert f"{ESC}2mYou have not edited this section in your remix.{ESC}0m" in colored.out
+    assert f"{ESC}31m-Keep.{ESC}0m" in colored.out and f"{ESC}32m+Hold.{ESC}0m" in colored.out
+    assert f"{ESC}36m@@" in colored.out
+    assert ESC not in run("status", "--json", env={"FORCE_COLOR": "1"}).out
+
+
+def test_lineage_colors_each_status(run: RunCli, repo: Path, home: Path) -> None:
+    remixed = home / "remixes" / "myx" / "SKILL.md"
+    remixed.write_text(remixed.read_text().replace("Do it.", "Mine.").replace("# Notes\n", ""))
+    remixed.write_text(remixed.read_text() + "# Extra\nMore.\n")
+
+    out = run("lineage", "myx", env={"FORCE_COLOR": "yes"}).out
+
+    assert f"{ESC}1mmyx{ESC}0m, a remix of x" in out
+    assert f"from x, {ESC}33medited{ESC}0m" in out
+    assert f"from x, {ESC}2munchanged{ESC}0m" in out
+    assert f"Extra: {ESC}32myours{ESC}0m" in out
+
+
+class Terminal(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+@pytest.mark.parametrize(
+    ("env", "out", "colored"),
+    [
+        ({}, io.StringIO(), False),
+        ({}, Terminal(), True),
+        ({"NO_COLOR": "1"}, Terminal(), False),
+        ({"NO_COLOR": ""}, Terminal(), True),
+        ({"FORCE_COLOR": "0"}, io.StringIO(), False),
+        ({"FORCE_COLOR": "1"}, io.StringIO(), True),
+    ],
+    ids=["pipe", "terminal", "no-color", "empty-no-color", "force-color-0", "force-color"],
+)
+def test_color_is_for_a_terminal_unless_told_otherwise(
+    env: dict[str, str], out: io.StringIO, colored: bool, tmp_path: Path
+) -> None:
+    ctx = Context.from_env({"HOME": str(tmp_path), **env}, out, io.StringIO())
+    assert style.wanted(ctx) is colored
+
+
+def test_paint_leaves_empty_text_and_no_styles_alone() -> None:
+    assert style.paint(True, "", "red") == ""
+    assert style.paint(True, "x") == "x"
+    assert style.paint(False, "x", "red") == "x"
+
+
+def test_a_real_terminal_gets_color(home: Path, repo: Path, upstreams: Path) -> None:
+    out = Terminal()
+    env = {
+        "HOME": str(home.parent),
+        "COMPOSTSKILLS_HOME": str(home),
+        "COMPOSTSKILLS_GITHUB_BASE": f"file://{upstreams}",
+    }
+    code = main(["lineage", "myx"], env=env, stdout=out, stderr=io.StringIO())
+    assert code == OK and ESC in out.getvalue()

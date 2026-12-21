@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from compostskills import drift, pending, snapshots, sources
-from compostskills.errors import PARTIAL, Refusal
+from compostskills.errors import OK, PARTIAL, Refusal
 from compostskills.manifest import Manifest
 from compostskills.store import SnapshotId, Store
 from tests.conftest import RunCli, make_skill
@@ -82,12 +82,22 @@ def test_changes_that_feed_no_remix_are_listed_once_without_a_card(
         },
     )
 
-    assert status(run) == [
+    card = [
         moved(v1, v2, "1 update card"),
         "  myx, later.md: new in upstream",
         *DIFF_HEAD,
         "    @@ -0,0 +1 @@",
         "    +A section for later.",
+    ]
+    assert status(run) == [
+        *card,
+        "  5 changed files feed nothing of yours. 'compostskills status --all' lists them.",
+        "pack: no upstream to watch",
+    ]
+    listed = run("status", "--all")  # OLI-611 AC-1
+    assert listed.code == OK, listed.err
+    assert listed.out.splitlines() == [
+        *card,
         "  Changes that feed nothing of yours:",
         "    README.md",
         "    docs/new.md",
@@ -389,10 +399,13 @@ def test_skills_the_source_was_not_taken_for_can_hold_anything(run: RunCli, repo
 
     assert status(run) == [
         moved(v1, v2, "no update cards"),
+        "  2 changed files feed nothing of yours. 'compostskills status --all' lists them.",
+        "pack: no upstream to watch",
+    ]
+    assert run("status", "--all").out.splitlines()[1:4] == [
         "  Changes that feed nothing of yours:",
         "    more/w",
         "    more/x/SKILL.md",
-        "pack: no upstream to watch",
     ]
 
 

@@ -144,37 +144,61 @@ def _catalog_origins(record: Mapping[str, Any]) -> dict[str, str | None]:
     }
 
 
+def _shown(plugin_id: str, scope: str) -> str:
+    """How one install of a plugin is told apart: its full id, and its scope when not user."""
+    return plugin_id if scope in ("", "user") else f"{plugin_id}, {scope} scope"
+
+
 def plugin_skills(env: Mapping[str, str], notes: list[str]) -> list[InstalledSkill]:
     """Every skill in every installed plugin, with its origin when the catalog names one.
 
-    A plugin whose skills folder can't be read is left out, with a line in `notes` saying so.
+    A plugin whose skills folder can't be read is left out, with a line in `notes` saying so. A
+    plugin installed more than once (from two marketplaces, or in two scopes) is labelled by each
+    install's full id, with a line in `notes` naming them.
     """
     plugins = _claude_json(env, "plugin", "list")
     origins: dict[str, dict[str, str | None]] = {}
     for record in _claude_json(env, "plugin", "marketplace", "list"):
         if isinstance(record.get("name"), str):
             origins[record["name"]] = _catalog_origins(record)
-    skills: list[InstalledSkill] = []
-    seen: set[Path] = set()
+    installs: list[tuple[str, str, str, Path]] = []  # (name, plugin id, scope, install path)
     for plugin in plugins:
         plugin_id, install = plugin.get("id"), plugin.get("installPath")
         if not (isinstance(plugin_id, str) and isinstance(install, str)):
             continue
         if plugin.get("enabled") is False:  # turned off, so Claude Code doesn't load its skills
             continue
-        name, _, marketplace = plugin_id.partition("@")
+        scope = plugin.get("scope")
+        name = plugin_id.partition("@")[0]
+        installs.append((name, plugin_id, scope if isinstance(scope, str) else "", Path(install)))
+    ways: dict[str, list[str]] = {}
+    for name, plugin_id, scope, _install in installs:
+        shown = _shown(plugin_id, scope)
+        if shown not in ways.setdefault(name, []):
+            ways[name].append(shown)
+    for name, shown in ways.items():
+        if len(shown) > 1:
+            notes.append(
+                f"Plugin {name} is installed {len(shown)} times ({'; '.join(shown)}), "
+                "and Claude Code loads the skills of each."
+            )
+    skills: list[InstalledSkill] = []
+    seen: set[Path] = set()
+    for name, plugin_id, scope, install in installs:
+        marketplace = plugin_id.partition("@")[2]
         base = origins.get(marketplace, {}).get(name)
         try:
-            folders = skill_folders(Path(install) / "skills")
+            folders = skill_folders(install / "skills")
         except OSError:
             notes.append(f"Plugin {name}'s skills could not be read ({install}/skills).")
             continue
+        label = _shown(plugin_id, scope) if len(ways[name]) > 1 else name
         for folder in folders:
             if folder in seen:
                 continue
             seen.add(folder)
             origin = f"{base}/skills/{folder.name}" if base else None
             skills.append(
-                InstalledSkill(folder.name, TOOL, f"{TOOL}, plugin {name}", folder, origin)
+                InstalledSkill(folder.name, TOOL, f"{TOOL}, plugin {label}", folder, origin)
             )
     return skills
