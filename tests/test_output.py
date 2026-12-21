@@ -88,6 +88,20 @@ def test_status_json_keeps_problems_on_stderr_and_the_same_exit_code(
     assert result.err.splitlines() == [f"acme/other: {gone['error']}"]
 
 
+def test_status_json_names_a_file_card_by_the_key_rule_takes(run: RunCli, repo: Path) -> None:
+    commit(repo, {"skills/x/notes.txt": "plainer\n"})
+    [card] = as_json(run, "status")["sources"][0]["cards"]
+    assert card["section"] == "file:notes.txt"
+    ok(run, "rule", "myx", card["section"], "adopt", "--note", "take it")
+
+
+def test_status_json_with_a_manifest_option_is_still_for_programs(
+    run: RunCli, repo: Path, home: Path
+) -> None:
+    document = as_json(run, "--manifest", str(home / "pile.toml"), "status")
+    assert [s["source"] for s in document["sources"]] == ["acme/skills", "pack"]
+
+
 def test_status_json_shows_an_up_to_date_source(run: RunCli, repo: Path) -> None:
     up = next(s for s in as_json(run, "status")["sources"] if s["source"] == "acme/skills")
     assert (up["state"], up["version"], up["new_version"], up["cards"]) == (

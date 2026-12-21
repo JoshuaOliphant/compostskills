@@ -114,7 +114,7 @@ def _card_json(card: drift.UpdateCard, ruled: list[rulings.RulingRecord]) -> dic
     done = rulings.ruling_for(ruled, card)
     return {
         "remix": card.remix,
-        "section": drift.label(card.section),
+        "section": card.section,  # the key, which `rule` matches before any label
         "kind": card.kind,
         "edited_in_remix": card.user_edited,
         "code_files": card.code_files,
