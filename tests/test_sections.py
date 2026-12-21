@@ -131,3 +131,20 @@ def test_text_hash_tells_texts_apart_and_is_stable() -> None:
 )
 def test_which_keys_are_headings(key: str, heading: bool) -> None:
     assert sections.is_heading(key) is heading
+
+
+@pytest.mark.parametrize(
+    ("text", "end"),
+    [
+        ("Keep.\n", "\n"),
+        ("Keep.\n\n", "\n\n"),
+        ("Keep.\r\n\r\n", "\r\n\r\n"),
+        ("Keep.\n \t\n", "\n \t\n"),
+        ("Keep.", ""),
+    ],
+    ids=["one-line-break", "a-blank-line", "crlf", "a-line-of-spaces", "no-line-break"],
+)
+def test_a_sections_ending_is_its_last_line_break_and_the_blank_lines_after_it(
+    text: str, end: str
+) -> None:  # OLI-608 AC-3: adopt keeps this ending when it holds blank lines
+    assert sections.ending(text) == end

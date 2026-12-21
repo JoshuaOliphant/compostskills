@@ -99,6 +99,36 @@ def test_a_ruling_is_logged_and_adopt_takes_upstreams_text(
     assert shown[1:3] == ["  myx, Steps: changed upstream", f"    Ruled: {ruling}."]
 
 
+def test_a_heading_of_your_own_at_the_end_leaves_the_card_unedited_and_adopt_keeps_it_apart(
+    run: RunCli, repo: Path, home: Path, remixed: Path
+) -> None:  # OLI-608 AC-1, AC-3
+    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Keep.", "Hold.")})
+    skill_md = remixed / "SKILL.md"
+    skill_md.write_text(skill_md.read_text() + "\n## Mine\nMy note.\n")
+
+    shown = status(run)
+    assert shown[1:3] == [
+        "  myx, Notes: changed upstream",
+        "    You have not edited this section in your remix.",
+    ]
+
+    rule(run, "myx", "Notes", "adopt")
+
+    assert skill_md.read_text() == SKILL_X.replace("Keep.", "Hold.") + "\n## Mine\nMy note.\n"
+
+
+def test_adopt_takes_upstreams_ending_when_the_remix_had_no_blank_lines(
+    run: RunCli, repo: Path, home: Path, remixed: Path
+) -> None:  # OLI-608 AC-3
+    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.\n")})
+    skill_md = remixed / "SKILL.md"
+    status(run)
+
+    rule(run, "myx", "Steps", "adopt")
+
+    assert skill_md.read_text() == SKILL_X.replace("Do it.", "Do it twice.\n")
+
+
 def test_moving_on_waits_for_every_card(run: RunCli, repo: Path, home: Path) -> None:  # AC-25
     v1 = v(repo)
     commit(

@@ -158,6 +158,69 @@ def test_lineage_shows_what_you_did_to_each_section(
     assert line in shown(run)
 
 
+@pytest.mark.parametrize(
+    "ending",
+    ["Then.\n\n# My notes\nMine.\n", "Then.\n\n\n# My notes\nMine.\n", "Then.\n \t\n# My notes\n"],
+    ids=["one-blank-line", "two-blank-lines", "a-line-of-spaces"],
+)
+def test_blank_lines_before_a_heading_of_your_own_leave_the_section_above_unchanged(
+    run: RunCli, mine: Path, ending: str
+) -> None:  # OLI-608 AC-1
+    edit(mine, "Then.\n", ending)
+
+    assert shown(run)[3:6] == [
+        "  Steps: from x, unchanged",
+        "  Next moves: from x, unchanged",
+        "  My notes: yours",
+    ]
+
+
+@pytest.mark.parametrize(
+    "then",
+    ["Then, later.\n", "Then.  \n", "\nThen.\n", "Then.\n\nAnd more.\n", "Then.\r\n"],
+    ids=[
+        "words",
+        "spaces-in-a-line",
+        "a-blank-line-in-the-middle",
+        "more-text-after-a-blank-line",
+        "a-crlf-line-ending",
+    ],
+)
+def test_any_other_difference_still_reads_edited(
+    run: RunCli, mine: Path, then: str
+) -> None:  # OLI-608 AC-2
+    edit(mine, "Then.\n", then)
+
+    assert "  Next moves: from x, edited" in shown(run)
+
+
+def test_a_section_losing_its_last_line_break_reads_edited(run: RunCli, mine: Path) -> None:
+    # OLI-608 AC-2: a missing line ending is not a blank line.
+    mine.write_text(mine.read_text().removesuffix("\n"))
+
+    assert "  Next moves: from x, edited" in shown(run)
+
+
+def test_crlf_blank_lines_before_a_heading_of_your_own_leave_the_section_unchanged(
+    run: RunCli, tmp_path: Path, home: Path
+) -> None:  # OLI-608 AC-1
+    make_skill(tmp_path / "crlf", "w", "# Steps\r\nDo it.\r\n# Next\r\nThen.\r\n")
+    assert run("add", "--path", str(tmp_path / "crlf")).code == OK
+    assert run("remix", "w", "--as", "mine").code == OK
+    remixed = home / "remixes" / "mine" / "SKILL.md"
+    remixed.write_bytes(remixed.read_bytes() + b"\r\n## Mine\r\nMy note.\r\n")
+
+    assert shown(run)[-2:] == ["  Next: from w, unchanged", "  Next > Mine: yours"]
+
+
+def test_a_blank_line_at_the_end_of_another_file_is_still_an_edit(
+    run: RunCli, mine: Path
+) -> None:  # OLI-608: a file's bytes are its content, so only SKILL.md sections get the rule
+    (mine.parent / "scripts" / "run.sh").write_text("echo hi\n\n")
+
+    assert "  file:scripts/run.sh: from x, edited" in shown(run)
+
+
 def test_a_renamed_section_is_yours_and_the_old_one_no_longer_in_your_remix(
     run: RunCli, mine: Path
 ) -> None:  # AC-17
