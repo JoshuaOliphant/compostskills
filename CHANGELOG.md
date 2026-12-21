@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.4
 
 `status` counts the changed files that feed nothing of yours in one line instead of listing them;
 `status --all` lists them. `status --json` and `lineage --json` print one JSON document for a
