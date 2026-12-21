@@ -228,6 +228,12 @@ def _adopt(store: Store, r: Remix, card: UpdateCard) -> Undo:
         order = [s.key for s in upstream]
         adopted = Section(key, upstream[order.index(card.section)].text)
         if key in keys:
+            kept = sections.ending(mine[keys.index(key)].text)
+            if kept.count("\n") > 1:  # blank lines of the person's own keep the next heading apart
+                text = adopted.text
+                adopted = replace(
+                    adopted, text=text[: len(text) - len(sections.ending(text))] + kept
+                )
             mine[keys.index(key)] = adopted
         else:
             mine.insert(_place(r, card, order, keys), adopted)

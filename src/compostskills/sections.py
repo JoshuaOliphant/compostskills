@@ -25,6 +25,9 @@ _LINE = re.compile(r"[^\n]*\n|[^\n]+$")
 _FENCE_OPEN = re.compile(r" {0,3}(`{3,}(?=[^`]*$)|~{3,})")
 _HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]+(.*))?$")
 _CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
+# A section's ending: its last line break and any blank lines after it. The blank lines that end
+# a section are what keeps the next heading apart from it, not part of what the section says.
+_ENDING = re.compile(r"\n(?:[ \t]*\n)*[ \t]*\Z")
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,17 @@ def is_heading(key: str) -> bool:
 
 def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def ending(text: str) -> str:
+    """The end of `text` from its last line break on, when only blank lines follow it."""
+    found = _ENDING.search(text)
+    return text[found.start() :] if found else ""
+
+
+def same_words(a: str, b: str) -> bool:
+    """Whether two section texts say the same, whatever blank lines end them."""
+    return a[: len(a) - len(ending(a))] == b[: len(b) - len(ending(b))]
 
 
 def _read(folder: Path, path: Path) -> str:

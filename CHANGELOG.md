@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+A heading of your own added after a section no longer makes that section read edited: blank
+lines at the end of a section don't count as a change in `lineage`, so its update card says you
+haven't edited it. Adopting upstream's version of such a section keeps your blank lines, so your
+heading stays apart from it.
+
 ## 0.4.2
 
 `install <remix> --to <folder>` writes a remix into any tool's skills folder, as
