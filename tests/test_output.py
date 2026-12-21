@@ -98,8 +98,9 @@ def test_status_json_names_a_file_card_by_the_key_rule_takes(run: RunCli, repo: 
 def test_status_json_with_a_manifest_option_is_still_for_programs(
     run: RunCli, repo: Path, home: Path
 ) -> None:
-    document = as_json(run, "--manifest", str(home / "pile.toml"), "status")
-    assert [s["source"] for s in document["sources"]] == ["acme/skills", "pack"]
+    for given in (["--manifest", str(home / "pile.toml")], [f"--manifest={home / 'pile.toml'}"]):
+        document = as_json(run, *given, "status")
+        assert [s["source"] for s in document["sources"]] == ["acme/skills", "pack"]
 
 
 def test_status_json_shows_an_up_to_date_source(run: RunCli, repo: Path) -> None:

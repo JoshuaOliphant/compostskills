@@ -66,7 +66,11 @@ def run_cli(user_home: Path) -> RunCli:
         code = main(list(argv), env=full_env, stdout=out, stderr=err, stdin=io.StringIO(answer))
         result = CliResult(code, out.getvalue(), err.getvalue())
         # Only these print full-length versions in their JSON; fit --json's text is checked.
-        rest = list(argv[2:] if argv[:1] == ("--manifest",) else argv)  # after the global option
+        rest = list(argv)  # the command, after the global option in either spelling
+        if rest[:1] == ["--manifest"]:
+            rest = rest[2:]
+        elif rest[:1] and rest[0].startswith("--manifest="):
+            rest = rest[1:]
         for_programs = "--json" in argv and rest[:1] in (["scan"], ["status"])
         read = result.err if for_programs else result.out + result.err
         found = git_words(read)
