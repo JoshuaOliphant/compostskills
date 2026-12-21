@@ -3,7 +3,7 @@ name: Site
 # Deploys website/ to the Cloudflare Pages project compostskills-preview, which serves
 # compostskills.com. A push to main that changes the page deploys it as production; a pull request
 # that changes it gets a preview address in the job summary. Changes that don't touch the page
-# start no run. Without the two secrets below (before they are added, or on a pull request from a
+# start no run, except that a pull request editing this file runs it once to check itself. Without the two secrets below (before they are added, or on a pull request from a
 # fork) the job says so and stops green, so it never blocks CI or a release.
 #
 # Secrets: CLOUDFLARE_API_TOKEN (an API token with Account > Cloudflare Pages > Edit) and
@@ -14,15 +14,15 @@ on:
     branches: [main]
     paths:
       - "website/**"
-      - ".github/workflows/site.yml"
   pull_request:
     paths:
       - "website/**"
       - ".github/workflows/site.yml"
 
-# One deploy per branch at a time; a newer push replaces a waiting one.
+# One run per pull request, and one for main, at a time; a newer push cancels the older run.
+# Keyed by pull request number so a fork's pull request from its own main can't cancel production.
 concurrency:
-  group: site-${{ github.head_ref || github.ref_name }}
+  group: site-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -53,6 +53,8 @@ jobs:
       - id: deploy
         if: steps.secrets.outputs.ready == 'true'
         name: Upload website/
+        # An explicit bash adds pipefail, so a failed upload fails the step despite the tee.
+        shell: bash
         run: |
           npx --yes wrangler@4.176.0 pages deploy website \
             --project-name=compostskills-preview \
