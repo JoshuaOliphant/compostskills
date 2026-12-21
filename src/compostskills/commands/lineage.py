@@ -64,6 +64,8 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
                     "section": e.key,
                     "status": "yours" if e.origin is None else e.status,
                     "from": None if e.origin is None else e.origin.skill,
+                    "upstream_section": None if e.origin is None else e.origin.source_key,
+                    "snapshot": None if e.origin is None else e.origin.snapshot,
                 }
                 for e in entries
             ],

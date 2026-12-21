@@ -176,7 +176,9 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     m = manifest.open(ctx)
     if args.paths or args.references:  # --references alone means the compost view too
         if args.json or args.all:
-            raise Refusal("--json and --all work with status alone, not with --paths.")
+            raise Refusal(
+                "--json and --all work with status alone, not with --paths or --references."
+            )
         return run_paths(m, ctx, references=args.references)
     found = sources.all(m)
     if not found:

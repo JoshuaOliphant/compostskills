@@ -88,15 +88,30 @@ def test_status_json_keeps_problems_on_stderr_and_the_same_exit_code(
     assert result.err.splitlines() == [f"acme/other: {gone['error']}"]
 
 
+def test_status_json_shows_an_up_to_date_source(run: RunCli, repo: Path) -> None:
+    up = next(s for s in as_json(run, "status")["sources"] if s["source"] == "acme/skills")
+    assert (up["state"], up["version"], up["new_version"], up["cards"]) == (
+        "up_to_date",
+        v(repo),
+        None,
+        [],
+    )
+
+
 def test_status_json_with_no_sources_is_an_empty_list(run: RunCli) -> None:
     assert as_json(run, "status") == {"sources": []}
 
 
 @pytest.mark.parametrize("flag", ["--json", "--all"])
-def test_json_and_all_are_refused_with_compost_paths(run: RunCli, flag: str) -> None:  # AC-6
-    result = run("status", "--paths", flag)
+@pytest.mark.parametrize("view", ["--paths", "--references"])
+def test_json_and_all_are_refused_with_compost_paths(
+    run: RunCli, flag: str, view: str
+) -> None:  # AC-6
+    result = run("status", view, flag)
     assert result.code == REFUSED
-    assert "--json and --all work with status alone, not with --paths." in result.err
+    assert (
+        "--json and --all work with status alone, not with --paths or --references." in result.err
+    )
 
 
 # AC-5: lineage --json
@@ -116,10 +131,31 @@ def test_lineage_json_lists_each_section_and_the_last_fit_test(
         "source": "acme/skills",
         "last_fit": None,
     }
-    assert [s for s in document["sections"] if s["section"] in ("Steps", "Notes", "Mine")] == [
-        {"section": "Steps", "status": "edited", "from": "x"},
-        {"section": "Notes", "status": "unchanged", "from": "x"},
-        {"section": "Mine", "status": "yours", "from": None},
+    shown = {s["section"]: s for s in document["sections"]}
+    snapshot = shown["Steps"]["snapshot"]
+    assert snapshot.startswith("sha256:")
+    assert [shown[k] for k in ("Steps", "Notes", "Mine")] == [
+        {
+            "section": "Steps",
+            "status": "edited",
+            "from": "x",
+            "upstream_section": "Steps",
+            "snapshot": snapshot,
+        },
+        {
+            "section": "Notes",
+            "status": "unchanged",
+            "from": "x",
+            "upstream_section": "Notes",
+            "snapshot": snapshot,
+        },
+        {
+            "section": "Mine",
+            "status": "yours",
+            "from": None,
+            "upstream_section": None,
+            "snapshot": None,
+        },
     ]
 
     m = Manifest.load(home / "pile.toml")
@@ -176,6 +212,7 @@ def test_lineage_colors_each_status(run: RunCli, repo: Path, home: Path) -> None
     assert f"from x, {ESC}33medited{ESC}0m" in out
     assert f"from x, {ESC}2munchanged{ESC}0m" in out
     assert f"Extra: {ESC}32myours{ESC}0m" in out
+    assert f"from x, {ESC}31mremoved from your remix{ESC}0m" in out
 
 
 class Terminal(io.StringIO):

@@ -153,8 +153,8 @@ def plugin_skills(env: Mapping[str, str], notes: list[str]) -> list[InstalledSki
     """Every skill in every installed plugin, with its origin when the catalog names one.
 
     A plugin whose skills folder can't be read is left out, with a line in `notes` saying so. A
-    plugin installed more than once (from two marketplaces, or in two scopes) is labelled by each
-    install's full id, with a line in `notes` naming them.
+    plugin installed more than once (from two marketplaces, or in two scopes) is labelled by its
+    full id each time, with a line in `notes` naming them.
     """
     plugins = _claude_json(env, "plugin", "list")
     origins: dict[str, dict[str, str | None]] = {}

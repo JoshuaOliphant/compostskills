@@ -97,9 +97,10 @@ checkout, run `uv run compostskills <command>`.
 - `compostskills scan [--project <folder>]... [--json]` lists the skills Claude Code can see on
   this computer and where each came from: personal skills, each project's skills, and the skills
   inside installed plugins. Plugin skills are read through the `claude` command; without it, the
-  scan lists the rest and says why plugins were skipped. A plugin installed more than once
-  (from two marketplaces, or in two scopes) is labelled by each install's full id, with a line
-  on stderr saying Claude Code loads the skills of each. `--json` prints one JSON document.
+  scan lists the rest and says why plugins were skipped. When a plugin was installed more than
+  once (from two marketplaces, or in two scopes), its skills are labelled with the full plugin id
+  (`name@marketplace`, and the scope when not user), and a line on stderr says Claude Code loads
+  the skills of each. `--json` prints one JSON document.
 - `compostskills add owner/repo [--name <name>]` brings in every skill in a GitHub repo (any
   folder holding a `SKILL.md`) at its newest version, and records that version, the license and
   its copyright line. A license file that only names the MIT License by its title reads "MIT (by
@@ -136,8 +137,8 @@ checkout, run `uv run compostskills <command>`.
   skill), yours, removed from your remix, or no longer in your remix (a heading you renamed,
   keeping at least half of its text). After a fit test of the remix, it ends with one line: the
   last fit test's date, the upstream snapshot it tested, and each verdict. `--json` prints one
-  JSON document: the remix, its skill and source, each section's status and origin, and the last
-  fit test or null.
+  JSON document: the remix, its skill and source, each section's status, origin, upstream section and snapshot,
+  and the last fit test or null.
 - `compostskills status [--all] [--json]` checks every source's upstream. For each section a remix took that
   changed upstream since the version you brought in, it shows an update card: upstream's change,
   whether you edited that section, and "Adds or changes code" naming any changed file that can
