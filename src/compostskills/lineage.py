@@ -105,7 +105,7 @@ def classify(r: Remix, store: Store) -> list[Entry]:
                 same = sections.text_hash(s.text) == origin.text_hash or (
                     not is_file(s.key)
                     and (was := origin_text(origin)) is not None
-                    and sections.same_words(s.text, was)
+                    and sections.same_but_blank_lines_at_end(s.text, was)
                 )
                 entries.append(Entry(s.key, "unchanged" if same else "edited", origin))
             entries += trailing.get((kind, s.key), [])
