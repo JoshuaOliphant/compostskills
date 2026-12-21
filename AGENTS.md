@@ -46,3 +46,11 @@ when that version isn't on PyPI yet it runs the CI gates, publishes through trus
 `pypi` environment; the repo holds no PyPI token), and tags the commit `v<version>`. A push whose
 version is already on PyPI publishes nothing. Nobody pushes tags by hand: if the Tag job fails
 after a publish, re-run that failed job from the Actions page, since later pushes skip it.
+
+## Website
+
+`website/` is compostskills.com, static files with no build step, served by the Cloudflare Pages
+project `compostskills-preview`. `.github/workflows/site.yml` deploys it when a change touches
+`website/`: a push to main goes to production, a pull request gets a preview address in the run's
+summary. It needs two repo secrets, `CLOUDFLARE_API_TOKEN` (Account > Cloudflare Pages > Edit) and
+`CLOUDFLARE_ACCOUNT_ID`; without them the job says it skipped and stays green.
