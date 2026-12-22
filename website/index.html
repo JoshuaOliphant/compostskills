@@ -52,6 +52,7 @@
         <span class="tape tape-tl" aria-hidden="true"></span>
         <span class="tape tape-br" aria-hidden="true"></span>
         <img class="pressed" src="assets/specimen.svg" width="360" height="720" alt="A pressed fern frond. Most of its leaflets are green; three are violet.">
+        <span class="tape tape-stalk" aria-hidden="true"></span>
         <div class="specimen" role="group" aria-label="Your remix, my-review/SKILL.md">
           <p class="specimen-path">my-review / SKILL.md</p>
 <pre class="specimen-text"># Review
@@ -79,7 +80,7 @@ writing-skills: version 3f9a1c07b2e4 to 8d21e6f0a9c3, 1 update card
 
         <div class="slip slip-ruling">
           <span class="stamp" aria-hidden="true">adapt</span>
-<pre><span class="ran">$ compostskills rule my-review 'Review &gt; Steps' adapt --note 'keep my order'</span>
+<pre><span class="ran">$ compostskills rule my-review 'Review &gt; Steps' adapt <span class="nb">--note</span> 'keep my order'</span>
 Ruled adapt on my-review, Review &gt; Steps: changed upstream. Your remix is unchanged, for you to edit as you see fit.
 Every card for writing-skills is ruled. Move it on with 'compostskills advance writing-skills'.</pre>
         </div>
@@ -108,7 +109,7 @@ Every card for writing-skills is ruled. Move it on with 'compostskills advance w
           </div>
           <div class="step-cmds">
             <code class="step-cmd">compostskills add owner/repo</code>
-            <code class="step-cmd">compostskills add --path ~/my-skills/review --from owner/repo/review --at 2026-11-24</code>
+            <code class="step-cmd">compostskills add --path ~/my-skills/review <span class="nb">--from</span> owner/repo/review <span class="nb">--at 2026-11-24</span></code>
           </div>
         </li>
         <li>
@@ -134,7 +135,7 @@ Every card for writing-skills is ruled. Move it on with 'compostskills advance w
             <p>Adopt takes upstream's new version. Adapt keeps yours, for you to work the change in by hand. Ignore keeps yours as it is. Each ruling is logged with your note. When every card is ruled, <code>advance</code> moves the source on to its new version.</p>
           </div>
           <div class="step-cmds">
-            <code class="step-cmd">compostskills rule my-review 'Review &gt; Steps' adapt --note 'keep my order'</code>
+            <code class="step-cmd">compostskills rule my-review 'Review &gt; Steps' adapt <span class="nb">--note</span> 'keep my order'</code>
             <code class="step-cmd">compostskills advance writing-skills</code>
           </div>
         </li>
