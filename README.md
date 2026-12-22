@@ -1,3 +1,5 @@
+[![compostskills: make your own version of any agent skill, still see what changed upstream](https://raw.githubusercontent.com/JoshuaOliphant/compostskills/main/website/assets/cover.png)](https://compostskills.com)
+
 # compostskills
 
 If you keep your own edited copy of someone else's agent skills, compostskills tells you what

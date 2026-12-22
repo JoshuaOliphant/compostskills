@@ -28,12 +28,14 @@ THESIS: your copy of a skill, mounted with its original label, with every later 
 
 OWN-WORLD: herbarium mounting board, gummed linen tape strips, a printed collection label in the corner, small determination slips, a violet accession stamp, a pressed frond as the mark. Real CLI output is set in monospace because it is real output, shown on the slips.
 
-STORY: 1) the specimen sheet: a remixed SKILL.md mounted with its origin label and two slips (an update card and a ruling). 2) four steps as an accession ledger: add, remix, status, rule. 3) lineage, the provenance of each section. 4) the promises (snapshots never change, nothing upstream is dropped quietly, nothing fetched is run, installs carry the license). 5) where it stands today and how to run it.
+STORY: 1) the specimen sheet: a remixed SKILL.md mounted with its origin label and two slips (an update card and a ruling). 2) five steps as an accession ledger: add, remix, status, rule, install. 3) lineage, the provenance of each section. 4) the promises (snapshots never change, nothing upstream is dropped quietly, nothing fetched is run, installs carry the license). 5) where it stands today and how to run it.
 
 FIRST VIEWPORT: headline and one plain sentence on the left with the run command as the primary action and a secondary link to how it works; the specimen sheet on the right demonstrating the mechanism with output that matches the CLI's wording, labelled as an example.
 
 FORM: herbarium specimen sheet, list position 7, seed:48113eda2aeda80f. Code-led, no generated imagery. Bricolage Grotesque (self-hosted, variable) for display and text, system monospace only for real commands and output. Palette: cool mounting-board white, green-black ink, pressed olive, accession violet for stamps and the primary action.
 
-CONSTRAINTS: repo is private, so no repo link and no install-from-repo line. No claims of users, metrics, pricing, hosted service, scheduled watching or tools beyond Claude Code. No email capture.
+CONSTRAINTS: no claims of users, metrics, pricing, hosted service or scheduled watching. Say which commands need Claude Code. No email capture.
+
+SPECIMEN: a pressed sword fern frond, the mark grown up, is mounted on the hero sheet and on the repo cover. Each leaflet stands for a section: olive came with the skill, violet is yours. The lineage section carries the key. Drawn by scripts/cover.py.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

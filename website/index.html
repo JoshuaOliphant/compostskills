@@ -6,6 +6,17 @@
   <title>compostskills: remix agent skills and still see what changed upstream</title>
   <meta name="description" content="compostskills brings in agent skills, lets you make your own versions, and shows each section that changed upstream so you can adopt, adapt or ignore it.">
   <meta name="theme-color" content="#e6e8e0">
+  <link rel="canonical" href="https://compostskills.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="compostskills">
+  <meta property="og:url" content="https://compostskills.com/">
+  <meta property="og:title" content="Make your own version of any agent skill. Still see what changed upstream.">
+  <meta property="og:description" content="compostskills brings in agent skills, lets you make your own versions, and shows each section that changed upstream so you can adopt, adapt or ignore it.">
+  <meta property="og:image" content="https://compostskills.com/assets/cover.png">
+  <meta property="og:image:width" content="2560">
+  <meta property="og:image:height" content="1280">
+  <meta property="og:image:alt" content="A pressed fern frond taped to a mounting board. Three of its leaflets are violet; a slip beside them reads Review, Steps, changed upstream, and is stamped adapt.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/frond.svg" type="image/svg+xml">
   <link rel="preload" href="assets/fonts/bricolage-grotesque-text.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
@@ -29,18 +40,19 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <h1 id="hero-title">Make your own version of any agent skill. Still see what changed upstream.</h1>
-        <p class="lede">compostskills keeps a snapshot of every skill you bring in. When the original changes, it shows you each changed section beside your version, and you decide: adopt it, adapt it, or ignore it.</p>
+        <p class="lede">compostskills keeps a snapshot of every skill you bring in. When the original changes, it shows you what changed in each section and whether you had edited it. You decide: adopt it, adapt it, or ignore it.</p>
         <div class="run" id="run-hero">
-          <code class="cmd"><span class="prompt" aria-hidden="true">$</span> uvx compostskills scan</code>
+          <code class="cmd"><span class="prompt" aria-hidden="true">$</span> <span>uvx compostskills scan</span></code>
           <button class="copy" type="button" data-copy="uvx compostskills scan">Copy</button>
         </div>
-        <p class="hero-aside">Lists the skills Claude Code can see and where each came from. Then <a href="#how">see how remixing works</a>.</p>
+        <p class="hero-aside">Lists the skills Claude Code can see and where each came from. Using another agent? <a href="#how">Start by bringing a skill in</a>.</p>
       </div>
 
       <figure class="sheet" aria-labelledby="sheet-caption">
         <span class="tape tape-tl" aria-hidden="true"></span>
         <span class="tape tape-br" aria-hidden="true"></span>
-        <div class="specimen" aria-label="Your remix, my-review/SKILL.md">
+        <img class="pressed" src="assets/specimen.svg" width="360" height="720" alt="A pressed fern frond. Most of its leaflets are green; three are violet.">
+        <div class="specimen" role="group" aria-label="Your remix, my-review/SKILL.md">
           <p class="specimen-path">my-review / SKILL.md</p>
 <pre class="specimen-text"># Review
 
@@ -68,30 +80,36 @@ writing-skills: version 3f9a1c07b2e4 to 8d21e6f0a9c3, 1 update card
         <div class="slip slip-ruling">
           <span class="stamp" aria-hidden="true">adapt</span>
 <pre><span class="ran">$ compostskills rule my-review 'Review &gt; Steps' adapt --note 'keep my order'</span>
-Ruled adapt on my-review, Review &gt; Steps: changed upstream.
-Your remix is unchanged, for you to edit as you see fit.</pre>
+Ruled adapt on my-review, Review &gt; Steps: changed upstream. Your remix is unchanged, for you to edit as you see fit.
+Every card for writing-skills is ruled. Move it on with 'compostskills advance writing-skills'.</pre>
         </div>
 
+        <figcaption id="sheet-caption">Example output. Your remix stays mounted as you made it; each upstream change arrives as a card you rule on.</figcaption>
         <dl class="label">
           <div><dt>Source</dt><dd>writing-skills</dd></div>
           <div><dt>Skill</dt><dd>review</dd></div>
           <div><dt>Version</dt><dd>3f9a1c07b2e4</dd></div>
           <div><dt>License</dt><dd>MIT</dd></div>
         </dl>
-        <figcaption id="sheet-caption">Example output. Your remix stays mounted as you made it; each upstream change arrives as a card you rule on.</figcaption>
       </figure>
     </section>
 
     <section class="ledger" id="how" aria-labelledby="how-title">
-      <h2 id="how-title">Four commands, in the order you use them</h2>
+      <div class="ledger-head">
+        <h2 id="how-title">From their skill to yours, in five steps</h2>
+        <p>Install it once with <code>uv tool install compostskills</code>, or put <code>uvx</code> in front of any command below.</p>
+      </div>
       <ol class="steps">
         <li>
           <span class="step-no" aria-hidden="true">01</span>
           <div class="step-body">
             <h3>Bring skills in</h3>
-            <p>From a GitHub repo or a folder. compostskills keeps a snapshot of each skill and records its version and license. It never writes into a tool's skills folder.</p>
+            <p>From a GitHub repo or a folder. compostskills keeps a snapshot of each skill and records its version and license. Already edited a copy by hand? Link it to where it came from, with the day you copied it.</p>
           </div>
-          <code class="step-cmd">compostskills add owner/repo</code>
+          <div class="step-cmds">
+            <code class="step-cmd">compostskills add owner/repo</code>
+            <code class="step-cmd">compostskills add --path ~/my-skills/review --from owner/repo/review --at 2026-11-24</code>
+          </div>
         </li>
         <li>
           <span class="step-no" aria-hidden="true">02</span>
@@ -105,7 +123,7 @@ Your remix is unchanged, for you to edit as you see fit.</pre>
           <span class="step-no" aria-hidden="true">03</span>
           <div class="step-body">
             <h3>See what changed upstream</h3>
-            <p>One update card per section that changed, added or removed, with a note on whether you edited it. Changes that touch nothing of yours are listed apart, and code changes are called out.</p>
+            <p>One update card per section that changed, added or removed, with a note on whether you edited it. Changes that touch nothing of yours are counted in one line, and code changes are called out.</p>
           </div>
           <code class="step-cmd">compostskills status</code>
         </li>
@@ -113,9 +131,23 @@ Your remix is unchanged, for you to edit as you see fit.</pre>
           <span class="step-no" aria-hidden="true">04</span>
           <div class="step-body">
             <h3>Rule on each card</h3>
-            <p>Adopt takes upstream's new version. Adapt keeps yours for you to edit. Ignore leaves it. Each ruling is logged with your note and never changed. When every card is ruled, move the source on to its new version.</p>
+            <p>Adopt takes upstream's new version. Adapt keeps yours, for you to work the change in by hand. Ignore keeps yours as it is. Each ruling is logged with your note. When every card is ruled, <code>advance</code> moves the source on to its new version.</p>
           </div>
-          <code class="step-cmd">compostskills rule my-review 'Review &gt; Steps' adapt --note 'keep my order'</code>
+          <div class="step-cmds">
+            <code class="step-cmd">compostskills rule my-review 'Review &gt; Steps' adapt --note 'keep my order'</code>
+            <code class="step-cmd">compostskills advance writing-skills</code>
+          </div>
+        </li>
+        <li>
+          <span class="step-no" aria-hidden="true">05</span>
+          <div class="step-body">
+            <h3>Put it where your agent reads skills</h3>
+            <p>Into Claude Code, or into any other tool's skills folder. Nothing is written there until you run this.</p>
+          </div>
+          <div class="step-cmds">
+            <code class="step-cmd">compostskills install my-review --tool claude-code</code>
+            <code class="step-cmd">compostskills install my-review --to ~/.codex/skills</code>
+          </div>
         </li>
       </ol>
     </section>
@@ -124,8 +156,14 @@ Your remix is unchanged, for you to edit as you see fit.</pre>
       <div class="provenance-copy">
         <h2 id="lineage-title">Every section knows where it came from</h2>
         <p>Lineage lists each section of a remix: the ones you wrote, and the ones that came from a skill, with whether you have edited them since. When you install a remix, a NOTICE with the original license goes with it.</p>
+        <ul class="key">
+          <li><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg><span><strong>Unchanged</strong>, as it came with the skill</span></li>
+          <li class="key-edited"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg><span><strong>Edited</strong>, theirs with your changes</span></li>
+          <li class="key-yours"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg><span><strong>Yours</strong>, a section you wrote</span></li>
+        </ul>
       </div>
       <div class="slip slip-wide">
+        <span class="tape tape-tl" aria-hidden="true"></span>
         <pre><span class="ran">$ compostskills lineage my-review</span>
 my-review, a remix of review from writing-skills:
   Review: from review, unchanged
@@ -146,19 +184,29 @@ my-review, a remix of review from writing-skills:
     </section>
 
     <section class="run-it" id="run" aria-labelledby="run-title">
-      <h2 id="run-title">Run it</h2>
-      <p>compostskills is a Python command-line tool. It needs Python 3.12 or newer, and git 2.40 or newer to bring skills in from GitHub. It installs remixes into Claude Code, or into any folder your agent reads skills from.</p>
-      <div class="run">
-        <code class="cmd"><span class="prompt" aria-hidden="true">$</span> uvx compostskills scan</code>
-        <button class="copy" type="button" data-copy="uvx compostskills scan">Copy</button>
+      <div class="run-copy">
+        <h2 id="run-title">Run it</h2>
+        <p>Start with a look at what you have. It lists the skills Claude Code can see and where each came from, and changes none of them.</p>
+        <div class="run">
+          <code class="cmd"><span class="prompt" aria-hidden="true">$</span> <span>uvx compostskills scan</span></code>
+          <button class="copy" type="button" data-copy="uvx compostskills scan">Copy</button>
+        </div>
       </div>
-      <p class="run-alt">Or keep it installed with <code>uv tool install compostskills</code> or <code>pipx install compostskills</code>.</p>
-      <p class="run-alt">The source is on <a href="https://github.com/JoshuaOliphant/compostskills">GitHub</a> under the MIT license, and releases are on <a href="https://pypi.org/project/compostskills/">PyPI</a>.</p>
+      <div class="run-card">
+        <span class="tape tape-tl" aria-hidden="true"></span>
+        <dl class="label label-wide">
+          <div><dt>Needs</dt><dd>Python 3.12 or newer, and git 2.40 or newer to bring skills in from GitHub</dd></div>
+          <div><dt>Install</dt><dd><code>uv tool install compostskills</code><br><code>pipx install compostskills</code></dd></div>
+          <div><dt>Works with</dt><dd>Claude Code, or any folder your agent reads skills from</dd></div>
+          <div><dt>Source</dt><dd><a href="https://github.com/JoshuaOliphant/compostskills">GitHub</a>, MIT license. Releases on <a href="https://pypi.org/project/compostskills/">PyPI</a></dd></div>
+        </dl>
+      </div>
     </section>
   </main>
 
   <footer class="colophon">
-    <p><span class="wordmark-small">compostskills</span> grew out of compost, a set of coding skills its author remixes from a pile of upstream repos.</p>
+    <p><span class="wordmark-small">compostskills</span> grew out of compost, a set of coding skills its author remixes from several upstream repos.</p>
+    <p class="colophon-links"><a href="https://github.com/JoshuaOliphant/compostskills#readme">Read the guide</a> <a href="https://github.com/JoshuaOliphant/compostskills/issues">Report a problem</a></p>
   </footer>
 
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -168,7 +216,7 @@ my-review, a remix of review from writing-skills:
         <path d="M20 54 C13 54 7 51 4 47 C10 47 16 49 20 52Z"/>
         <path d="M20 50 C27 50 33 47 36 43 C30 43 24 45 20 48Z"/>
         <path d="M20 44 C14 44 9 41 6 37 C11 37 16 39 20 42Z"/>
-        <path d="M20 40 C26 40 31 37 34 33 C29 33 24 35 20 38Z"/>
+        <path d="M20 40 C26 40 31 37 34 33 C29 33 24 35 20 38Z" fill="var(--stamp)"/>
         <path d="M20 34 C15 34 11 31 8 28 C13 28 17 30 20 32Z"/>
         <path d="M20 30 C25 30 29 27 32 24 C27 24 23 26 20 28Z"/>
         <path d="M20 24 C16 24 13 22 11 19 C15 19 18 21 20 22Z"/>
@@ -177,16 +225,32 @@ my-review, a remix of review from writing-skills:
         <path d="M21 11 C24 11 26 9 27 7 C25 7 22 8 21 9Z"/>
       </g>
     </symbol>
+    <symbol id="leaflet" viewBox="0 0 32 14">
+      <path class="leaf" d="M1 9 C7 0 20 1 31 3 C24 11 11 15 1 9Z"/>
+      <path class="leaf-half" d="M1 9 C11 8 21 6 31 3 C24 11 11 15 1 9Z"/>
+    </symbol>
   </svg>
 
+  <p class="said" id="said" role="status"></p>
+
   <script>
+    var said = document.getElementById('said');
     document.querySelectorAll('button[data-copy]').forEach(function (b) {
+      function show(label, words) {
+        b.textContent = label;
+        said.textContent = words;
+        setTimeout(function () { b.textContent = 'Copy'; said.textContent = ''; }, 2400);
+      }
+      function byHand() {
+        // The clipboard is off or was refused: select the command so one keystroke copies it.
+        getSelection().selectAllChildren(b.previousElementSibling.lastElementChild);
+        show('Press copy', 'Could not copy. The command is selected; press Ctrl or Command and C.');
+      }
       b.addEventListener('click', function () {
-        if (!navigator.clipboard) return;
+        if (!navigator.clipboard) return byHand();
         navigator.clipboard.writeText(b.dataset.copy).then(function () {
-          b.textContent = 'Copied';
-          setTimeout(function () { b.textContent = 'Copy'; }, 1600);
-        });
+          show('Copied', 'Copied: ' + b.dataset.copy);
+        }, byHand);
       });
     });
   </script>
