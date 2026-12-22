@@ -2,8 +2,8 @@ name: Site
 
 # Deploys website/ to the Cloudflare Pages project compostskills-preview, which serves
 # compostskills.com. A push to main that changes the page deploys it as production; a pull request
-# that changes it gets a preview address in the job summary. Changes that don't touch the page
-# start no run, except that a pull request editing this file runs it once to check itself. Without the two secrets below (before they are added, or on a pull request from a
+# that changes it gets a preview address in the job summary. Changes that touch neither the page
+# nor this file start no run. Without the two secrets below (before they are added, or on a pull request from a
 # fork) the job says so and stops green, so it never blocks CI or a release.
 #
 # Secrets: CLOUDFLARE_API_TOKEN (an API token with Account > Cloudflare Pages > Edit) and
@@ -14,6 +14,7 @@ on:
     branches: [main]
     paths:
       - "website/**"
+      - ".github/workflows/site.yml"
   pull_request:
     paths:
       - "website/**"
@@ -50,6 +51,13 @@ jobs:
           fi
       - if: steps.secrets.outputs.ready == 'true'
         uses: actions/checkout@v4
+      - if: steps.secrets.outputs.ready == 'true'
+        name: Give the stylesheet and pictures an address of their own for this version
+        # Browsers keep them for hours, so a returning visitor would get the new page with the old
+        # stylesheet. A new address each deploy makes the browser fetch them with the page.
+        run: |
+          sed -i -E "s#(href|src)=\"(styles\.css|assets/[a-z]+\.svg)\"#\1=\"\2?v=${GITHUB_SHA::8}\"#g" website/index.html
+          test "$(grep -c "?v=${GITHUB_SHA::8}" website/index.html)" -eq 3
       - id: deploy
         if: steps.secrets.outputs.ready == 'true'
         name: Upload website/
