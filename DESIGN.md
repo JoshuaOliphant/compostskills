@@ -79,7 +79,7 @@ Bricolage Grotesque for everything a person reads. Monospace only for real comma
 ## Elevation & Depth
 
 Paper on paper: soft shadows that fall downward, small ones under tape and labels, larger under
-slips and the sheet. Slips sit a degree or less off square.
+slips and the sheet. Slips sit a degree or two off square.
 
 ## Components
 
@@ -88,7 +88,7 @@ slips and the sheet. Slips sit a degree or less off square.
 - **Leaflet:** the key to the frond's colors, in the lineage section.
 - **Slip:** real or example output, never marketing copy.
 - **Label:** short facts in name and value rows, with an ink-soft border.
-- **Tape:** holds something down at an edge. One or two strips, never as an accent.
+- **Tape:** holds something down at an edge. Never as an accent.
 - **Stamp:** a ruling (adopt, adapt, ignore) in capitals, tilted, violet.
 
 ## Do's and Don'ts

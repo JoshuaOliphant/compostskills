@@ -88,7 +88,7 @@ p { text-wrap: pretty; }
 .hero-copy { padding-top: clamp(0rem, 4vw, 3.5rem); }
 h1 {
   font-size: clamp(2.3rem, 4.6vw, 3.9rem); line-height: 1.02;
-  font-weight: 750; letter-spacing: -0.035em; font-stretch: 92%;
+  font-weight: 700; letter-spacing: -0.035em; font-stretch: 92%;
 }
 .lede { margin: 1.5rem 0 0; font-size: 1.2rem; color: var(--ink-soft); max-width: 34rem; }
 .hero-aside { margin: 0.9rem 0 0; font-size: 0.95rem; color: var(--ink-soft); }
@@ -171,7 +171,7 @@ h1 {
   padding: 0.15rem 0.45rem; }
 
 .label {
-  grid-column: 2 / 3; align-self: end; margin: 0;
+  grid-area: 4 / 2; align-self: end; margin: 0;
   border: 1px solid var(--ink-soft); background: var(--slip);
   padding: 0.6rem 0.75rem; min-width: 11.5rem;
   font-size: 0.8rem; line-height: 1.35;
@@ -187,7 +187,7 @@ h1 {
 .label-wide dd { font-weight: 400; }
 .label-wide code { white-space: nowrap; }
 
-.sheet figcaption { align-self: end; font-size: 0.85rem; line-height: 1.5; color: var(--ink-soft); }
+.sheet figcaption { grid-area: 4 / 1; align-self: end; font-size: 0.85rem; line-height: 1.5; color: var(--ink-soft); }
 
 /* the one authored moment: slips settle onto the sheet */
 @media (prefers-reduced-motion: no-preference) {
@@ -209,7 +209,7 @@ h1 {
 /* sections */
 section h2 {
   font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.1;
-  font-weight: 720; letter-spacing: -0.03em; font-stretch: 94%;
+  font-weight: 700; letter-spacing: -0.03em; font-stretch: 94%;
 }
 
 .ledger { background: var(--board); border-block: 1px solid var(--hair); }
@@ -228,6 +228,7 @@ section h2 {
 .step-body h3 { font-size: 1.2rem; font-weight: 680; letter-spacing: -0.015em; }
 .step-body p { margin: 0.4rem 0 0; color: var(--ink-soft); max-width: 36rem; }
 .step-cmds { display: grid; gap: 0.6rem; }
+.or { font-size: 0.95rem; color: var(--ink-soft); }
 .step-cmd {
   justify-self: start; background: var(--cabinet); border: 1px solid var(--hair);
   padding: 0.45rem 0.65rem; border-radius: 4px; color: var(--ink);
@@ -293,7 +294,7 @@ section h2 {
 @media (max-width: 560px) {
   .masthead nav { gap: 0.25rem 1rem; font-size: 0.95rem; }
   .sheet { grid-template-columns: minmax(0, 1fr); }
-  .label { grid-column: 1; }
+  .label, .sheet figcaption { grid-area: auto / 1; }
   /* no room beside the skill: lay the frond across the top of the sheet */
   .tape-stalk { display: none; }
   .hero-copy { padding-top: 0; }

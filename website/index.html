@@ -85,13 +85,13 @@ Ruled adapt on my-review, Review &gt; Steps: changed upstream. Your remix is unc
 Every card for writing-skills is ruled. Move it on with 'compostskills advance writing-skills'.</pre>
         </div>
 
-        <figcaption id="sheet-caption">Example output. Your remix stays mounted as you made it; each upstream change arrives as a card you rule on.</figcaption>
         <dl class="label">
           <div><dt>Source</dt><dd>writing-skills</dd></div>
           <div><dt>Skill</dt><dd>review</dd></div>
           <div><dt>Version</dt><dd>3f9a1c07b2e4</dd></div>
           <div><dt>License</dt><dd>MIT</dd></div>
         </dl>
+        <figcaption id="sheet-caption">Example output. Your remix stays mounted as you made it; each upstream change arrives as a card you rule on.</figcaption>
       </figure>
     </section>
 
@@ -105,10 +105,11 @@ Every card for writing-skills is ruled. Move it on with 'compostskills advance w
           <span class="step-no" aria-hidden="true">01</span>
           <div class="step-body">
             <h3>Bring skills in</h3>
-            <p>From a GitHub repo or a folder. compostskills keeps a snapshot of each skill and records its version and license. Already edited a copy by hand? Link it to where it came from, with the day you copied it.</p>
+            <p>From a GitHub repo or a folder. compostskills keeps a snapshot of each skill and records its version and license. Already edited a copy by hand? Link that instead, with the day you copied it. It becomes your remix.</p>
           </div>
           <div class="step-cmds">
             <code class="step-cmd">compostskills add owner/repo</code>
+            <span class="or">or, for a copy you already have</span>
             <code class="step-cmd">compostskills add --path ~/my-skills/review <span class="nb">--from</span> owner/repo/review <span class="nb">--at 2026-11-24</span></code>
           </div>
         </li>
@@ -136,17 +137,18 @@ Every card for writing-skills is ruled. Move it on with 'compostskills advance w
           </div>
           <div class="step-cmds">
             <code class="step-cmd">compostskills rule my-review 'Review &gt; Steps' adapt <span class="nb">--note</span> 'keep my order'</code>
-            <code class="step-cmd">compostskills advance writing-skills</code>
+            <code class="step-cmd">compostskills advance owner/repo</code>
           </div>
         </li>
         <li>
           <span class="step-no" aria-hidden="true">05</span>
           <div class="step-body">
             <h3>Put it where your agent reads skills</h3>
-            <p>Into Claude Code, or into any other tool's skills folder. Nothing is written there until you run this.</p>
+            <p>Into Claude Code, or into the skills folder any other tool already has. Nothing is written there until you run this.</p>
           </div>
           <div class="step-cmds">
             <code class="step-cmd">compostskills install my-review --tool claude-code</code>
+            <span class="or">or, for another tool</span>
             <code class="step-cmd">compostskills install my-review --to ~/.codex/skills</code>
           </div>
         </li>
@@ -245,7 +247,7 @@ my-review, a remix of review from writing-skills:
       function byHand() {
         // The clipboard is off or was refused: select the command so one keystroke copies it.
         getSelection().selectAllChildren(b.previousElementSibling.lastElementChild);
-        show('Press copy', 'Could not copy. The command is selected; press Ctrl or Command and C.');
+        show('Press Ctrl/⌘ C', 'Could not copy. The command is selected; press Ctrl or Command and C.');
       }
       b.addEventListener('click', function () {
         if (!navigator.clipboard) return byHand();
