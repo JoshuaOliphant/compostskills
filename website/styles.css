@@ -297,9 +297,17 @@ section h2 {
   /* no room beside the skill: lay the frond across the top of the sheet */
   .tape-stalk { display: none; }
   .hero-copy { padding-top: 0; }
-  .pressed { position: static; justify-self: center; width: 9rem; margin: -4.25rem 0 -4rem; rotate: 90deg; }
+  .sheet { --fern: min(9rem, 35vw); }
+  .pressed { position: static; justify-self: center; margin: calc(var(--fern) * -0.46) 0; rotate: 90deg; }
+  .label-wide div { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
   .specimen { max-width: none; min-height: 0; }
   .slip-ruling { margin-left: 0; }
   .slip-card { margin-right: 0; }
-  .copy { padding: 0 0.9rem; }
+  .copy { padding: 0 0.75rem; min-width: 5rem; }
+  .cmd { font-size: 0.85rem; padding: 1rem 0.9rem; }
+}
+@media (max-width: 380px) {
+  .run { flex-direction: column; }
+  .copy, .copy:focus-visible { border-radius: 0 0 6px 6px; }
+  .copy { min-height: 2.75rem; }
 }
