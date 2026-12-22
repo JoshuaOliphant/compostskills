@@ -105,5 +105,6 @@ slips and the sheet. Slips sit a degree or two off square.
 ## Do's and Don'ts
 
 - Do keep the cover's words the same as the page's headline.
-- Do write a sentence with the words from `CONTEXT.md`, and no git words.
+- Do write a sentence with the words from `CONTEXT.md`, and no git words. "Why not fork it?" is the one
+  exception: it answers a question the reader asks in git's words.
 - Don't add a second plant, a photo, or an icon set. The fern is the only picture.

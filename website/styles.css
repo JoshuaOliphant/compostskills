@@ -312,6 +312,16 @@ section h2 {
 .leaf-half { fill: var(--half); }
 .slip-wide pre { font-size: 0.85rem; }
 
+/* a plain answer, so it stays plain: the question on the left, the answer on the right */
+.fork {
+  width: var(--page); margin: 0 auto; padding: clamp(2.5rem, 5vw, 4rem) 0 clamp(3.5rem, 8vw, 6rem);
+  border-top: 1px solid var(--hair);
+  display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 1rem clamp(2rem, 5vw, 4rem); align-items: baseline;
+}
+.fork-copy p { margin: 0; color: var(--ink-soft); max-width: 38rem; }
+.fork-copy p + p { margin-top: 1rem; }
+
 /* the back of the cabinet, with one label taped to it */
 .promises { background: var(--frond-deep); padding: clamp(3.5rem, 7vw, 5.5rem) 0; }
 .pledge {
@@ -360,7 +370,7 @@ section h2 {
   .sheet { --fern: 13rem; }
 }
 @media (max-width: 56.25em) {
-  .provenance, .run-it, .pledge li { grid-template-columns: minmax(0, 1fr); }
+  .provenance, .fork, .run-it, .pledge li { grid-template-columns: minmax(0, 1fr); }
   .steps li { grid-template-columns: 3rem minmax(0, 1fr); padding-bottom: 1.5rem; }
   .steps li > * { padding-bottom: 0; }
   .steps .step-body { padding-right: 0; }
@@ -409,7 +419,7 @@ section h2 {
   body, .ledger, .sheet, .promises, .run { background: none; color: var(--ink); }
   .run { border: 1px solid; box-shadow: none; }
   .cmd, .prompt { color: var(--ink); }
-  .hero, .provenance, .run-it { display: block; }
+  .hero, .provenance, .fork, .run-it { display: block; }
   .sheet, .provenance > *, .run-card { margin-top: 1.5rem; }
   .slip, .label, .step-cmd, .steps li, .pledge li { break-inside: avoid; }
   h2, h3 { break-after: avoid; }

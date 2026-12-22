@@ -28,7 +28,7 @@ THESIS: your copy of a skill, mounted with its original label, with every later 
 
 OWN-WORLD: herbarium mounting board, gummed linen tape strips, a printed collection label in the corner, small determination slips, a violet accession stamp, a pressed frond as the mark. Real CLI output is set in monospace because it is real output, shown on the slips.
 
-STORY: 1) the specimen sheet: a remixed SKILL.md mounted with its origin label and two slips (an update card and a ruling). 2) five steps as an accession ledger: add, remix, status, rule, install. 3) lineage, the provenance of each section. 4) the promises (snapshots never change, nothing upstream is dropped quietly, nothing fetched is run, installs carry the license). 5) where it stands today and how to run it.
+STORY: 1) the specimen sheet: a remixed SKILL.md mounted with its origin label and two slips (an update card and a ruling). 2) five steps as an accession ledger: add, remix, status, rule, install. 3) lineage, the provenance of each section. 4) why not fork it, which says when a fork is the better choice. 5) the promises (snapshots never change, nothing upstream is dropped quietly, nothing fetched is run, installs carry the license). 6) where it stands today and how to run it.
 
 FIRST VIEWPORT: headline and one plain sentence on the left with the run command as the primary action and a secondary link to how it works; the specimen sheet on the right demonstrating the mechanism with output that matches the CLI's wording, labelled as an example.
 
