@@ -42,8 +42,7 @@
         <h1 id="hero-title">Make your own version of any agent skill. Still see what changed upstream.</h1>
         <p class="lede">Your version is called a remix. compostskills keeps a snapshot of the skill it came from. When the original changes, it shows you what changed in each section and whether you had edited it. You decide: adopt the change, adapt it, or ignore it.</p>
         <div class="run" id="run-hero">
-          <code class="cmd"><span class="prompt" aria-hidden="true">$</span> <span>uvx compostskills scan</span></code>
-          <button class="copy" type="button" data-copy="uvx compostskills scan">Copy</button>
+          <code class="cmd"><span class="prompt" aria-hidden="true">$</span> <span class="words">uvx compostskills scan</span></code>
         </div>
         <p class="hero-aside">Runs with <a href="https://docs.astral.sh/uv/">uv</a> and lists the skills Claude Code can see. Using another agent? <a href="#bring">Start by bringing a skill in</a>.</p>
       </div>
@@ -109,9 +108,9 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
           </div>
           <div class="step-cmds">
             <span class="or">To start from the original</span>
-            <code class="step-cmd">compostskills add owner/repo</code>
+            <div class="step-cmd"><code class="words">compostskills add owner/repo</code></div>
             <span class="or">Or, for a copy you already edited</span>
-            <code class="step-cmd">compostskills add <span class="nb">--path ~/my-skills/review</span> <span class="nb">--from owner/repo/review</span> <span class="nb">--at 2026-11-24</span> <span class="nb">--as my-review</span></code>
+            <div class="step-cmd"><code class="words">compostskills add <span class="nb">--path ~/my-skills/review</span> <span class="nb">--from owner/repo/review</span> <span class="nb">--at 2026-11-24</span> <span class="nb">--as my-review</span></code></div>
           </div>
         </li>
         <li>
@@ -120,7 +119,7 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
             <h3>Make it yours</h3>
             <p>A remix is your own copy, in <code>~/.compostskills/remixes/my-review</code>. Open it in any editor and change what you like. The snapshot it came from stays exactly as it was.</p>
           </div>
-          <code class="step-cmd">compostskills remix review <span class="nb">--as my-review</span></code>
+          <div class="step-cmd"><code class="words">compostskills remix review <span class="nb">--as my-review</span></code></div>
         </li>
         <li>
           <span class="step-no" aria-hidden="true">03</span>
@@ -128,7 +127,7 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
             <h3>See what changed upstream</h3>
             <p>One update card for each section that was changed, added or removed, with a note on whether you edited it. Changes that touch nothing of yours are counted in one line, and code changes are called out.</p>
           </div>
-          <code class="step-cmd">compostskills status</code>
+          <div class="step-cmd"><code class="words">compostskills status</code></div>
         </li>
         <li>
           <span class="step-no" aria-hidden="true">04</span>
@@ -137,8 +136,8 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
             <p>Adopt takes upstream's new version. Adapt keeps yours, for you to work the change in by hand. Ignore keeps yours as it is. Each ruling is logged with your note. When every card is ruled, <code>advance</code> moves the source on to its new version.</p>
           </div>
           <div class="step-cmds">
-            <code class="step-cmd">compostskills rule my-review 'Review &gt; Steps' adapt <span class="nb">--note</span> 'add their test read to my step 2'</code>
-            <code class="step-cmd">compostskills advance owner/repo</code>
+            <div class="step-cmd"><code class="words">compostskills rule my-review 'Review &gt; Steps' adapt <span class="nb">--note</span> 'add their test read to my step 2'</code></div>
+            <div class="step-cmd"><code class="words">compostskills advance owner/repo</code></div>
           </div>
         </li>
         <li>
@@ -148,9 +147,9 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
             <p>Into Claude Code, or into the skills folder any other tool already has. Nothing is written there until you run this. <a href="https://github.com/JoshuaOliphant/compostskills#readme">The guide</a> covers every command.</p>
           </div>
           <div class="step-cmds">
-            <code class="step-cmd">compostskills install my-review <span class="nb">--tool claude-code</span></code>
+            <div class="step-cmd"><code class="words">compostskills install my-review <span class="nb">--tool claude-code</span></code></div>
             <span class="or">Or, for another tool</span>
-            <code class="step-cmd">compostskills install my-review <span class="nb">--to ~/.codex/skills</span></code>
+            <div class="step-cmd"><code class="words">compostskills install my-review <span class="nb">--to ~/.codex/skills</span></code></div>
           </div>
         </li>
       </ol>
@@ -183,7 +182,7 @@ my-review, a remix of review from owner/repo:
         <li><strong>Snapshots never change.</strong> What you brought in is kept as it was, so every comparison has a fixed starting point.</li>
         <li><strong>Nothing upstream is dropped quietly.</strong> Any change that touches your remix becomes a card, and stays one until you rule on it.</li>
         <li><strong>It never changes your own folder.</strong> It works on copies in <code>~/.compostskills</code>. Your agent sees a remix only once you install it.</li>
-        <li><strong>It never runs what it fetches.</strong> Skills are read as text. Files that hold code are named on the card so you can look first.</li>
+        <li><strong>Nothing it fetches runs on its own.</strong> Skills are read as text. Files that hold code are named on the card so you can look first.</li>
         <li><strong>Licenses travel with your copies.</strong> A source with no license can still be remixed for yourself, and compostskills tells you it can't be shared.</li>
       </ul>
     </section>
@@ -191,17 +190,24 @@ my-review, a remix of review from owner/repo:
     <section class="run-it" id="run" aria-labelledby="run-title">
       <div class="run-copy">
         <h2 id="run-title">Run it</h2>
-        <p>Start with a look at what you have. It lists the skills Claude Code can see and where each came from, and changes none of them.</p>
+        <p>Start with a look at what you have. It lists the skills Claude Code can see and changes none of them.</p>
         <div class="run">
-          <code class="cmd"><span class="prompt" aria-hidden="true">$</span> <span>uvx compostskills scan</span></code>
-          <button class="copy" type="button" data-copy="uvx compostskills scan">Copy</button>
+          <code class="cmd"><span class="prompt" aria-hidden="true">$</span> <span class="words">uvx compostskills scan</span></code>
         </div>
+        <figure class="found">
+          <figcaption>Example output</figcaption>
+          <div class="slip">
+            <pre><span class="ln">review  [Claude Code, personal]  origin: unknown</span><span class="ln">triage  [Claude Code, plugin desk]  origin: owner/repo/skills/triage</span></pre>
+          </div>
+        </figure>
+        <p>Did you copy the one marked <code>origin: unknown</code> from somewhere? Nothing tells you yet when the original changes. <a href="#bring">Link it, as in step 1</a>, and <code>status</code> will.</p>
+        <p>Using another agent? <code>scan</code> reads only Claude Code's skills, so begin at <a href="#bring">step 1</a>.</p>
       </div>
       <div class="run-card">
         <span class="tape tape-tl" aria-hidden="true"></span>
         <dl class="label label-wide">
           <div><dt>Needs</dt><dd><a href="https://docs.astral.sh/uv/">uv</a> or pipx, Python 3.12 or newer, and git 2.40 or newer to bring skills in from GitHub</dd></div>
-          <div><dt>Install</dt><dd><code>uv tool install compostskills</code><br><code>pipx install compostskills</code></dd></div>
+          <div><dt>Install</dt><dd><div class="step-cmd"><code class="words">uv tool install compostskills</code></div><span class="or">or</span><div class="step-cmd"><code class="words">pipx install compostskills</code></div></dd></div>
           <div><dt>Works with</dt><dd>Claude Code, or any folder your agent reads skills from</dd></div>
           <div><dt>Code</dt><dd><a href="https://github.com/JoshuaOliphant/compostskills">On GitHub</a>, MIT license</dd></div>
           <div><dt>Releases</dt><dd><a href="https://pypi.org/project/compostskills/">On PyPI</a>, still 0.x. <a href="https://github.com/JoshuaOliphant/compostskills/blob/main/CHANGELOG.md">The changelog</a> says what each one changed</dd></div>
@@ -240,22 +246,31 @@ my-review, a remix of review from owner/repo:
   <p class="said" id="said" role="status"></p>
 
   <script>
+    // Every command gets a Copy button. They are added here, so none shows where it can't work.
     var said = document.getElementById('said');
-    document.querySelectorAll('button[data-copy]').forEach(function (b) {
-      function show(label, words) {
+    document.querySelectorAll('.run, .step-cmd').forEach(function (box) {
+      var words = box.querySelector('.words');
+      var text = words.textContent;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'copy';
+      b.textContent = 'Copy';
+      b.setAttribute('aria-label', 'Copy ' + text);
+      box.append(b);
+      function show(label, spoken) {
         b.textContent = label;
-        said.textContent = words;
+        said.textContent = spoken;
         setTimeout(function () { b.textContent = 'Copy'; said.textContent = ''; }, 2400);
       }
       function byHand() {
         // The clipboard is off or was refused: select the command so one keystroke copies it.
-        getSelection().selectAllChildren(b.previousElementSibling.lastElementChild);
+        getSelection().selectAllChildren(words);
         show('Press Ctrl/⌘ C', 'Could not copy. The command is selected; press Ctrl or Command and C.');
       }
       b.addEventListener('click', function () {
         if (!navigator.clipboard) return byHand();
-        navigator.clipboard.writeText(b.dataset.copy).then(function () {
-          show('Copied', 'Copied: ' + b.dataset.copy);
+        navigator.clipboard.writeText(text).then(function () {
+          show('Copied', 'Copied: ' + text);
         }, byHand);
       });
     });

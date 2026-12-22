@@ -159,6 +159,8 @@ h1 {
 }
 .slip pre { margin: 0; white-space: pre-wrap; line-height: 1.5; font-size: 0.8rem; color: var(--ink); }
 .nb { white-space: nowrap; }
+/* one line of output: when it wraps, the rest hangs under it */
+.ln { display: block; padding-left: calc((var(--in, 0) + 2) * 1ch); text-indent: -2ch; }
 .ran { color: var(--frond-deep); font-weight: 600; }
 .slip-card { grid-column: 1 / -1; margin-right: clamp(0rem, 6%, 3rem); transform: rotate(-0.6deg); }
 /* the stamp has the bottom edge to itself: the output's last line can run the full width */
@@ -179,16 +181,17 @@ h1 {
   padding: 0.6rem 0.75rem; min-width: 11.5rem;
   font-size: 0.8rem; line-height: 1.35;
 }
-.label div { display: flex; justify-content: space-between; gap: 0.75rem; }
-.label div + div { border-top: 1px solid var(--hair); margin-top: 0.3rem; padding-top: 0.3rem; }
+.label > div { display: flex; justify-content: space-between; gap: 0.75rem; }
+.label > div + div { border-top: 1px solid var(--hair); margin-top: 0.3rem; padding-top: 0.3rem; }
 .label dt { color: var(--ink-soft); }
 .label dd { margin: 0; font-weight: 600; }
 
 .label-wide { min-width: 0; font-size: 0.95rem; line-height: 1.5; padding: 1.4rem 1.25rem 1rem; }
-.label-wide div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); }
-.label-wide div + div { margin-top: 0.7rem; padding-top: 0.7rem; }
+.label-wide > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); }
+.label-wide > div + div { margin-top: 0.7rem; padding-top: 0.7rem; }
 .label-wide dd { font-weight: 400; }
-.label-wide code { white-space: nowrap; }
+.label-wide .step-cmd { width: fit-content; }
+.label-wide .or { display: block; line-height: 1.7; }
 
 .sheet figcaption { grid-area: 4 / 1; align-self: end; font-size: 0.85rem; line-height: 1.5; color: var(--ink-soft); }
 
@@ -233,10 +236,20 @@ section h2 {
 .step-cmds { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 .or { font-size: 0.95rem; color: var(--ink-soft); }
 .step-cmd {
-  justify-self: start; background: var(--cabinet); border: 1px solid var(--hair);
-  padding: 0.45rem 0.65rem; border-radius: 4px; color: var(--ink);
-  overflow-wrap: anywhere;
+  justify-self: start; max-width: 100%; display: flex; align-items: stretch;
+  background: var(--cabinet); border: 1px solid var(--hair);
+  border-radius: 4px; color: var(--ink);
 }
+.step-cmd code { padding: 0.45rem 0.65rem; min-width: 0; overflow-wrap: anywhere; }
+/* quieter than the first command's Copy: that one is the action we ask for */
+.step-cmd .copy {
+  flex: none; min-width: 4.25rem; min-height: 0; padding: 0 0.7rem;
+  background: none; color: var(--ink-soft); border-left: 1px solid var(--hair);
+  font-size: 0.85rem;
+}
+.step-cmd .copy:hover { background: var(--hair); color: var(--ink); }
+.step-cmd .copy:active { background: var(--frond-pale); color: var(--ink); }
+.step-cmd .copy:focus-visible { outline-color: var(--stamp); outline-offset: -3px; }
 
 .provenance {
   width: var(--page); margin: 0 auto; padding: clamp(3.5rem, 8vw, 6rem) 0;
@@ -275,6 +288,9 @@ section h2 {
 }
 .run-copy p { color: var(--ink-soft); max-width: 32rem; margin: 1rem 0 0; }
 .run-it .run { margin-top: 1.75rem; }
+.run-copy p code { color: var(--ink); }
+.found { margin: 1.5rem 0 0; max-width: 32rem; }
+.found figcaption { font-size: 0.85rem; color: var(--ink-soft); margin-bottom: 0.4rem; }
 .run-card { position: relative; }
 
 .colophon {
@@ -304,10 +320,15 @@ section h2 {
   .hero-copy { padding-top: 0; }
   .sheet { --fern: min(9rem, 35vw); }
   .pressed { position: static; justify-self: center; margin: calc(var(--fern) * -0.46) 0; rotate: 90deg; }
-  .label-wide div { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
+  .label-wide > div { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
+  .steps li > .step-cmds, .steps li > .step-cmd { grid-column: 1 / -1; }
   .specimen { max-width: none; min-height: 0; }
   .slip-ruling { margin-left: 0; }
   .slip-card { margin-right: 0; }
   .copy { padding: 0 0.75rem; min-width: 5rem; }
   .cmd { font-size: 0.85rem; padding: 1rem 0.9rem; }
+}
+@media (max-width: 380px) {
+  .step-cmd { flex-wrap: wrap; }
+  .step-cmd .copy { flex: 1 0 100%; min-height: 2.75rem; border-left: 0; border-top: 1px solid var(--hair); }
 }
