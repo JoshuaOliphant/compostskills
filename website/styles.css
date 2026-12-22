@@ -97,7 +97,7 @@ p, dd, figcaption { text-wrap: pretty; }
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
   gap: clamp(2rem, 5vw, 4.5rem); align-items: start;
 }
-.hero-copy { padding-top: clamp(0rem, 4vw, 3.5rem); }
+.hero-copy { padding-top: clamp(0rem, 1vw, 1rem); }
 h1 {
   font-size: clamp(2.3rem, 4.2vw, 3.6rem); line-height: 1.02;
   font-weight: 700; letter-spacing: -0.035em; font-stretch: 92%;
@@ -121,7 +121,7 @@ h1 .still { color: var(--ink-soft); }
 .prompt { color: var(--frond-pale); margin-right: 0.35rem; user-select: none; -webkit-user-select: none; }
 .copy {
   font: 600 0.95rem var(--sans); letter-spacing: 0.01em;
-  flex: 1 0 auto; min-height: 2.75rem; min-width: 6.5rem;
+  flex: 1 0 auto; min-height: 2.75rem; min-width: 7rem;
   border: 1px solid transparent; padding: 0 1.25rem; cursor: pointer;
   background: var(--stamp); color: var(--board);
   transition: background 160ms var(--ease-out);
@@ -159,7 +159,7 @@ h1 .still { color: var(--ink-soft); }
   filter: drop-shadow(1px 3px 2px rgb(29 38 29 / 0.24));
 }
 .specimen { grid-column: 1 / -1; position: relative; max-width: calc(100% - var(--fern) * 0.86); min-height: calc(var(--fern) * 2 - 8rem); }
-.specimen-path { margin: 0 0 0.6rem; font: 600 0.8rem var(--sans); color: var(--frond-deep); letter-spacing: 0.02em; }
+.specimen-path { margin: 0 0 0.6rem; font: 600 0.8rem var(--sans); letter-spacing: 0.02em; }
 .eg { font-weight: 400; color: var(--ink-soft); margin-left: 0.4rem; }
 .specimen-text {
   margin: 0; color: var(--ink); line-height: 1.55; font-size: 0.85rem;
@@ -172,10 +172,10 @@ h1 .still { color: var(--ink-soft); }
 .note svg { width: 1.5rem; height: 0.7rem; margin-right: 0.3rem; color: var(--frond); --half: var(--stamp); }
 .note-yours svg { color: var(--stamp); --half: var(--stamp-deep); }
 var {
-  font-style: normal; color: var(--stamp); white-space: nowrap;
+  font-style: normal; color: var(--stamp);
   background: rgb(91 63 135 / 0.1); border-radius: 2px; padding: 0.1em 0.2em; margin: 0 -0.1em;
 }
-var.long { white-space: normal; }
+var.long { display: inline; }
 
 .slip {
   background: var(--slip);
@@ -185,10 +185,11 @@ var.long { white-space: normal; }
   position: relative;
 }
 .slip pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 0.8rem; color: var(--ink); }
-.nb { white-space: nowrap; }
+/* kept together while it fits its line, wrapped inside when large text leaves no room */
+.nb, var { display: inline-block; max-width: 100%; text-indent: 0; }
 /* one line of output: when it wraps, the rest hangs under it */
 .ln { display: block; padding-left: calc((var(--in, 0) + 2) * 1ch); text-indent: -2ch; }
-.ran { color: var(--frond-deep); font-weight: 600; }
+.ran { font-weight: 600; }
 .slip-card { grid-column: 1 / -1; margin-right: clamp(0rem, 6%, 3rem); transform: rotate(-0.6deg); }
 /* the stamp has the bottom edge to itself: the output's last line can run the full width */
 .slip-ruling { grid-column: 1 / -1; margin-left: clamp(0rem, 6%, 3rem); padding-bottom: 1.6rem; transform: rotate(0.7deg); }
@@ -212,7 +213,7 @@ var.long { white-space: normal; }
 .label > div { display: flex; justify-content: space-between; gap: 0.75rem; }
 .label > div + div { border-top: 1px solid var(--hair); margin-top: 0.3rem; padding-top: 0.3rem; }
 .label dt { color: var(--ink-soft); }
-.label dd { margin: 0; font-weight: 600; }
+.label dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
 
 .label-wide { margin: 0; min-width: 0; font-size: 0.95rem; line-height: 1.5; padding: 1.4rem 1.25rem 1rem; }
 .label-wide > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); }
@@ -261,8 +262,10 @@ section h2 {
 .steps .step-body { padding-inline: 1.5rem 2rem; border-left: 1px solid var(--frond-pale); }
 .steps li > .step-cmds { padding-left: 2rem; border-left: 1px solid var(--hair); align-content: start; }
 .steps li:last-child { border-bottom: 1px solid var(--hair); }
-.step-no { font: 700 0.95rem/1.5rem var(--sans); color: var(--frond); }
+.step-no { font: 700 0.95rem/1.5rem var(--sans); color: var(--ink-soft); }
 .step-body h3 { font-size: 1.2rem; font-weight: 680; letter-spacing: -0.015em; }
+.ledger-head .step-cmd { width: fit-content; margin-top: 1rem; }
+.step-body dl + p { margin-top: 1rem; }
 .step-body p { margin: 0.4rem 0 0; color: var(--ink-soft); max-width: 36rem; }
 .rulings { margin: 0.7rem 0 0; display: grid; gap: 0.55rem; }
 .rulings > div { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr); align-items: baseline; }
@@ -384,6 +387,7 @@ section h2 {
 }
 @media (max-width: 23.75em) {
   .step-cmd { flex-wrap: wrap; }
+  h1 { overflow-wrap: anywhere; }
   .step-cmd .copy { flex: 1 0 100%; width: auto; min-height: 2.75rem; border-width: 1px 0 0; }
 }
 
@@ -392,6 +396,7 @@ section h2 {
   .step-cmd .copy { min-height: 2.75rem; }
 }
 @media (forced-colors: active) {
+  .tape { display: none; }
   .run { border: 1px solid; }
   .step-cmd .copy, .copy { border-color: ButtonText; }
   .key svg, .note svg, .row svg, .pressed { forced-color-adjust: none; }

@@ -75,7 +75,8 @@ the page, `board` the sheet, `slip` anything laid on the sheet.
 
 ## Typography
 
-Bricolage Grotesque for everything a person reads. Monospace only for real commands and real output.
+Bricolage Grotesque for everything a person reads. "Bricolage Fallback" is Arial resized to match
+it, shown only until the font arrives. Monospace only for real commands and real output.
 Output wraps with a hanging indent, one line of output to a line of the slip.
 
 ## Elevation & Depth

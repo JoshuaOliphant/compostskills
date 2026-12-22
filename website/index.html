@@ -40,7 +40,7 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <h1 id="hero-title"><span>Make your own version of any agent skill.</span> <span class="still">Still see what changed upstream.</span></h1>
-        <p class="lede">You copy a skill, edit it, and never hear when the original changes. compostskills keeps your version, a remix, beside a snapshot of the original. When that original changes, you see what changed in each section and whether you had edited it. You decide: adopt the change, adapt it, or ignore it.</p>
+        <p class="lede">You copy a skill, edit it, and never hear when the original changes. compostskills keeps your version, a remix, and shows you what changed in the original, section by section. You adopt, adapt or ignore each change.</p>
         <div class="run" id="run-hero">
           <code class="cmd"><span class="prompt" aria-hidden="true">$</span> <span class="words">uvx compostskills scan</span></code>
         </div>
@@ -93,20 +93,22 @@ Plain words. No praise padding.
     <section class="ledger" id="how" aria-labelledby="how-title">
       <div class="ledger-head">
         <h2 id="how-title">From their skill to yours, in five steps</h2>
-        <p>Install it once with <code>uv tool install compostskills</code>, or put <code>uvx</code> in front of any command below. The parts marked <var>like this</var> are yours to swap.</p>
+        <p>Install it once, or put <code>uvx</code> in front of any command below. The parts marked <var>like this</var> are yours to swap.</p>
+        <div class="step-cmd"><code class="words">uv tool install compostskills</code></div>
       </div>
       <ol class="steps" role="list">
         <li>
           <span class="step-no"><span class="said">Step </span>01</span>
           <div class="step-body">
             <h3>Bring skills in</h3>
-            <p>From a GitHub repo or a folder. compostskills keeps a snapshot of each skill and records its version and license. Already edited a copy by hand? Link it to its source with the day you copied it. Your remix is then a new copy, in the folder step 2 shows. Edit that one from now on.</p>
+            <p>Already edited a copy by hand? Link it to its source with the day you copied it. compostskills copies it as your remix, into <code>~/.compostskills/<wbr>remixes/<wbr><span class="nb">my-review</span></code>. Edit it there from now on.</p>
+            <p>Starting fresh? Bring in every skill in a repo. Each is kept as a snapshot, with its version and license.</p>
           </div>
           <div class="step-cmds">
-            <span class="or">To start from the original</span>
+            <span class="or">For a copy you already edited (then skip step 2)</span>
+            <div class="step-cmd"><code class="words">compostskills add <span class="nb">--path <var>~/.claude/skills/review</var></span> <span class="nb">--from <var>owner/repo/review</var></span> <span class="nb">--at <var>2026-11-24</var></span> <span class="nb">--as <var>my-review</var></span></code></div>
+            <span class="or">Or, to start from the original</span>
             <div class="step-cmd"><code class="words">compostskills add <var>owner/repo</var></code></div>
-            <span class="or">Or, for a copy you already edited (then skip step 2)</span>
-            <div class="step-cmd"><code class="words">compostskills add <span class="nb">--path <var>~/my-skills/review</var></span> <span class="nb">--from <var>owner/repo/review</var></span> <span class="nb">--at <var>2026-11-24</var></span> <span class="nb">--as <var>my-review</var></span></code></div>
           </div>
         </li>
         <li>
@@ -134,10 +136,10 @@ Plain words. No praise padding.
               <div><dt><span class="stamp">adapt</span></dt><dd>keeps yours, for you to work the change in by hand.</dd></div>
               <div><dt><span class="stamp">ignore</span></dt><dd>keeps yours as it is.</dd></div>
             </dl>
-            <p>Each ruling is logged with your note. When every card is ruled, <code>advance</code> closes the round, so the next <code>status</code> shows only what changes after it.</p>
+            <p>Name the section as its card does, inside the quotes. When every card is ruled, run <code>advance</code>, and the next <code>status</code> shows only what changes after that.</p>
           </div>
           <div class="step-cmds">
-            <div class="step-cmd"><code class="words">compostskills rule <var>my-review</var> <var>'Review &gt; Steps'</var> <var>adapt</var> <span class="nb">--note</span> <var class="long">'add their test read to my step 2'</var></code></div>
+            <div class="step-cmd"><code class="words">compostskills rule <var>my-review</var> '<var>Review &gt; Steps</var>' <var>adapt</var> <span class="nb">--note</span> '<var class="long">add their test read to my step 2</var>'</code></div>
             <div class="step-cmd"><code class="words">compostskills advance <var>owner/repo</var></code></div>
           </div>
         </li>
@@ -145,7 +147,7 @@ Plain words. No praise padding.
           <span class="step-no"><span class="said">Step </span>05</span>
           <div class="step-body">
             <h3>Put it where your agent reads skills</h3>
-            <p>Into Claude Code, or into the skills folder any other tool already has. Nothing is written there until you run this, so run it again after each round. If your old copy is in that folder, take it out, or your agent sees both. <a href="https://github.com/JoshuaOliphant/compostskills#readme">The guide</a> covers every command.</p>
+            <p>Into Claude Code, or into the skills folder any other tool already has. Nothing is written there until you run this, so run it again whenever your remix changes. If your old copy is in that folder, take it out, or your agent sees both. <a href="https://github.com/JoshuaOliphant/compostskills#readme">The guide</a> covers every command.</p>
           </div>
           <div class="step-cmds">
             <div class="step-cmd"><code class="words">compostskills install <var>my-review</var> <span class="nb">--tool claude-code</span></code></div>
@@ -159,7 +161,7 @@ Plain words. No praise padding.
     <section class="provenance" aria-labelledby="lineage-title">
       <div class="provenance-copy">
         <h2 id="lineage-title">Every section knows where it came from</h2>
-        <p>Lineage lists each section of a remix: the ones you wrote, the ones that came from a skill and whether you have edited them, and any you took out. When you install a remix, a NOTICE naming each source and its license goes with it.</p>
+        <p>Lineage lists each section of a remix: the ones you wrote, the ones that came from a skill and whether you have edited them, and any you took out.</p>
         <ul class="key" role="list">
           <li><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg><span><strong>Unchanged</strong>, as it came with the skill</span></li>
           <li class="key-edited"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg><span><strong>Edited</strong>, theirs with your changes</span></li>
@@ -167,7 +169,7 @@ Plain words. No praise padding.
         </ul>
       </div>
       <figure class="found">
-        <figcaption>Example output</figcaption>
+        <figcaption>Example output, with a leaflet beside each section</figcaption>
         <div class="slip slip-wide">
         <span class="tape tape-tr" aria-hidden="true"></span>
         <pre><span class="ran ln">$ compostskills lineage my-review</span><span class="ln">my-review, a remix of review from owner/repo:</span><span class="ln row"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg>frontmatter: from review, unchanged</span><span class="ln row"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg>Review: from review, unchanged</span><span class="ln row key-edited"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg>Review &gt; Steps: from review, edited</span><span class="ln row"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg>Review &gt; Tone: from review, unchanged</span><span class="ln row key-yours"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg>Review &gt; Checklist: yours</span></pre>
@@ -183,9 +185,9 @@ Plain words. No praise padding.
         <ul role="list">
           <li><h3>Snapshots never change.</h3><p>What you brought in is kept as it was, so every comparison has a fixed starting point.</p></li>
           <li><h3>Nothing upstream is dropped quietly.</h3><p>Any change that touches your remix becomes a card, and stays one until you rule on it.</p></li>
-          <li><h3>It never changes your own folder.</h3><p>It works on copies in <code>~/.compostskills</code>. Your agent sees a remix only once you install it.</p></li>
+          <li><h3>The copy you started from is never touched.</h3><p>compostskills works on copies in <code>~/.compostskills</code>. Your agent sees a remix only once you install it.</p></li>
           <li><h3>Nothing it fetches runs on its own.</h3><p>Skills are read as text. Files that hold code are named on the card so you can look first.</p></li>
-          <li><h3>Your copies name their licenses.</h3><p>A source with no license can still be remixed for yourself, and compostskills tells you it can't be shared.</p></li>
+          <li><h3>Your copies name their licenses.</h3><p>Installing a remix adds a NOTICE with each source and its license. A source with no license can still be remixed for yourself, and compostskills tells you it can't be shared.</p></li>
         </ul>
       </div>
     </section>
@@ -193,7 +195,7 @@ Plain words. No praise padding.
     <section class="run-it" id="run" aria-labelledby="run-title">
       <div class="run-copy">
         <h2 id="run-title">Run it</h2>
-        <p>Start with a look at what you have. It lists the skills Claude Code can see and changes none of them.</p>
+        <p>Start with a look at what you have. It lists the skills Claude Code can see and changes none of them. Using another agent? Begin at <a href="#how">step 1</a> instead.</p>
         <div class="run">
           <code class="cmd"><span class="prompt" aria-hidden="true">$</span> <span class="words">uvx compostskills scan</span></code>
         </div>
@@ -204,7 +206,6 @@ Plain words. No praise padding.
           </div>
         </figure>
         <p>Did you copy the one marked <code>origin: unknown</code> from somewhere? Nothing tells you yet when the original changes. <a href="#how">Link it, as in step 1</a>, and <code>status</code> will.</p>
-        <p>Using another agent? <code>scan</code> reads only Claude Code's skills, so begin at <a href="#how">step 1</a>.</p>
       </div>
       <div class="run-card">
         <span class="tape tape-tl" aria-hidden="true"></span>
