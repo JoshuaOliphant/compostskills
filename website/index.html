@@ -40,12 +40,12 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <h1 id="hero-title">Make your own version of any agent skill. Still see what changed upstream.</h1>
-        <p class="lede">compostskills keeps a snapshot of every skill you bring in. When the original changes, it shows you what changed in each section and whether you had edited it. You decide: adopt it, adapt it, or ignore it.</p>
+        <p class="lede">Your version is called a remix. compostskills keeps a snapshot of the skill it came from. When the original changes, it shows you what changed in each section and whether you had edited it. You decide: adopt the change, adapt it, or ignore it.</p>
         <div class="run" id="run-hero">
           <code class="cmd"><span class="prompt" aria-hidden="true">$</span> <span>uvx compostskills scan</span></code>
           <button class="copy" type="button" data-copy="uvx compostskills scan">Copy</button>
         </div>
-        <p class="hero-aside">Lists the skills Claude Code can see and where each came from. Using another agent? <a href="#how">Start by bringing a skill in</a>.</p>
+        <p class="hero-aside">Runs with <a href="https://docs.astral.sh/uv/">uv</a> and lists the skills Claude Code can see. Using another agent? <a href="#bring">Start by bringing a skill in</a>.</p>
       </div>
 
       <figure class="sheet" aria-labelledby="sheet-caption">
@@ -71,7 +71,7 @@ Plain words. No praise padding.
 
         <div class="slip slip-card">
           <pre><span class="ran">$ compostskills status</span>
-writing-skills: version 3f9a1c07b2e4 to 8d21e6f0a9c3, 1 update card
+owner/repo: version 3f9a1c07b2e4 to 8d21e6f0a9c3, 1 update card
   my-review, Review &gt; Steps: changed upstream
     You have edited this section in your remix.
 <span class="del">    -1. Read the diff once, top to bottom.</span>
@@ -80,18 +80,18 @@ writing-skills: version 3f9a1c07b2e4 to 8d21e6f0a9c3, 1 update card
 
         <div class="slip slip-ruling">
           <span class="stamp" aria-hidden="true">adapt</span>
-<pre><span class="ran">$ compostskills rule my-review 'Review &gt; Steps' adapt <span class="nb">--note</span> 'keep my order'</span>
+<pre><span class="ran">$ compostskills rule my-review 'Review &gt; Steps' adapt <span class="nb">--note</span> 'add their test read to my step 2'</span>
 Ruled adapt on my-review, Review &gt; Steps: changed upstream. Your remix is unchanged, for you to edit as you see fit.
-Every card for writing-skills is ruled. Move it on with 'compostskills advance writing-skills'.</pre>
+Every card for owner/repo is ruled. Move it on with 'compostskills advance owner/repo'.</pre>
         </div>
 
         <dl class="label">
-          <div><dt>Source</dt><dd>writing-skills</dd></div>
+          <div><dt>Source</dt><dd>owner/repo</dd></div>
           <div><dt>Skill</dt><dd>review</dd></div>
           <div><dt>Version</dt><dd>3f9a1c07b2e4</dd></div>
           <div><dt>License</dt><dd>MIT</dd></div>
         </dl>
-        <figcaption id="sheet-caption">Example output. Your remix stays mounted as you made it; each upstream change arrives as a card you rule on.</figcaption>
+        <figcaption id="sheet-caption">Example output, shortened. Your remix stays mounted as you made it; each upstream change arrives as a card you rule on.</figcaption>
       </figure>
     </section>
 
@@ -101,31 +101,32 @@ Every card for writing-skills is ruled. Move it on with 'compostskills advance w
         <p>Install it once with <code>uv tool install compostskills</code>, or put <code>uvx</code> in front of any command below.</p>
       </div>
       <ol class="steps">
-        <li>
+        <li id="bring">
           <span class="step-no" aria-hidden="true">01</span>
           <div class="step-body">
             <h3>Bring skills in</h3>
-            <p>From a GitHub repo or a folder. compostskills keeps a snapshot of each skill and records its version and license. Already edited a copy by hand? Link that instead, with the day you copied it. It becomes your remix.</p>
+            <p>From a GitHub repo or a folder. compostskills keeps a snapshot of each skill and records its version and license. Already edited a copy by hand? Link it to its source with the day you copied it. That makes your remix, so skip step 2.</p>
           </div>
           <div class="step-cmds">
+            <span class="or">To start from the original</span>
             <code class="step-cmd">compostskills add owner/repo</code>
-            <span class="or">or, for a copy you already have</span>
-            <code class="step-cmd">compostskills add --path ~/my-skills/review <span class="nb">--from</span> owner/repo/review <span class="nb">--at 2026-11-24</span></code>
+            <span class="or">Or, for a copy you already edited</span>
+            <code class="step-cmd">compostskills add <span class="nb">--path ~/my-skills/review</span> <span class="nb">--from owner/repo/review</span> <span class="nb">--at 2026-11-24</span> <span class="nb">--as my-review</span></code>
           </div>
         </li>
         <li>
           <span class="step-no" aria-hidden="true">02</span>
           <div class="step-body">
             <h3>Make it yours</h3>
-            <p>A remix is your own editable copy. Change any section you like; the snapshot it came from stays exactly as it was.</p>
+            <p>A remix is your own copy, in <code>~/.compostskills/remixes/my-review</code>. Open it in any editor and change what you like. The snapshot it came from stays exactly as it was.</p>
           </div>
-          <code class="step-cmd">compostskills remix review --as my-review</code>
+          <code class="step-cmd">compostskills remix review <span class="nb">--as my-review</span></code>
         </li>
         <li>
           <span class="step-no" aria-hidden="true">03</span>
           <div class="step-body">
             <h3>See what changed upstream</h3>
-            <p>One update card per section that changed, added or removed, with a note on whether you edited it. Changes that touch nothing of yours are counted in one line, and code changes are called out.</p>
+            <p>One update card for each section that was changed, added or removed, with a note on whether you edited it. Changes that touch nothing of yours are counted in one line, and code changes are called out.</p>
           </div>
           <code class="step-cmd">compostskills status</code>
         </li>
@@ -136,7 +137,7 @@ Every card for writing-skills is ruled. Move it on with 'compostskills advance w
             <p>Adopt takes upstream's new version. Adapt keeps yours, for you to work the change in by hand. Ignore keeps yours as it is. Each ruling is logged with your note. When every card is ruled, <code>advance</code> moves the source on to its new version.</p>
           </div>
           <div class="step-cmds">
-            <code class="step-cmd">compostskills rule my-review 'Review &gt; Steps' adapt <span class="nb">--note</span> 'keep my order'</code>
+            <code class="step-cmd">compostskills rule my-review 'Review &gt; Steps' adapt <span class="nb">--note</span> 'add their test read to my step 2'</code>
             <code class="step-cmd">compostskills advance owner/repo</code>
           </div>
         </li>
@@ -144,12 +145,12 @@ Every card for writing-skills is ruled. Move it on with 'compostskills advance w
           <span class="step-no" aria-hidden="true">05</span>
           <div class="step-body">
             <h3>Put it where your agent reads skills</h3>
-            <p>Into Claude Code, or into the skills folder any other tool already has. Nothing is written there until you run this.</p>
+            <p>Into Claude Code, or into the skills folder any other tool already has. Nothing is written there until you run this. <a href="https://github.com/JoshuaOliphant/compostskills#readme">The guide</a> covers every command.</p>
           </div>
           <div class="step-cmds">
-            <code class="step-cmd">compostskills install my-review --tool claude-code</code>
-            <span class="or">or, for another tool</span>
-            <code class="step-cmd">compostskills install my-review --to ~/.codex/skills</code>
+            <code class="step-cmd">compostskills install my-review <span class="nb">--tool claude-code</span></code>
+            <span class="or">Or, for another tool</span>
+            <code class="step-cmd">compostskills install my-review <span class="nb">--to ~/.codex/skills</span></code>
           </div>
         </li>
       </ol>
@@ -158,7 +159,7 @@ Every card for writing-skills is ruled. Move it on with 'compostskills advance w
     <section class="provenance" aria-labelledby="lineage-title">
       <div class="provenance-copy">
         <h2 id="lineage-title">Every section knows where it came from</h2>
-        <p>Lineage lists each section of a remix: the ones you wrote, and the ones that came from a skill, with whether you have edited them since. When you install a remix, a NOTICE with the original license goes with it.</p>
+        <p>Lineage lists each section of a remix: the ones you wrote, the ones that came from a skill and whether you have edited them, and any you took out. When you install a remix, a NOTICE with the original license goes with it.</p>
         <ul class="key">
           <li><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg><span><strong>Unchanged</strong>, as it came with the skill</span></li>
           <li class="key-edited"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg><span><strong>Edited</strong>, theirs with your changes</span></li>
@@ -168,7 +169,7 @@ Every card for writing-skills is ruled. Move it on with 'compostskills advance w
       <div class="slip slip-wide">
         <span class="tape tape-tl" aria-hidden="true"></span>
         <pre><span class="ran">$ compostskills lineage my-review</span>
-my-review, a remix of review from writing-skills:
+my-review, a remix of review from owner/repo:
   Review: from review, unchanged
   Review &gt; Steps: from review, edited
   Review &gt; Tone: from review, unchanged
@@ -181,6 +182,7 @@ my-review, a remix of review from writing-skills:
       <ul>
         <li><strong>Snapshots never change.</strong> What you brought in is kept as it was, so every comparison has a fixed starting point.</li>
         <li><strong>Nothing upstream is dropped quietly.</strong> Any change that touches your remix becomes a card, and stays one until you rule on it.</li>
+        <li><strong>It never changes your own folder.</strong> It works on copies in <code>~/.compostskills</code>. Your agent sees a remix only once you install it.</li>
         <li><strong>It never runs what it fetches.</strong> Skills are read as text. Files that hold code are named on the card so you can look first.</li>
         <li><strong>Licenses travel with your copies.</strong> A source with no license can still be remixed for yourself, and compostskills tells you it can't be shared.</li>
       </ul>
@@ -198,10 +200,11 @@ my-review, a remix of review from writing-skills:
       <div class="run-card">
         <span class="tape tape-tl" aria-hidden="true"></span>
         <dl class="label label-wide">
-          <div><dt>Needs</dt><dd>Python 3.12 or newer, and git 2.40 or newer to bring skills in from GitHub</dd></div>
+          <div><dt>Needs</dt><dd><a href="https://docs.astral.sh/uv/">uv</a> or pipx, Python 3.12 or newer, and git 2.40 or newer to bring skills in from GitHub</dd></div>
           <div><dt>Install</dt><dd><code>uv tool install compostskills</code><br><code>pipx install compostskills</code></dd></div>
           <div><dt>Works with</dt><dd>Claude Code, or any folder your agent reads skills from</dd></div>
-          <div><dt>Source</dt><dd><a href="https://github.com/JoshuaOliphant/compostskills">GitHub</a>, MIT license. Releases on <a href="https://pypi.org/project/compostskills/">PyPI</a></dd></div>
+          <div><dt>Code</dt><dd><a href="https://github.com/JoshuaOliphant/compostskills">On GitHub</a>, MIT license</dd></div>
+          <div><dt>Releases</dt><dd><a href="https://pypi.org/project/compostskills/">On PyPI</a>, still 0.x. <a href="https://github.com/JoshuaOliphant/compostskills/blob/main/CHANGELOG.md">The changelog</a> says what each one changed</dd></div>
         </dl>
       </div>
     </section>
