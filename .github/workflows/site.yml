@@ -2,8 +2,8 @@ name: Site
 
 # Deploys website/ to the Cloudflare Pages project compostskills-preview, which serves
 # compostskills.com. A push to main that changes the page deploys it as production; a pull request
-# that changes it gets a preview address in the job summary. Changes that don't touch the page
-# start no run, except that a pull request editing this file runs it once to check itself. Without the two secrets below (before they are added, or on a pull request from a
+# that changes it gets a preview address in the job summary. Changes that touch neither the page
+# nor this file start no run. Without the two secrets below (before they are added, or on a pull request from a
 # fork) the job says so and stops green, so it never blocks CI or a release.
 #
 # Secrets: CLOUDFLARE_API_TOKEN (an API token with Account > Cloudflare Pages > Edit) and
@@ -14,6 +14,7 @@ on:
     branches: [main]
     paths:
       - "website/**"
+      - ".github/workflows/site.yml"
   pull_request:
     paths:
       - "website/**"
