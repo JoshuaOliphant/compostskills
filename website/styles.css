@@ -15,7 +15,6 @@
   --board: #f6f6f1;
   --slip: #fbfbf7;
   --hair: #c9ccbf;
-  --tape-line: #a9b98f;
   --tape: rgb(222 214 186 / 0.78);
   /* ink */
   --ink: #1d261d;
@@ -66,12 +65,12 @@ p, dd, figcaption { text-wrap: pretty; }
 
 /* masthead */
 .masthead {
-  width: var(--page); margin: 0 auto; padding: 1rem 0 0;
+  width: var(--page); margin: 0 auto; padding: 0.6rem 0 0;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 0 1rem;
 }
 .wordmark {
-  display: inline-flex; align-items: center; gap: 0.5rem;
+  display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem;
   color: var(--ink); text-decoration: none;
   font-weight: 700; font-size: 1.2rem; letter-spacing: -0.02em;
 }
@@ -89,7 +88,7 @@ p, dd, figcaption { text-wrap: pretty; }
 }
 .hero-copy { padding-top: clamp(0rem, 4vw, 3.5rem); }
 h1 {
-  font-size: clamp(2.3rem, 4.6vw, 3.9rem); line-height: 1.02;
+  font-size: clamp(2.3rem, 4.2vw, 3.6rem); line-height: 1.02;
   font-weight: 700; letter-spacing: -0.035em; font-stretch: 92%;
 }
 /* two sentences, two lines of thought, set as on the cover */
@@ -248,7 +247,7 @@ section h2 {
 }
 /* ruled like an accession book: number, what happened, what was entered */
 .steps li > * { padding: 1.5rem 0; }
-.steps .step-body { padding-inline: 1.5rem 2rem; border-left: 1px solid var(--tape-line); }
+.steps .step-body { padding-inline: 1.5rem 2rem; border-left: 1px solid var(--frond-pale); }
 .steps li > .step-cmds { padding-left: 2rem; border-left: 1px solid var(--hair); align-content: start; }
 .steps li:last-child { border-bottom: 1px solid var(--hair); }
 .step-no { font: 700 0.95rem/1.5rem var(--sans); color: var(--frond); }
@@ -346,7 +345,7 @@ section h2 {
   .steps li { grid-template-columns: 3rem minmax(0, 1fr); padding-bottom: 1.5rem; }
   .steps li > * { padding-bottom: 0; }
   .steps .step-body { padding-right: 0; }
-  .steps li > .step-cmds { grid-column: 2; padding: 0.9rem 0 0 1.5rem; border-left-color: var(--tape-line); }
+  .steps li > .step-cmds { grid-column: 2; padding: 0.9rem 0 0 1.5rem; border-left-color: var(--frond-pale); }
 }
 @media (max-width: 560px) {
   .masthead nav { gap: 0.25rem 1rem; font-size: 0.95rem; }
@@ -385,9 +384,9 @@ section h2 {
 }
 @media print {
   .copy, .skip, .masthead nav, .tape { display: none; }
-  body, .ledger, .sheet, .promises, .run { background: none; color: #000; }
+  body, .ledger, .sheet, .promises, .run { background: none; color: var(--ink); }
   .run { border: 1px solid; box-shadow: none; }
-  .cmd, .prompt { color: #000; }
+  .cmd, .prompt { color: var(--ink); }
   .hero, .provenance, .run-it { display: block; }
   .sheet, .provenance > *, .run-card { margin-top: 1.5rem; }
   .slip, .label, .step-cmd, .steps li, .pledge li { break-inside: avoid; }

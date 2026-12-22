@@ -265,7 +265,7 @@ Plain words. No praise padding.
       function byHand() {
         // The clipboard is off or was refused: select the command, so copying it is one step.
         getSelection().selectAllChildren(words);
-        if (touch) show('Selected', 'Could not copy. The command is selected; use your phone\'s copy.');
+        if (touch) show('Selected', 'Could not copy. The command is selected; choose Copy from the menu.');
         else show('Ctrl/Cmd C', 'Could not copy. The command is selected; press Ctrl or Command and C.');
       }
       b.addEventListener('click', function () {
