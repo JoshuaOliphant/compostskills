@@ -1,0 +1,23 @@
+# Three bug fixes cut from python-humanize/humanize's merged history (MIT).
+# Each task starts at the version before the fix; its check is the fix's own test file,
+# kept in checks/<task>/ so the agent never sees it.
+
+setup = "export SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0 && uv venv -q --python 3.13 .venv && uv pip install -q --python .venv -e '.[tests]'"
+
+[[task]]
+name = "naturalsize-rollover"
+prompt = "humanize.naturalsize(999999) returns '1000.0 kB', but it should read '1.0 MB'. When rounding pushes a size up to the next unit, show it in that unit."
+check = ".venv/bin/python -m pytest tests/test_filesize.py -q -p no:cacheprovider"
+start = "7574e0cc377d80db0d2756fc2c5e0b8799a6f8b4"
+
+[[task]]
+name = "intword-carry"
+prompt = "humanize.intword(10**24 - 1) returns '1000.0 sextillion' instead of '1.0 septillion'. Smaller values carry to the next unit correctly; very large ones don't."
+check = ".venv/bin/python -m pytest tests/test_number.py -q -p no:cacheprovider"
+start = "f971127ce7e7770d3ff5be05cfc484bdf9302e04"
+
+[[task]]
+name = "fractional-whole"
+prompt = "humanize.fractional(2.9999999) returns '2 1/1', and humanize.fractional(0) returns '0/1'. When the fractional part rounds to a whole number, fold it in, so these read '3' and '0'."
+check = ".venv/bin/python -m pytest tests/test_number.py -q -p no:cacheprovider"
+start = "e1a5c7c9efe9f82edc89a2df8c2b599516a87dcb"
