@@ -94,24 +94,26 @@ h1 {
 .hero-aside { margin: 0.9rem 0 0; font-size: 0.95rem; color: var(--ink-soft); }
 
 .run {
-  margin-top: 2rem; display: flex; align-items: stretch; max-width: 30rem;
-  background: var(--ink); border-radius: 6px;
+  margin-top: 2rem; display: flex; flex-wrap: wrap; align-items: stretch; max-width: 30rem;
+  background: var(--ink); border-radius: 6px; overflow: hidden;
   box-shadow: 0 10px 24px -14px rgb(29 38 29 / 0.55);
 }
 .cmd {
-  flex: 1; padding: 0.95rem 1.1rem; color: var(--board);
-  font-size: 1rem; white-space: nowrap; overflow-x: auto;
+  /* grows far more than Copy, so Copy fills a row only when it has dropped to one of its own */
+  flex: 999 0 auto; max-width: 100%; padding: 0.95rem 1.1rem; color: var(--board);
+  font-size: 1rem; overflow-wrap: anywhere;
 }
 .prompt { color: var(--frond-pale); margin-right: 0.35rem; }
 .copy {
   font: 600 0.95rem var(--sans); letter-spacing: 0.01em;
+  flex: 1 0 auto; min-height: 2.75rem; min-width: 6.5rem;
   border: 0; padding: 0 1.25rem; cursor: pointer;
-  background: var(--stamp); color: var(--board); border-radius: 0 6px 6px 0; min-width: 6.5rem;
+  background: var(--stamp); color: var(--board);
   transition: background 160ms var(--ease-out);
 }
 .copy:hover { background: var(--stamp-deep); }
 .copy:active { background: var(--stamp-press); }
-.copy:focus-visible { border-radius: 0 6px 6px 0; }
+.copy:focus-visible { outline-color: var(--board); outline-offset: -5px; }
 .said { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
 /* specimen sheet */
@@ -159,12 +161,13 @@ h1 {
 .nb { white-space: nowrap; }
 .ran { color: var(--frond-deep); font-weight: 600; }
 .slip-card { grid-column: 1 / -1; margin-right: clamp(0rem, 6%, 3rem); transform: rotate(-0.6deg); }
-.slip-ruling { grid-column: 1 / -1; margin-left: clamp(0rem, 6%, 3rem); transform: rotate(0.7deg); }
+/* the stamp has the bottom edge to itself: the output's last line can run the full width */
+.slip-ruling { grid-column: 1 / -1; margin-left: clamp(0rem, 6%, 3rem); padding-bottom: 1.6rem; transform: rotate(0.7deg); }
 .del { color: var(--del); }
 .add { color: var(--add); }
 
 .stamp {
-  position: absolute; right: 1rem; bottom: -0.3rem;
+  position: absolute; right: 1rem; bottom: -0.55rem;
   transform: rotate(-7deg); background: var(--slip);
   font: 800 0.95rem var(--sans); letter-spacing: 0.12em; text-transform: uppercase;
   color: var(--stamp); border: 2px solid currentColor; border-radius: 4px;
@@ -227,7 +230,7 @@ section h2 {
 .step-no { font: 700 0.95rem var(--sans); color: var(--frond); }
 .step-body h3 { font-size: 1.2rem; font-weight: 680; letter-spacing: -0.015em; }
 .step-body p { margin: 0.4rem 0 0; color: var(--ink-soft); max-width: 36rem; }
-.step-cmds { display: grid; gap: 0.6rem; }
+.step-cmds { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 .or { font-size: 0.95rem; color: var(--ink-soft); }
 .step-cmd {
   justify-self: start; background: var(--cabinet); border: 1px solid var(--hair);
@@ -281,6 +284,7 @@ section h2 {
 .colophon { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; }
 .colophon p { margin: 0; max-width: 46rem; }
 .colophon-links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.colophon-links a { padding: 0.65rem 0; margin: -0.65rem 0; }
 .wordmark-small { font-weight: 700; color: var(--ink); }
 
 /* narrow screens */
@@ -288,7 +292,7 @@ section h2 {
   .sheet { --fern: 13rem; }
   .hero, .provenance, .run-it { grid-template-columns: minmax(0, 1fr); }
   .steps li { grid-template-columns: 2.5rem minmax(0, 1fr); }
-  .step-cmd, .step-cmds { grid-column: 2; }
+  .steps li > .step-cmd, .steps li > .step-cmds { grid-column: 2; }
   .promises ul { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
@@ -306,9 +310,4 @@ section h2 {
   .slip-card { margin-right: 0; }
   .copy { padding: 0 0.75rem; min-width: 5rem; }
   .cmd { font-size: 0.85rem; padding: 1rem 0.9rem; }
-}
-@media (max-width: 380px) {
-  .run { flex-direction: column; }
-  .copy, .copy:focus-visible { border-radius: 0 0 6px 6px; }
-  .copy { min-height: 2.75rem; }
 }
