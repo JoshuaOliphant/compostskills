@@ -9,11 +9,16 @@
   src: url("assets/fonts/bricolage-grotesque-text.woff2") format("woff2");
 }
 
-/* Arial at the width and height of the face above, so the page doesn't move when that arrives */
+/* Arial at the width and height of the face above, so the page barely moves when that arrives */
 @font-face {
-  font-family: "Bricolage Fallback";
+  font-family: "Bricolage Fallback"; font-weight: 200 599;
   src: local("Arial"), local("Liberation Sans");
   size-adjust: 105.7%; ascent-override: 88%; descent-override: 25.5%; line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Bricolage Fallback"; font-weight: 600 800;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold");
+  size-adjust: 102.0%; ascent-override: 91.2%; descent-override: 26.5%; line-gap-override: 0%;
 }
 
 :root {
