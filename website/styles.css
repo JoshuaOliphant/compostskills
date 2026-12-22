@@ -150,6 +150,17 @@ h1 {
   white-space: pre-wrap;
 }
 
+/* violet is the person's: marked on the skill itself, and in a command, the part to swap */
+.mine { color: var(--stamp); }
+.note { font: 600 0.8rem var(--sans); color: var(--stamp); white-space: nowrap; margin-left: 0.5rem; }
+.note svg { width: 1.5rem; height: 0.7rem; margin-right: 0.3rem; color: var(--frond); --half: var(--stamp); }
+.note-yours svg { color: var(--stamp); --half: var(--stamp-deep); }
+var {
+  font-style: normal; color: var(--stamp); white-space: nowrap;
+  background: rgb(91 63 135 / 0.1); border-radius: 2px; padding: 0.1em 0.2em; margin: 0 -0.1em;
+}
+var.long { white-space: normal; }
+
 .slip {
   background: var(--slip);
   border: 1px solid var(--hair);
@@ -222,7 +233,7 @@ section h2 {
 .ledger-head, .steps { width: var(--page); margin-inline: auto; }
 .ledger-head { padding-top: clamp(3.5rem, 7vw, 5.5rem); }
 .ledger-head p { margin: 1rem 0 0; color: var(--ink-soft); }
-.ledger-head code, .step-body code { color: var(--ink); }
+.ledger-head code, .step-body code { color: var(--ink); overflow-wrap: anywhere; }
 .steps { list-style: none; padding: 2rem 0 clamp(3.5rem, 7vw, 5.5rem); margin-block: 0; }
 .steps li {
   display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) minmax(0, 1fr);
@@ -266,6 +277,10 @@ section h2 {
 .key strong { color: var(--ink); font-weight: 680; }
 .key-edited svg { --half: var(--stamp); }
 .key-yours svg { color: var(--stamp); --half: var(--stamp-deep); }
+.row { --in: 2; }
+.row svg { width: 1.9rem; height: 0.85rem; margin: 0 0.6rem 0 0; vertical-align: -0.05rem; color: var(--frond); --half: var(--frond-deep); }
+.row.key-edited svg { --half: var(--stamp); }
+.row.key-yours svg { color: var(--stamp); --half: var(--stamp-deep); }
 .leaf { fill: currentColor; }
 .leaf-half { fill: var(--half); }
 .slip-wide pre { font-size: 0.85rem; }

@@ -50,22 +50,22 @@
       <figure class="sheet" aria-labelledby="sheet-caption">
         <span class="tape tape-tl" aria-hidden="true"></span>
         <span class="tape tape-br" aria-hidden="true"></span>
-        <img class="pressed" src="assets/specimen.svg" width="360" height="720" alt="A pressed fern frond. Most of its leaflets are green; three are violet.">
+        <img class="pressed" src="assets/specimen.svg" width="360" height="720" alt="A pressed fern frond. Most of its leaflets are green, one is half violet and one is all violet.">
         <span class="tape tape-stalk" aria-hidden="true"></span>
         <div class="specimen" role="group" aria-label="Your remix, my-review/SKILL.md">
           <p class="specimen-path">my-review / SKILL.md</p>
 <pre class="specimen-text"># Review
 
-## Steps
+## Steps <span class="note note-edited"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg>edited</span>
 1. Read the diff once, top to bottom.
-2. Run the tests before you comment.
+<span class="mine">2. Run the tests before you comment.</span>
 3. Name the file and line for each finding.
 
 ## Tone
 Plain words. No praise padding.
 
-## Checklist
-- Every finding cites a line.</pre>
+<span class="mine">## Checklist</span> <span class="note note-yours"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg>yours</span>
+<span class="mine">- Every finding cites a line.</span></pre>
         </div>
 
         <div class="slip slip-card">
@@ -90,14 +90,14 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
           <div><dt>Version</dt><dd>3f9a1c07b2e4</dd></div>
           <div><dt>License</dt><dd>MIT</dd></div>
         </dl>
-        <figcaption id="sheet-caption">Example output, shortened. Your remix stays mounted as you made it; each upstream change arrives as a card you rule on.</figcaption>
+        <figcaption id="sheet-caption">Example output, shortened. Violet is yours: half a leaflet is a section you edited, a whole one is a section you wrote.</figcaption>
       </figure>
     </section>
 
     <section class="ledger" id="how" aria-labelledby="how-title">
       <div class="ledger-head">
         <h2 id="how-title">From their skill to yours, in five steps</h2>
-        <p>Install it once with <code>uv tool install compostskills</code>, or put <code>uvx</code> in front of any command below.</p>
+        <p>Install it once with <code>uv tool install compostskills</code>, or put <code>uvx</code> in front of any command below. The parts marked <var>like this</var> are yours to swap.</p>
       </div>
       <ol class="steps">
         <li id="bring">
@@ -108,9 +108,9 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
           </div>
           <div class="step-cmds">
             <span class="or">To start from the original</span>
-            <div class="step-cmd"><code class="words">compostskills add owner/repo</code></div>
+            <div class="step-cmd"><code class="words">compostskills add <var>owner/repo</var></code></div>
             <span class="or">Or, for a copy you already edited</span>
-            <div class="step-cmd"><code class="words">compostskills add <span class="nb">--path ~/my-skills/review</span> <span class="nb">--from owner/repo/review</span> <span class="nb">--at 2026-11-24</span> <span class="nb">--as my-review</span></code></div>
+            <div class="step-cmd"><code class="words">compostskills add <span class="nb">--path <var>~/my-skills/review</var></span> <span class="nb">--from <var>owner/repo/review</var></span> <span class="nb">--at <var>2026-11-24</var></span> <span class="nb">--as <var>my-review</var></span></code></div>
           </div>
         </li>
         <li>
@@ -119,7 +119,7 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
             <h3>Make it yours</h3>
             <p>A remix is your own copy, in <code>~/.compostskills/remixes/my-review</code>. Open it in any editor and change what you like. The snapshot it came from stays exactly as it was.</p>
           </div>
-          <div class="step-cmd"><code class="words">compostskills remix review <span class="nb">--as my-review</span></code></div>
+          <div class="step-cmd"><code class="words">compostskills remix <var>review</var> <span class="nb">--as <var>my-review</var></span></code></div>
         </li>
         <li>
           <span class="step-no" aria-hidden="true">03</span>
@@ -136,8 +136,8 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
             <p>Adopt takes upstream's new version. Adapt keeps yours, for you to work the change in by hand. Ignore keeps yours as it is. Each ruling is logged with your note. When every card is ruled, <code>advance</code> moves the source on to its new version.</p>
           </div>
           <div class="step-cmds">
-            <div class="step-cmd"><code class="words">compostskills rule my-review 'Review &gt; Steps' adapt <span class="nb">--note</span> 'add their test read to my step 2'</code></div>
-            <div class="step-cmd"><code class="words">compostskills advance owner/repo</code></div>
+            <div class="step-cmd"><code class="words">compostskills rule <var>my-review</var> <var>'Review &gt; Steps'</var> adapt <span class="nb">--note</span> <var class="long">'add their test read to my step 2'</var></code></div>
+            <div class="step-cmd"><code class="words">compostskills advance <var>owner/repo</var></code></div>
           </div>
         </li>
         <li>
@@ -147,9 +147,9 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
             <p>Into Claude Code, or into the skills folder any other tool already has. Nothing is written there until you run this. <a href="https://github.com/JoshuaOliphant/compostskills#readme">The guide</a> covers every command.</p>
           </div>
           <div class="step-cmds">
-            <div class="step-cmd"><code class="words">compostskills install my-review <span class="nb">--tool claude-code</span></code></div>
+            <div class="step-cmd"><code class="words">compostskills install <var>my-review</var> <span class="nb">--tool claude-code</span></code></div>
             <span class="or">Or, for another tool</span>
-            <div class="step-cmd"><code class="words">compostskills install my-review <span class="nb">--to ~/.codex/skills</span></code></div>
+            <div class="step-cmd"><code class="words">compostskills install <var>my-review</var> <span class="nb">--to <var>~/.codex/skills</var></span></code></div>
           </div>
         </li>
       </ol>
@@ -167,12 +167,7 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
       </div>
       <div class="slip slip-wide">
         <span class="tape tape-tl" aria-hidden="true"></span>
-        <pre><span class="ran">$ compostskills lineage my-review</span>
-my-review, a remix of review from owner/repo:
-  Review: from review, unchanged
-  Review &gt; Steps: from review, edited
-  Review &gt; Tone: from review, unchanged
-  Review &gt; Checklist: yours</pre>
+        <pre><span class="ran ln">$ compostskills lineage my-review</span><span class="ln">my-review, a remix of review from owner/repo:</span><span class="ln row"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg>Review: from review, unchanged</span><span class="ln row key-edited"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg>Review &gt; Steps: from review, edited</span><span class="ln row"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg>Review &gt; Tone: from review, unchanged</span><span class="ln row key-yours"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg>Review &gt; Checklist: yours</span></pre>
       </div>
     </section>
 

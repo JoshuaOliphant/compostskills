@@ -10,7 +10,7 @@ social preview and the website's share image are all this one file) and
 so the same script gives the same leaves every time.
 
 The frond is the site's mark grown up. Each leaflet stands for a section of a skill: olive ones
-came with it, violet ones are yours.
+came with it, violet ones are yours, and one that is half of each is a section you edited.
 """
 
 import io
@@ -68,6 +68,7 @@ class Frond:
     reach: float  # the longest leaflet
     pairs: int
     mine: frozenset[tuple[int, int]]  # (pair, side) of the violet leaflets
+    edited: frozenset[tuple[int, int]] = frozenset()  # of the half-violet ones
     seed: int = 7
     steps: int = 44  # points along a leaflet; fewer make a smaller file
 
@@ -120,9 +121,13 @@ class Frond:
                     color = mix(FROND, rng.choice(["#8a8f52", FROND_DEEP]), rng.uniform(0.0, 0.3))
                     dark = mix(color, FROND_DEEP, 0.5)
                     light = mix(color, BOARD, 0.42)
+                if (i, side) in self.edited:
+                    dark, depth = STAMP, 1.0
+                else:
+                    depth = 0.5
                 out.append(
                     f'<path d="{body}" fill="{color}"/>'
-                    f'<path d="{shade}" fill="{dark}" opacity=".5"/>'
+                    f'<path d="{shade}" fill="{dark}" opacity="{depth:g}"/>'
                     f'<path d="{rib}" fill="none" stroke="{light}"'
                     f' stroke-width="{stroke * 0.3:.2f}"/>'
                 )
@@ -276,12 +281,16 @@ def cover() -> str:
 
 
 def specimen() -> str:
-    """The same plant on its own, upright, for the website to mount."""
+    """The same plant on its own, upright, for the website to mount.
+
+    The skill mounted beside it has one section its owner edited and one they wrote.
+    """
     fern = Frond(
         stalk=[(190, 716), (172, 500), (120, 260), (214, 16)],
         reach=168,
         pairs=21,
-        mine=frozenset({(6, -1), (7, -1), (11, 1)}),
+        mine=frozenset({(11, 1)}),
+        edited=frozenset({(7, -1)}),
         steps=30,
     )
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 720">{fern.svg()}</svg>\n'
