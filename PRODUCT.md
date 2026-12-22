@@ -35,10 +35,11 @@ Terminal on the person's own computer; skills live in `~/.claude/skills`, a proj
 
 ## Capabilities and Constraints
 
-- Commands: scan, add (GitHub repo or local folder, or link a hand-copied skill to its upstream), remix, lineage, status, rule, advance, install (Claude Code personal or project).
+- Commands: scan, add (GitHub repo or local folder, or link a hand-copied skill to its upstream), remix, lineage, status, rule, advance, install (Claude Code personal or project, or any folder).
 - Requires git 2.40 or newer for GitHub sources. Python, run with uvx.
-- The repo is private today; open-sourcing it is the owner's call. The page must not tell visitors to install from it yet. (inferred)
-- Scheduled watching, a hosted service, other tools than Claude Code, and the paid tiers do not exist yet. Do not claim them.
+- The repo is public under the MIT license, and releases are on PyPI.
+- Scheduled watching, a hosted service and the paid tiers do not exist yet. Do not claim them.
+- `scan`, `fit` and `install --tool claude-code` need Claude Code. Everything else works with any agent that reads skills from a folder.
 
 ## Brand Commitments
 

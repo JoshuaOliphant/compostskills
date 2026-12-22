@@ -54,3 +54,8 @@ project `compostskills-preview`. `.github/workflows/site.yml` deploys it when a 
 `website/`: a push to main goes to production, a pull request gets a preview address in the run's
 summary. It needs two repo secrets, `CLOUDFLARE_API_TOKEN` (Account > Cloudflare Pages > Edit) and
 `CLOUDFLARE_ACCOUNT_ID`; without them the job says it skipped and stays green.
+
+`DESIGN.md` says how the site looks and why. `scripts/cover.py` draws its fern and the repo cover:
+run `uv run scripts/cover.py` after changing the script, the mark (`frond.svg`), the font, or a
+color in `styles.css` that the script also names. The README shows the cover from its address on main, because PyPI shows the
+same README and can't read a relative path.
