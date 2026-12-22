@@ -420,7 +420,7 @@ section h2 {
   .run { border: 1px solid; box-shadow: none; }
   .cmd, .prompt { color: var(--ink); }
   .hero, .provenance, .fork, .run-it { display: block; }
-  .sheet, .provenance > *, .run-card { margin-top: 1.5rem; }
+  .sheet, .provenance > *, .fork-copy, .run-card { margin-top: 1.5rem; }
   .slip, .label, .step-cmd, .steps li, .pledge li { break-inside: avoid; }
   h2, h3 { break-after: avoid; }
 }
