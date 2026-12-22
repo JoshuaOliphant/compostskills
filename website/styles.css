@@ -116,6 +116,7 @@ h1 {
 
 /* specimen sheet */
 .sheet {
+  --fern: clamp(9rem, 22vw - 3rem, 15.5rem);
   position: relative; margin: 0;
   background: var(--board);
   border: 1px solid var(--hair);
@@ -130,14 +131,17 @@ h1 {
 }
 .tape-tl { top: -0.6rem; left: 1.75rem; transform: rotate(-4deg); }
 .tape-br { bottom: -0.7rem; left: 38%; transform: rotate(2deg); }
-.tape-stalk { top: 2.1rem; right: 5.6rem; width: 3rem; height: 0.95rem; transform: rotate(10deg); z-index: 1; }
+.tape-stalk {
+  top: calc(var(--fern) * 0.322 - 2.7rem); right: calc(var(--fern) * 0.476 - 0.75rem);
+  width: 3rem; height: 0.95rem; transform: rotate(12deg); z-index: 1;
+}
 
 /* the pressed frond, drawn by scripts/cover.py. Violet leaflets are the sections you made yours. */
 .pressed {
-  position: absolute; top: -2.25rem; right: 0.75rem; width: 15.5rem; height: auto;
+  position: absolute; top: -2.25rem; right: 0.75rem; width: var(--fern); height: auto;
   filter: drop-shadow(1px 3px 2px rgb(29 38 29 / 0.24));
 }
-.specimen { grid-column: 1 / -1; position: relative; max-width: 18.5rem; min-height: 23rem; }
+.specimen { grid-column: 1 / -1; position: relative; max-width: calc(100% - var(--fern) * 0.86); min-height: calc(var(--fern) * 2 - 8rem); }
 .specimen-path { margin: 0 0 0.6rem; font: 600 0.8rem var(--sans); color: var(--frond-deep); letter-spacing: 0.02em; }
 .specimen-text {
   margin: 0; color: var(--ink); line-height: 1.55; font-size: 0.85rem;
@@ -280,6 +284,7 @@ section h2 {
 
 /* narrow screens */
 @media (max-width: 900px) {
+  .sheet { --fern: 13rem; }
   .hero, .provenance, .run-it { grid-template-columns: minmax(0, 1fr); }
   .steps li { grid-template-columns: 2.5rem minmax(0, 1fr); }
   .step-cmd, .step-cmds { grid-column: 2; }
