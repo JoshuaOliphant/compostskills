@@ -9,6 +9,13 @@
   src: url("assets/fonts/bricolage-grotesque-text.woff2") format("woff2");
 }
 
+/* Arial at the width and height of the face above, so the page doesn't move when that arrives */
+@font-face {
+  font-family: "Bricolage Fallback";
+  src: local("Arial"), local("Liberation Sans");
+  size-adjust: 105.7%; ascent-override: 88%; descent-override: 25.5%; line-gap-override: 0%;
+}
+
 :root {
   /* herbarium cabinet and mounting board */
   --cabinet: #e6e8e0;
@@ -23,14 +30,13 @@
   --frond: #5d7343;
   --frond-deep: #3a4f30;
   --frond-pale: #a9b98f;
-  --frond-mist: #d8dfcf;
   --stamp: #5b3f87;
   --stamp-deep: #452f69;
   --stamp-press: #38265a;
   --add: #2f5a2a;
   --del: #8a3a2c;
 
-  --sans: "Bricolage Grotesque", ui-sans-serif, sans-serif;
+  --sans: "Bricolage Grotesque", "Bricolage Fallback", ui-sans-serif, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --page: min(1180px, 100% - 2 * clamp(1.25rem, 4vw, 3rem));
@@ -107,7 +113,7 @@ h1 .still { color: var(--ink-soft); }
   flex: 999 0 auto; max-width: 100%; padding: 0.95rem 1.1rem; color: var(--board);
   font-size: 1rem; overflow-wrap: anywhere;
 }
-.prompt { color: var(--frond-pale); margin-right: 0.35rem; }
+.prompt { color: var(--frond-pale); margin-right: 0.35rem; user-select: none; -webkit-user-select: none; }
 .copy {
   font: 600 0.95rem var(--sans); letter-spacing: 0.01em;
   flex: 1 0 auto; min-height: 2.75rem; min-width: 6.5rem;
@@ -142,7 +148,7 @@ h1 .still { color: var(--ink-soft); }
   width: 3rem; height: 0.95rem; transform: rotate(12deg); z-index: 1;
 }
 
-/* the pressed frond, drawn by scripts/cover.py. Violet leaflets are the sections you made yours. */
+/* the pressed frond, drawn by scripts/cover.py. Violet is yours: half a leaflet is a section you edited, a whole one is a section you wrote. */
 .pressed {
   position: absolute; top: -2.25rem; right: 0.75rem; width: var(--fern); height: auto;
   filter: drop-shadow(1px 3px 2px rgb(29 38 29 / 0.24));
@@ -173,7 +179,7 @@ var.long { white-space: normal; }
   box-shadow: 0 8px 18px -12px rgb(29 38 29 / 0.4);
   position: relative;
 }
-.slip pre { margin: 0; white-space: pre-wrap; line-height: 1.5; font-size: 0.8rem; color: var(--ink); }
+.slip pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 0.8rem; color: var(--ink); }
 .nb { white-space: nowrap; }
 /* one line of output: when it wraps, the rest hangs under it */
 .ln { display: block; padding-left: calc((var(--in, 0) + 2) * 1ch); text-indent: -2ch; }
@@ -193,7 +199,7 @@ var.long { white-space: normal; }
 .slip-ruling .stamp { position: absolute; right: 1rem; bottom: -0.55rem; transform: rotate(-7deg); }
 
 .label {
-  grid-area: 4 / 2; align-self: end; margin: 0;
+  grid-area: 4 / 2; align-self: end; margin: 0.6rem 0 0;
   border: 1px solid var(--ink-soft); background: var(--slip);
   padding: 0.6rem 0.75rem; min-width: 11.5rem;
   font-size: 0.8rem; line-height: 1.35;
@@ -203,7 +209,7 @@ var.long { white-space: normal; }
 .label dt { color: var(--ink-soft); }
 .label dd { margin: 0; font-weight: 600; }
 
-.label-wide { min-width: 0; font-size: 0.95rem; line-height: 1.5; padding: 1.4rem 1.25rem 1rem; }
+.label-wide { margin: 0; min-width: 0; font-size: 0.95rem; line-height: 1.5; padding: 1.4rem 1.25rem 1rem; }
 .label-wide > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); }
 .label-wide > div + div { margin-top: 0.7rem; padding-top: 0.7rem; }
 .label-wide dd { font-weight: 400; }
@@ -264,10 +270,10 @@ section h2 {
   background: var(--cabinet); border: 1px solid var(--hair);
   border-radius: 4px; color: var(--ink);
 }
-.step-cmd code { padding: 0.45rem 0.65rem; min-width: 0; overflow-wrap: anywhere; }
+.step-cmd code { padding: 0.45rem 0.65rem; min-width: 0; align-self: center; overflow-wrap: anywhere; }
 /* quieter than the first command's Copy: that one is the action we ask for */
 .step-cmd .copy {
-  flex: none; min-width: 4.25rem; min-height: 0; padding: 0 0.7rem;
+  flex: none; width: 5.5rem; min-width: 0; min-height: 0; padding: 0;
   background: none; color: var(--ink-soft); border-width: 0 0 0 1px; border-color: var(--hair);
   font-size: 0.85rem;
 }
@@ -324,7 +330,8 @@ section h2 {
 .run-copy p { color: var(--ink-soft); max-width: 32rem; margin: 1rem 0 0; }
 .run-it .run { margin-top: 1.75rem; }
 .run-copy p code { color: var(--ink); }
-.found { margin: 1.5rem 0 0; max-width: 32rem; }
+.found { margin: 0; }
+.run-copy .found { margin-top: 1.5rem; max-width: 32rem; }
 .found figcaption { font-size: 0.85rem; color: var(--ink-soft); margin-bottom: 0.4rem; }
 .run-card { position: relative; }
 
@@ -339,23 +346,27 @@ section h2 {
 .wordmark-small { font-weight: 700; color: var(--ink); }
 
 /* narrow screens */
-@media (max-width: 900px) {
+@media (max-width: 78em) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+  .hero-copy { padding-top: 0; }
   .sheet { --fern: 13rem; }
-  .hero, .provenance, .run-it, .pledge li { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 56.25em) {
+  .provenance, .run-it, .pledge li { grid-template-columns: minmax(0, 1fr); }
   .steps li { grid-template-columns: 3rem minmax(0, 1fr); padding-bottom: 1.5rem; }
   .steps li > * { padding-bottom: 0; }
   .steps .step-body { padding-right: 0; }
   .steps li > .step-cmds { grid-column: 2; padding: 0.9rem 0 0 1.5rem; border-left-color: var(--frond-pale); }
 }
-@media (max-width: 560px) {
+@media (max-width: 35em) {
   .masthead nav { gap: 0.25rem 1rem; font-size: 0.95rem; }
   .sheet { grid-template-columns: minmax(0, 1fr); }
   .label, .sheet figcaption { grid-area: auto / 1; }
   /* no room beside the skill: lay the frond across the top of the sheet */
   .tape-stalk { display: none; }
-  .hero-copy { padding-top: 0; }
   .sheet { --fern: min(9rem, 35vw); }
   .pressed { position: static; justify-self: center; margin: calc(var(--fern) * -0.46) 0; rotate: 90deg; }
+  .label { min-width: 0; }
   .label-wide > div { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
   .steps li { grid-template-columns: 2.25rem minmax(0, 1fr); }
   .steps .step-body { padding-left: 0; border: 0; }
@@ -366,9 +377,9 @@ section h2 {
   .copy { padding: 0 0.75rem; min-width: 5rem; }
   .cmd { font-size: 0.85rem; padding: 1rem 0.9rem; }
 }
-@media (max-width: 380px) {
+@media (max-width: 23.75em) {
   .step-cmd { flex-wrap: wrap; }
-  .step-cmd .copy { flex: 1 0 100%; min-height: 2.75rem; border-width: 1px 0 0; }
+  .step-cmd .copy { flex: 1 0 100%; width: auto; min-height: 2.75rem; border-width: 1px 0 0; }
 }
 
 /* a phone's thumb gets the full height; a mouse keeps the compact row */
@@ -383,6 +394,7 @@ section h2 {
   var { text-decoration: underline dotted; }
 }
 @media print {
+  .slip, .stamp { animation: none !important; }
   .copy, .skip, .masthead nav, .tape { display: none; }
   body, .ledger, .sheet, .promises, .run { background: none; color: var(--ink); }
   .run { border: 1px solid; box-shadow: none; }

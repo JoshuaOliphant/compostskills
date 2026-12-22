@@ -12,7 +12,6 @@ colors:
   frond: "#5d7343"
   frond-deep: "#3a4f30"
   frond-pale: "#a9b98f"
-  frond-mist: "#d8dfcf"
   stamp: "#5b3f87"
   stamp-deep: "#452f69"
   stamp-press: "#38265a"
