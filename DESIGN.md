@@ -12,7 +12,6 @@ colors:
   frond: "#5d7343"
   frond-deep: "#3a4f30"
   frond-pale: "#a9b98f"
-  frond-mist: "#d8dfcf"
   stamp: "#5b3f87"
   stamp-deep: "#452f69"
   stamp-press: "#38265a"
@@ -21,7 +20,7 @@ colors:
 typography:
   display:
     fontFamily: "Bricolage Grotesque, ui-sans-serif, sans-serif"
-    fontSize: "clamp(2.3rem, 4.6vw, 3.9rem)"
+    fontSize: "clamp(2.3rem, 4.2vw, 3.6rem)"
     fontWeight: 700
     lineHeight: 1.02
     letterSpacing: "-0.035em"
@@ -68,13 +67,17 @@ and the repo cover are drawn as one herbarium sheet. `website/styles.css` holds 
 ## Colors
 
 Color carries meaning. Olive (`frond`) is what came with the skill. Violet (`stamp`) is the
-person's own: their sections, their rulings, and the action we ask them to take. An edited section
-is half of each. Nothing else on the page is violet except links and the focus ring. `cabinet` is
+person's own: their sections, their rulings, the parts of a command they swap for their own words,
+and the action we ask them to take. An edited section is half of each. Nothing else on the page is
+violet except links and the focus ring. Say what violet means where it shows, with a word or a
+leaflet beside it, so nobody has to know the key first. `cabinet` is
 the page, `board` the sheet, `slip` anything laid on the sheet.
 
 ## Typography
 
-Bricolage Grotesque for everything a person reads. Monospace only for real commands and real output.
+Bricolage Grotesque for everything a person reads. "Bricolage Fallback" is Arial resized to match
+it, shown only until the font arrives. Monospace only for real commands and real output.
+Output wraps with a hanging indent, one line of output to a line of the slip.
 
 ## Elevation & Depth
 
@@ -84,12 +87,20 @@ slips and the sheet. Slips sit a degree or two off square.
 ## Components
 
 - **Frond:** the mark at small sizes, always with one violet leaflet. The specimen at large sizes,
-  a sword fern with three violet leaflets. Never recolor the leaflets for decoration.
-- **Leaflet:** the key to the frond's colors, in the lineage section.
+  a sword fern. On the cover it has three violet leaflets; on the website it has one half violet
+  and one violet, to match the skill mounted beside it. Never recolor the leaflets for decoration.
+- **Leaflet:** the key to the frond's colors, in the lineage section, on each row of lineage output,
+  and beside the parts of the mounted skill that are the person's.
 - **Slip:** real or example output, never marketing copy.
-- **Label:** short facts in name and value rows, with an ink-soft border.
+- **Label:** short facts in name and value rows, with an ink-soft border. The promises are one large
+  label on the dark back of the cabinet.
+- **Ledger:** the five steps, ruled in columns like an accession book: number, what happened, what
+  was typed.
+- **Command:** a row in monospace with a quiet Copy at its end. Violet Copy is only for the first
+  command.
 - **Tape:** holds something down at an edge. Never as an accent.
-- **Stamp:** a ruling (adopt, adapt, ignore) in capitals, tilted, violet.
+- **Stamp:** a ruling (adopt, adapt, ignore) in capitals, tilted, violet. On a slip it has the
+  bottom edge to itself, so it never covers output.
 
 ## Do's and Don'ts
 

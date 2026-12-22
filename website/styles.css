@@ -9,6 +9,18 @@
   src: url("assets/fonts/bricolage-grotesque-text.woff2") format("woff2");
 }
 
+/* Arial at the width and height of the face above, so the page barely moves when that arrives */
+@font-face {
+  font-family: "Bricolage Fallback"; font-weight: 200 599;
+  src: local("Arial"), local("Liberation Sans");
+  size-adjust: 105.7%; ascent-override: 88%; descent-override: 25.5%; line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Bricolage Fallback"; font-weight: 600 800;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold");
+  size-adjust: 102.0%; ascent-override: 91.2%; descent-override: 26.5%; line-gap-override: 0%;
+}
+
 :root {
   /* herbarium cabinet and mounting board */
   --cabinet: #e6e8e0;
@@ -23,14 +35,13 @@
   --frond: #5d7343;
   --frond-deep: #3a4f30;
   --frond-pale: #a9b98f;
-  --frond-mist: #d8dfcf;
   --stamp: #5b3f87;
   --stamp-deep: #452f69;
   --stamp-press: #38265a;
   --add: #2f5a2a;
   --del: #8a3a2c;
 
-  --sans: "Bricolage Grotesque", ui-sans-serif, sans-serif;
+  --sans: "Bricolage Grotesque", "Bricolage Fallback", ui-sans-serif, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --page: min(1180px, 100% - 2 * clamp(1.25rem, 4vw, 3rem));
@@ -54,7 +65,8 @@ a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 2px solid var(--stamp); outline-offset: 3px; border-radius: 2px; }
 code, pre { font-family: var(--mono); font-size: 0.86em; }
 h1, h2, h3 { text-wrap: balance; margin: 0; }
-p { text-wrap: pretty; }
+h3 { line-height: 1.25; }
+p, dd, figcaption { text-wrap: pretty; }
 
 .skip {
   position: absolute; left: 1rem; top: -3rem; padding: 0.5rem 0.75rem;
@@ -64,12 +76,12 @@ p { text-wrap: pretty; }
 
 /* masthead */
 .masthead {
-  width: var(--page); margin: 0 auto; padding: 1rem 0 0;
+  width: var(--page); margin: 0 auto; padding: 0.6rem 0 0;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 0 1rem;
 }
 .wordmark {
-  display: inline-flex; align-items: center; gap: 0.5rem;
+  display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem;
   color: var(--ink); text-decoration: none;
   font-weight: 700; font-size: 1.2rem; letter-spacing: -0.02em;
 }
@@ -85,33 +97,38 @@ p { text-wrap: pretty; }
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
   gap: clamp(2rem, 5vw, 4.5rem); align-items: start;
 }
-.hero-copy { padding-top: clamp(0rem, 4vw, 3.5rem); }
+.hero-copy { padding-top: clamp(0rem, 1vw, 1rem); }
 h1 {
-  font-size: clamp(2.3rem, 4.6vw, 3.9rem); line-height: 1.02;
+  font-size: clamp(2.3rem, 4.2vw, 3.6rem); line-height: 1.02;
   font-weight: 700; letter-spacing: -0.035em; font-stretch: 92%;
 }
+/* two sentences, two lines of thought, set as on the cover */
+h1 span { display: block; text-wrap: balance; }
+h1 .still { color: var(--ink-soft); }
 .lede { margin: 1.5rem 0 0; font-size: 1.2rem; color: var(--ink-soft); max-width: 34rem; }
 .hero-aside { margin: 0.9rem 0 0; font-size: 0.95rem; color: var(--ink-soft); }
 
 .run {
-  margin-top: 2rem; display: flex; align-items: stretch; max-width: 30rem;
-  background: var(--ink); border-radius: 6px;
+  margin-top: 2rem; display: flex; flex-wrap: wrap; align-items: stretch; max-width: 30rem;
+  background: var(--ink); border-radius: 6px; overflow: hidden;
   box-shadow: 0 10px 24px -14px rgb(29 38 29 / 0.55);
 }
 .cmd {
-  flex: 1; padding: 0.95rem 1.1rem; color: var(--board);
-  font-size: 1rem; white-space: nowrap; overflow-x: auto;
+  /* grows far more than Copy, so Copy fills a row only when it has dropped to one of its own */
+  flex: 999 0 auto; max-width: 100%; padding: 0.95rem 1.1rem; color: var(--board);
+  font-size: 1rem; overflow-wrap: anywhere;
 }
-.prompt { color: var(--frond-pale); margin-right: 0.35rem; }
+.prompt { color: var(--frond-pale); margin-right: 0.35rem; user-select: none; -webkit-user-select: none; }
 .copy {
   font: 600 0.95rem var(--sans); letter-spacing: 0.01em;
-  border: 0; padding: 0 1.25rem; cursor: pointer;
-  background: var(--stamp); color: var(--board); border-radius: 0 6px 6px 0; min-width: 6.5rem;
+  flex: 1 0 auto; min-height: 2.75rem; min-width: 7rem;
+  border: 1px solid transparent; padding: 0 1.25rem; cursor: pointer;
+  background: var(--stamp); color: var(--board);
   transition: background 160ms var(--ease-out);
 }
 .copy:hover { background: var(--stamp-deep); }
 .copy:active { background: var(--stamp-press); }
-.copy:focus-visible { border-radius: 0 6px 6px 0; }
+.copy:focus-visible { outline-color: var(--board); outline-offset: -5px; }
 .said { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
 /* specimen sheet */
@@ -136,17 +153,29 @@ h1 {
   width: 3rem; height: 0.95rem; transform: rotate(12deg); z-index: 1;
 }
 
-/* the pressed frond, drawn by scripts/cover.py. Violet leaflets are the sections you made yours. */
+/* the pressed frond, drawn by scripts/cover.py. Violet is yours: half a leaflet is a section you edited, a whole one is a section you wrote. */
 .pressed {
   position: absolute; top: -2.25rem; right: 0.75rem; width: var(--fern); height: auto;
   filter: drop-shadow(1px 3px 2px rgb(29 38 29 / 0.24));
 }
 .specimen { grid-column: 1 / -1; position: relative; max-width: calc(100% - var(--fern) * 0.86); min-height: calc(var(--fern) * 2 - 8rem); }
-.specimen-path { margin: 0 0 0.6rem; font: 600 0.8rem var(--sans); color: var(--frond-deep); letter-spacing: 0.02em; }
+.specimen-path { margin: 0 0 0.6rem; font: 600 0.8rem var(--sans); letter-spacing: 0.02em; }
+.eg { font-weight: 400; color: var(--ink-soft); margin-left: 0.4rem; }
 .specimen-text {
   margin: 0; color: var(--ink); line-height: 1.55; font-size: 0.85rem;
   white-space: pre-wrap;
 }
+
+/* violet is the person's: marked on the skill itself, and in a command, the part to swap */
+.mine { color: var(--stamp); }
+.note { font: 600 0.8rem var(--sans); color: var(--stamp); white-space: nowrap; margin-left: 0.5rem; }
+.note svg { width: 1.5rem; height: 0.7rem; margin-right: 0.3rem; color: var(--frond); --half: var(--stamp); }
+.note-yours svg { color: var(--stamp); --half: var(--stamp-deep); }
+var {
+  font-style: normal; color: var(--stamp);
+  background: rgb(91 63 135 / 0.1); border-radius: 2px; padding: 0.1em 0.2em; margin: 0 -0.1em;
+}
+var.long { display: inline; }
 
 .slip {
   background: var(--slip);
@@ -155,47 +184,53 @@ h1 {
   box-shadow: 0 8px 18px -12px rgb(29 38 29 / 0.4);
   position: relative;
 }
-.slip pre { margin: 0; white-space: pre-wrap; line-height: 1.5; font-size: 0.8rem; color: var(--ink); }
-.nb { white-space: nowrap; }
-.ran { color: var(--frond-deep); font-weight: 600; }
+.slip pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 0.8rem; color: var(--ink); }
+/* kept together while it fits its line, wrapped inside when large text leaves no room */
+.nb, var { display: inline-block; max-width: 100%; text-indent: 0; }
+/* one line of output: when it wraps, the rest hangs under it */
+.ln { display: block; padding-left: calc((var(--in, 0) + 2) * 1ch); text-indent: -2ch; }
+.ran { font-weight: 600; }
 .slip-card { grid-column: 1 / -1; margin-right: clamp(0rem, 6%, 3rem); transform: rotate(-0.6deg); }
-.slip-ruling { grid-column: 1 / -1; margin-left: clamp(0rem, 6%, 3rem); transform: rotate(0.7deg); }
+/* the stamp has the bottom edge to itself: the output's last line can run the full width */
+.slip-ruling { grid-column: 1 / -1; margin-left: clamp(0rem, 6%, 3rem); padding-bottom: 1.6rem; transform: rotate(0.7deg); }
 .del { color: var(--del); }
 .add { color: var(--add); }
 
 .stamp {
-  position: absolute; right: 1rem; bottom: -0.3rem;
-  transform: rotate(-7deg); background: var(--slip);
+  display: inline-block; transform: rotate(-4deg); background: var(--slip);
   font: 800 0.95rem var(--sans); letter-spacing: 0.12em; text-transform: uppercase;
   color: var(--stamp); border: 2px solid currentColor; border-radius: 4px;
-  padding: 0.15rem 0.45rem; }
+  padding: 0.15rem 0.45rem;
+}
+.slip-ruling .stamp { position: absolute; right: 1rem; bottom: -0.55rem; transform: rotate(-7deg); }
 
 .label {
-  grid-area: 4 / 2; align-self: end; margin: 0;
+  grid-area: 4 / 2; align-self: end; margin: 0.6rem 0 0;
   border: 1px solid var(--ink-soft); background: var(--slip);
   padding: 0.6rem 0.75rem; min-width: 11.5rem;
   font-size: 0.8rem; line-height: 1.35;
 }
-.label div { display: flex; justify-content: space-between; gap: 0.75rem; }
-.label div + div { border-top: 1px solid var(--hair); margin-top: 0.3rem; padding-top: 0.3rem; }
+.label > div { display: flex; justify-content: space-between; gap: 0.75rem; }
+.label > div + div { border-top: 1px solid var(--hair); margin-top: 0.3rem; padding-top: 0.3rem; }
 .label dt { color: var(--ink-soft); }
-.label dd { margin: 0; font-weight: 600; }
+.label dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
 
-.label-wide { min-width: 0; font-size: 0.95rem; line-height: 1.5; padding: 1.4rem 1.25rem 1rem; }
-.label-wide div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); }
-.label-wide div + div { margin-top: 0.7rem; padding-top: 0.7rem; }
+.label-wide { margin: 0; min-width: 0; font-size: 0.95rem; line-height: 1.5; padding: 1.4rem 1.25rem 1rem; }
+.label-wide > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); }
+.label-wide > div + div { margin-top: 0.7rem; padding-top: 0.7rem; }
 .label-wide dd { font-weight: 400; }
-.label-wide code { white-space: nowrap; }
+.label-wide .step-cmd { width: fit-content; }
+.label-wide .or { display: block; line-height: 1.7; }
 
 .sheet figcaption { grid-area: 4 / 1; align-self: end; font-size: 0.85rem; line-height: 1.5; color: var(--ink-soft); }
 
 /* the one authored moment: slips settle onto the sheet */
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
-  .slip-card, .slip-ruling, .stamp { animation: settle 900ms var(--ease-out) both; }
+  .slip-card, .slip-ruling { animation: settle 900ms var(--ease-out) both; }
   .slip-card { animation-delay: 250ms; }
   .slip-ruling { animation-delay: 520ms; }
-  .stamp { animation: stamp 420ms var(--ease-out) 1050ms both; }
+  .slip-ruling .stamp { animation: stamp 420ms var(--ease-out) 1050ms both; }
   @keyframes settle {
     from { opacity: 0; translate: 0 -14px; filter: blur(2px); }
     to { opacity: 1; translate: 0 0; filter: blur(0); }
@@ -215,25 +250,44 @@ section h2 {
 .ledger { background: var(--board); border-block: 1px solid var(--hair); }
 .ledger-head, .steps { width: var(--page); margin-inline: auto; }
 .ledger-head { padding-top: clamp(3.5rem, 7vw, 5.5rem); }
-.ledger-head p { margin: 1rem 0 0; color: var(--ink-soft); }
-.ledger-head code, .step-body code { color: var(--ink); }
+.ledger-head p { margin: 1rem 0 0; color: var(--ink-soft); max-width: 40rem; }
+.ledger-head code, .step-body code { color: var(--ink); overflow-wrap: anywhere; }
 .steps { list-style: none; padding: 2rem 0 clamp(3.5rem, 7vw, 5.5rem); margin-block: 0; }
 .steps li {
-  display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0.5rem 2rem; align-items: baseline;
-  padding: 1.5rem 0; border-top: 1px solid var(--hair);
+  display: grid; grid-template-columns: 4rem minmax(0, 1fr) minmax(0, 1.05fr);
+  border-top: 1px solid var(--hair);
 }
+/* ruled like an accession book: number, what happened, what was entered */
+.steps li > * { padding: 1.5rem 0; }
+.steps .step-body { padding-inline: 1.5rem 2rem; border-left: 1px solid var(--frond-pale); }
+.steps li > .step-cmds { padding-left: 2rem; border-left: 1px solid var(--hair); align-content: start; }
 .steps li:last-child { border-bottom: 1px solid var(--hair); }
-.step-no { font: 700 0.95rem var(--sans); color: var(--frond); }
+.step-no { font: 700 0.95rem/1.5rem var(--sans); color: var(--ink-soft); }
 .step-body h3 { font-size: 1.2rem; font-weight: 680; letter-spacing: -0.015em; }
+.ledger-head .step-cmd { width: fit-content; margin-top: 1rem; }
+.step-body dl + p { margin-top: 1rem; }
 .step-body p { margin: 0.4rem 0 0; color: var(--ink-soft); max-width: 36rem; }
-.step-cmds { display: grid; gap: 0.6rem; }
+.rulings { margin: 0.7rem 0 0; display: grid; gap: 0.55rem; }
+.rulings > div { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr); align-items: baseline; }
+.rulings dd { margin: 0; color: var(--ink-soft); }
+.rulings .stamp { font-size: 0.8rem; border-width: 1.5px; padding: 0.05rem 0.4rem; }
+.step-cmds { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 .or { font-size: 0.95rem; color: var(--ink-soft); }
 .step-cmd {
-  justify-self: start; background: var(--cabinet); border: 1px solid var(--hair);
-  padding: 0.45rem 0.65rem; border-radius: 4px; color: var(--ink);
-  overflow-wrap: anywhere;
+  justify-self: start; max-width: 100%; display: flex; align-items: stretch;
+  background: var(--cabinet); border: 1px solid var(--hair);
+  border-radius: 4px; color: var(--ink);
 }
+.step-cmd code { padding: 0.45rem 0.65rem; min-width: 0; align-self: center; overflow-wrap: anywhere; }
+/* quieter than the first command's Copy: that one is the action we ask for */
+.step-cmd .copy {
+  flex: none; width: 5.5rem; min-width: 0; min-height: 0; padding: 0;
+  background: none; color: var(--ink-soft); border-width: 0 0 0 1px; border-color: var(--hair);
+  font-size: 0.85rem;
+}
+.step-cmd .copy:hover { background: var(--hair); color: var(--ink); }
+.step-cmd .copy:active { background: var(--frond-pale); color: var(--ink); }
+.step-cmd .copy:focus-visible { outline-color: var(--stamp); outline-offset: -3px; }
 
 .provenance {
   width: var(--page); margin: 0 auto; padding: clamp(3.5rem, 8vw, 6rem) 0;
@@ -250,28 +304,43 @@ section h2 {
 .key strong { color: var(--ink); font-weight: 680; }
 .key-edited svg { --half: var(--stamp); }
 .key-yours svg { color: var(--stamp); --half: var(--stamp-deep); }
+.row { --in: 2; }
+.row svg { width: 1.9rem; height: 0.85rem; margin: 0 0.6rem 0 0; vertical-align: -0.05rem; color: var(--frond); --half: var(--frond-deep); }
+.row.key-edited svg { --half: var(--stamp); }
+.row.key-yours svg { color: var(--stamp); --half: var(--stamp-deep); }
 .leaf { fill: currentColor; }
 .leaf-half { fill: var(--half); }
 .slip-wide pre { font-size: 0.85rem; }
 
-.promises { background: var(--frond-deep); color: var(--board); }
-.promises > * { width: var(--page); margin-inline: auto; }
-.promises h2 { padding-top: clamp(3.5rem, 7vw, 5.5rem); }
-.promises ul {
-  list-style: none; padding: 2rem 0 clamp(3.5rem, 7vw, 5.5rem); margin-block: 0;
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 3rem;
+/* the back of the cabinet, with one label taped to it */
+.promises { background: var(--frond-deep); padding: clamp(3.5rem, 7vw, 5.5rem) 0; }
+.pledge {
+  position: relative; width: var(--page); margin-inline: auto;
+  background: var(--slip); border: 1px solid var(--ink-soft);
+  padding: clamp(2rem, 4vw, 3rem) clamp(1.25rem, 4vw, 3rem) clamp(1rem, 2vw, 1.5rem);
+  box-shadow: 0 24px 48px -24px rgb(29 38 29 / 0.7);
 }
-.promises li { color: var(--frond-mist); max-width: 34rem; padding-top: 1rem; border-top: 1px solid rgb(246 246 241 / 0.25); }
-.promises strong { display: block; color: var(--board); font-size: 1.2rem; font-weight: 680; margin-bottom: 0.3rem; }
-.promises ::selection { background: var(--board); color: var(--frond-deep); }
+.tape-tr { top: -0.6rem; right: 1.75rem; transform: rotate(3deg); }
+.pledge ul { list-style: none; margin: 1.5rem 0 0; padding: 0; }
+.pledge li {
+  display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: 0.25rem 2rem;
+  align-items: baseline; padding: 1.1rem 0; border-top: 1px solid var(--hair);
+}
+.pledge h3 { font-size: 1.2rem; font-weight: 680; letter-spacing: -0.015em; }
+.pledge p { margin: 0; color: var(--ink-soft); max-width: 36rem; }
+.pledge code { color: var(--ink); }
 
 .run-it {
   width: var(--page); margin: 0 auto; padding: clamp(3.5rem, 8vw, 6rem) 0;
   display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: clamp(2rem, 5vw, 4rem); align-items: center;
+  gap: clamp(2rem, 5vw, 4rem); align-items: start;
 }
 .run-copy p { color: var(--ink-soft); max-width: 32rem; margin: 1rem 0 0; }
 .run-it .run { margin-top: 1.75rem; }
+.run-copy p code { color: var(--ink); }
+.found { margin: 0; }
+.run-copy .found { margin-top: 1.5rem; max-width: 32rem; }
+.found figcaption { font-size: 0.85rem; color: var(--ink-soft); margin-bottom: 0.4rem; }
 .run-card { position: relative; }
 
 .colophon {
@@ -279,36 +348,69 @@ section h2 {
   border-top: 1px solid var(--hair); color: var(--ink-soft); font-size: 0.95rem;
 }
 .colophon { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; }
-.colophon p { margin: 0; max-width: 46rem; }
+.colophon p { margin: 0; max-width: 34rem; }
 .colophon-links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.colophon-links a { padding: 0.65rem 0; margin: -0.65rem 0; }
 .wordmark-small { font-weight: 700; color: var(--ink); }
 
 /* narrow screens */
-@media (max-width: 900px) {
+@media (max-width: 78em) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+  .hero-copy { padding-top: 0; }
   .sheet { --fern: 13rem; }
-  .hero, .provenance, .run-it { grid-template-columns: minmax(0, 1fr); }
-  .steps li { grid-template-columns: 2.5rem minmax(0, 1fr); }
-  .step-cmd, .step-cmds { grid-column: 2; }
-  .promises ul { grid-template-columns: 1fr; }
 }
-@media (max-width: 560px) {
+@media (max-width: 56.25em) {
+  .provenance, .run-it, .pledge li { grid-template-columns: minmax(0, 1fr); }
+  .steps li { grid-template-columns: 3rem minmax(0, 1fr); padding-bottom: 1.5rem; }
+  .steps li > * { padding-bottom: 0; }
+  .steps .step-body { padding-right: 0; }
+  .steps li > .step-cmds { grid-column: 2; padding: 0.9rem 0 0 1.5rem; border-left-color: var(--frond-pale); }
+}
+@media (max-width: 35em) {
   .masthead nav { gap: 0.25rem 1rem; font-size: 0.95rem; }
   .sheet { grid-template-columns: minmax(0, 1fr); }
   .label, .sheet figcaption { grid-area: auto / 1; }
   /* no room beside the skill: lay the frond across the top of the sheet */
   .tape-stalk { display: none; }
-  .hero-copy { padding-top: 0; }
   .sheet { --fern: min(9rem, 35vw); }
   .pressed { position: static; justify-self: center; margin: calc(var(--fern) * -0.46) 0; rotate: 90deg; }
-  .label-wide div { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
+  .label { min-width: 0; }
+  .label-wide > div { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
+  .steps li { grid-template-columns: 2.25rem minmax(0, 1fr); }
+  .steps .step-body { padding-left: 0; border: 0; }
+  .steps li > .step-cmds { grid-column: 1 / -1; padding-left: 0; border: 0; }
   .specimen { max-width: none; min-height: 0; }
   .slip-ruling { margin-left: 0; }
   .slip-card { margin-right: 0; }
   .copy { padding: 0 0.75rem; min-width: 5rem; }
   .cmd { font-size: 0.85rem; padding: 1rem 0.9rem; }
 }
-@media (max-width: 380px) {
-  .run { flex-direction: column; }
-  .copy, .copy:focus-visible { border-radius: 0 0 6px 6px; }
-  .copy { min-height: 2.75rem; }
+@media (max-width: 23.75em) {
+  .step-cmd { flex-wrap: wrap; }
+  h1 { overflow-wrap: anywhere; }
+  .step-cmd .copy { flex: 1 0 100%; width: auto; min-height: 2.75rem; border-width: 1px 0 0; }
+}
+
+/* a phone's thumb gets the full height; a mouse keeps the compact row */
+@media (pointer: coarse) {
+  .step-cmd .copy { min-height: 2.75rem; }
+}
+@media (forced-colors: active) {
+  .tape { display: none; }
+  .run { border: 1px solid; }
+  .step-cmd .copy, .copy { border-color: ButtonText; }
+  .key svg, .note svg, .row svg, .pressed { forced-color-adjust: none; }
+  .key svg, .note svg, .row svg { background: Canvas; stroke: CanvasText; stroke-width: 1; }
+  var { text-decoration: underline dotted; }
+}
+@media print {
+  .slip, .stamp { animation: none !important; }
+  .copy, .skip, .masthead nav, .tape { display: none; }
+  body, .ledger, .sheet, .promises, .run { background: none; color: var(--ink); }
+  .run { border: 1px solid; box-shadow: none; }
+  .cmd, .prompt { color: var(--ink); }
+  .hero, .provenance, .run-it { display: block; }
+  .sheet, .provenance > *, .run-card { margin-top: 1.5rem; }
+  .slip, .label, .step-cmd, .steps li, .pledge li { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
 }

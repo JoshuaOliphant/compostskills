@@ -36,6 +36,6 @@ FORM: herbarium specimen sheet, list position 7, seed:48113eda2aeda80f. Code-led
 
 CONSTRAINTS: no claims of users, metrics, pricing, hosted service or scheduled watching. Say which commands need Claude Code. No email capture.
 
-SPECIMEN: a pressed sword fern frond, the mark grown up, is mounted on the hero sheet and on the repo cover. Each leaflet stands for a section: olive came with the skill, violet is yours. The lineage section carries the key. Drawn by scripts/cover.py.
+SPECIMEN: a pressed sword fern frond, the mark grown up, is mounted on the hero sheet and on the repo cover. Each leaflet stands for a section: olive came with the skill, violet is yours, half of each is one you edited. The key is on the hero sheet and in the lineage section. Drawn by scripts/cover.py.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
