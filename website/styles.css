@@ -112,7 +112,7 @@ h1 .still { color: var(--ink-soft); }
 .copy {
   font: 600 0.95rem var(--sans); letter-spacing: 0.01em;
   flex: 1 0 auto; min-height: 2.75rem; min-width: 6.5rem;
-  border: 0; padding: 0 1.25rem; cursor: pointer;
+  border: 1px solid transparent; padding: 0 1.25rem; cursor: pointer;
   background: var(--stamp); color: var(--board);
   transition: background 160ms var(--ease-out);
 }
@@ -269,7 +269,7 @@ section h2 {
 /* quieter than the first command's Copy: that one is the action we ask for */
 .step-cmd .copy {
   flex: none; min-width: 4.25rem; min-height: 0; padding: 0 0.7rem;
-  background: none; color: var(--ink-soft); border-left: 1px solid var(--hair);
+  background: none; color: var(--ink-soft); border-width: 0 0 0 1px; border-color: var(--hair);
   font-size: 0.85rem;
 }
 .step-cmd .copy:hover { background: var(--hair); color: var(--ink); }
@@ -369,5 +369,27 @@ section h2 {
 }
 @media (max-width: 380px) {
   .step-cmd { flex-wrap: wrap; }
-  .step-cmd .copy { flex: 1 0 100%; min-height: 2.75rem; border-left: 0; border-top: 1px solid var(--hair); }
+  .step-cmd .copy { flex: 1 0 100%; min-height: 2.75rem; border-width: 1px 0 0; }
+}
+
+/* a phone's thumb gets the full height; a mouse keeps the compact row */
+@media (pointer: coarse) {
+  .step-cmd .copy { min-height: 2.75rem; }
+}
+@media (forced-colors: active) {
+  .run { border: 1px solid; }
+  .step-cmd .copy, .copy { border-color: ButtonText; }
+  .key svg, .note svg, .row svg, .pressed { forced-color-adjust: none; }
+  .key svg, .note svg, .row svg { background: Canvas; stroke: CanvasText; stroke-width: 1; }
+  var { text-decoration: underline dotted; }
+}
+@media print {
+  .copy, .skip, .masthead nav, .tape { display: none; }
+  body, .ledger, .sheet, .promises, .run { background: none; color: #000; }
+  .run { border: 1px solid; box-shadow: none; }
+  .cmd, .prompt { color: #000; }
+  .hero, .provenance, .run-it { display: block; }
+  .sheet, .provenance > *, .run-card { margin-top: 1.5rem; }
+  .slip, .label, .step-cmd, .steps li, .pledge li { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
 }

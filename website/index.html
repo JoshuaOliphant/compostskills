@@ -245,6 +245,7 @@ Plain words. No praise padding.
   <script>
     // Every command gets a Copy button. They are added here, so none shows where it can't work.
     var said = document.getElementById('said');
+    var touch = matchMedia('(pointer: coarse)').matches;
     document.querySelectorAll('.run, .step-cmd').forEach(function (box) {
       var words = box.querySelector('.words');
       var text = words.textContent;
@@ -254,15 +255,18 @@ Plain words. No praise padding.
       b.textContent = 'Copy';
       b.setAttribute('aria-label', 'Copy ' + text);
       box.append(b);
+      var back;
       function show(label, spoken) {
         b.textContent = label;
         said.textContent = spoken;
-        setTimeout(function () { b.textContent = 'Copy'; said.textContent = ''; }, 2400);
+        clearTimeout(back);
+        back = setTimeout(function () { b.textContent = 'Copy'; said.textContent = ''; }, 2400);
       }
       function byHand() {
-        // The clipboard is off or was refused: select the command so one keystroke copies it.
+        // The clipboard is off or was refused: select the command, so copying it is one step.
         getSelection().selectAllChildren(words);
-        show('Press Ctrl/⌘ C', 'Could not copy. The command is selected; press Ctrl or Command and C.');
+        if (touch) show('Selected', 'Could not copy. The command is selected; use your phone\'s copy.');
+        else show('Ctrl/Cmd C', 'Could not copy. The command is selected; press Ctrl or Command and C.');
       }
       b.addEventListener('click', function () {
         if (!navigator.clipboard) return byHand();
