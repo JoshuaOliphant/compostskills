@@ -53,7 +53,7 @@
         <img class="pressed" src="assets/specimen.svg" width="360" height="720" alt="A pressed fern frond. Most of its leaflets are green, one is half violet and one is all violet.">
         <span class="tape tape-stalk" aria-hidden="true"></span>
         <div class="specimen" role="group" aria-label="Your remix, my-review/SKILL.md">
-          <p class="specimen-path">my-review / SKILL.md</p>
+          <p class="specimen-path">my-review / SKILL.md <span class="eg">example</span></p>
 <pre class="specimen-text"># Review
 
 ## Steps <span class="note note-edited"><svg viewBox="0 0 32 14" aria-hidden="true"><use href="#leaflet"/></svg>edited</span>
@@ -69,19 +69,12 @@ Plain words. No praise padding.
         </div>
 
         <div class="slip slip-card">
-          <pre><span class="ran">$ compostskills status</span>
-owner/repo: version 3f9a1c07b2e4 to 8d21e6f0a9c3, 1 update card
-  my-review, Review &gt; Steps: changed upstream
-    You have edited this section in your remix.
-<span class="del">    -1. Read the diff once, top to bottom.</span>
-<span class="add">    +1. Read the diff once, then the tests it touches.</span></pre>
+          <pre><span class="ran ln">$ compostskills status</span><span class="ln">owner/repo: version 3f9a1c07b2e4 to 8d21e6f0a9c3, 1 update card</span><span class="ln" style="--in: 2">my-review, Review &gt; Steps: changed upstream</span><span class="ln" style="--in: 4">You have edited this section in your remix.</span><span class="ln del" style="--in: 4">-1. Read the diff once, top to bottom.</span><span class="ln add" style="--in: 4">+1. Read the diff once, then the tests it touches.</span></pre>
         </div>
 
         <div class="slip slip-ruling">
           <span class="stamp" aria-hidden="true">adapt</span>
-<pre><span class="ran">$ compostskills rule my-review 'Review &gt; Steps' adapt <span class="nb">--note</span> 'add their test read to my step 2'</span>
-Ruled adapt on my-review, Review &gt; Steps: changed upstream. Your remix is unchanged, for you to edit as you see fit.
-Every card for owner/repo is ruled. Move it on with 'compostskills advance owner/repo'.</pre>
+<pre><span class="ran ln">$ compostskills rule my-review 'Review &gt; Steps' adapt <span class="nb">--note</span> 'add their test read to my step 2'</span><span class="ln">Ruled adapt on my-review, Review &gt; Steps: changed upstream. Your remix is unchanged, for you to edit as you see fit.</span><span class="ln">Every card for owner/repo is ruled. Move it on with 'compostskills advance owner/repo'.</span></pre>
         </div>
 
         <dl class="label">
@@ -119,7 +112,7 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
             <h3>Make it yours</h3>
             <p>A remix is your own copy, in <code>~/.compostskills/remixes/my-review</code>. Open it in any editor and change what you like. The snapshot it came from stays exactly as it was.</p>
           </div>
-          <div class="step-cmd"><code class="words">compostskills remix <var>review</var> <span class="nb">--as <var>my-review</var></span></code></div>
+          <div class="step-cmds"><div class="step-cmd"><code class="words">compostskills remix <var>review</var> <span class="nb">--as <var>my-review</var></span></code></div></div>
         </li>
         <li>
           <span class="step-no" aria-hidden="true">03</span>
@@ -127,13 +120,18 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
             <h3>See what changed upstream</h3>
             <p>One update card for each section that was changed, added or removed, with a note on whether you edited it. Changes that touch nothing of yours are counted in one line, and code changes are called out.</p>
           </div>
-          <div class="step-cmd"><code class="words">compostskills status</code></div>
+          <div class="step-cmds"><div class="step-cmd"><code class="words">compostskills status</code></div></div>
         </li>
         <li>
           <span class="step-no" aria-hidden="true">04</span>
           <div class="step-body">
             <h3>Rule on each card</h3>
-            <p>Adopt takes upstream's new version. Adapt keeps yours, for you to work the change in by hand. Ignore keeps yours as it is. Each ruling is logged with your note. When every card is ruled, <code>advance</code> moves the source on to its new version.</p>
+            <dl class="rulings">
+              <div><dt><span class="stamp">adopt</span></dt><dd>takes upstream's new version.</dd></div>
+              <div><dt><span class="stamp">adapt</span></dt><dd>keeps yours, for you to work the change in by hand.</dd></div>
+              <div><dt><span class="stamp">ignore</span></dt><dd>keeps yours as it is.</dd></div>
+            </dl>
+            <p>Each ruling is logged with your note. When every card is ruled, <code>advance</code> moves the source on to its new version.</p>
           </div>
           <div class="step-cmds">
             <div class="step-cmd"><code class="words">compostskills rule <var>my-review</var> <var>'Review &gt; Steps'</var> adapt <span class="nb">--note</span> <var class="long">'add their test read to my step 2'</var></code></div>
@@ -172,14 +170,18 @@ Every card for owner/repo is ruled. Move it on with 'compostskills advance owner
     </section>
 
     <section class="promises" aria-labelledby="promises-title">
-      <h2 id="promises-title">What it promises</h2>
-      <ul>
-        <li><strong>Snapshots never change.</strong> What you brought in is kept as it was, so every comparison has a fixed starting point.</li>
-        <li><strong>Nothing upstream is dropped quietly.</strong> Any change that touches your remix becomes a card, and stays one until you rule on it.</li>
-        <li><strong>It never changes your own folder.</strong> It works on copies in <code>~/.compostskills</code>. Your agent sees a remix only once you install it.</li>
-        <li><strong>Nothing it fetches runs on its own.</strong> Skills are read as text. Files that hold code are named on the card so you can look first.</li>
-        <li><strong>Licenses travel with your copies.</strong> A source with no license can still be remixed for yourself, and compostskills tells you it can't be shared.</li>
-      </ul>
+      <div class="pledge">
+        <span class="tape tape-tl" aria-hidden="true"></span>
+        <span class="tape tape-tr" aria-hidden="true"></span>
+        <h2 id="promises-title">What it promises</h2>
+        <ul>
+          <li><h3>Snapshots never change.</h3><p>What you brought in is kept as it was, so every comparison has a fixed starting point.</p></li>
+          <li><h3>Nothing upstream is dropped quietly.</h3><p>Any change that touches your remix becomes a card, and stays one until you rule on it.</p></li>
+          <li><h3>It never changes your own folder.</h3><p>It works on copies in <code>~/.compostskills</code>. Your agent sees a remix only once you install it.</p></li>
+          <li><h3>Nothing it fetches runs on its own.</h3><p>Skills are read as text. Files that hold code are named on the card so you can look first.</p></li>
+          <li><h3>Licenses travel with your copies.</h3><p>A source with no license can still be remixed for yourself, and compostskills tells you it can't be shared.</p></li>
+        </ul>
+      </div>
     </section>
 
     <section class="run-it" id="run" aria-labelledby="run-title">
