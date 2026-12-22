@@ -55,7 +55,8 @@ a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 2px solid var(--stamp); outline-offset: 3px; border-radius: 2px; }
 code, pre { font-family: var(--mono); font-size: 0.86em; }
 h1, h2, h3 { text-wrap: balance; margin: 0; }
-p { text-wrap: pretty; }
+h3 { line-height: 1.25; }
+p, dd, figcaption { text-wrap: pretty; }
 
 .skip {
   position: absolute; left: 1rem; top: -3rem; padding: 0.5rem 0.75rem;
@@ -91,6 +92,9 @@ h1 {
   font-size: clamp(2.3rem, 4.6vw, 3.9rem); line-height: 1.02;
   font-weight: 700; letter-spacing: -0.035em; font-stretch: 92%;
 }
+/* two sentences, two lines of thought, set as on the cover */
+h1 span { display: block; text-wrap: balance; }
+h1 .still { color: var(--ink-soft); }
 .lede { margin: 1.5rem 0 0; font-size: 1.2rem; color: var(--ink-soft); max-width: 34rem; }
 .hero-aside { margin: 0.9rem 0 0; font-size: 0.95rem; color: var(--ink-soft); }
 
@@ -235,7 +239,7 @@ section h2 {
 .ledger { background: var(--board); border-block: 1px solid var(--hair); }
 .ledger-head, .steps { width: var(--page); margin-inline: auto; }
 .ledger-head { padding-top: clamp(3.5rem, 7vw, 5.5rem); }
-.ledger-head p { margin: 1rem 0 0; color: var(--ink-soft); }
+.ledger-head p { margin: 1rem 0 0; color: var(--ink-soft); max-width: 40rem; }
 .ledger-head code, .step-body code { color: var(--ink); overflow-wrap: anywhere; }
 .steps { list-style: none; padding: 2rem 0 clamp(3.5rem, 7vw, 5.5rem); margin-block: 0; }
 .steps li {
@@ -247,7 +251,7 @@ section h2 {
 .steps .step-body { padding-inline: 1.5rem 2rem; border-left: 1px solid var(--tape-line); }
 .steps li > .step-cmds { padding-left: 2rem; border-left: 1px solid var(--hair); align-content: start; }
 .steps li:last-child { border-bottom: 1px solid var(--hair); }
-.step-no { font: 700 0.95rem var(--sans); color: var(--frond); }
+.step-no { font: 700 0.95rem/1.5rem var(--sans); color: var(--frond); }
 .step-body h3 { font-size: 1.2rem; font-weight: 680; letter-spacing: -0.015em; }
 .step-body p { margin: 0.4rem 0 0; color: var(--ink-soft); max-width: 36rem; }
 .rulings { margin: 0.7rem 0 0; display: grid; gap: 0.55rem; }
@@ -330,7 +334,7 @@ section h2 {
   border-top: 1px solid var(--hair); color: var(--ink-soft); font-size: 0.95rem;
 }
 .colophon { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; }
-.colophon p { margin: 0; max-width: 46rem; }
+.colophon p { margin: 0; max-width: 34rem; }
 .colophon-links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .colophon-links a { padding: 0.65rem 0; margin: -0.65rem 0; }
 .wordmark-small { font-weight: 700; color: var(--ink); }
