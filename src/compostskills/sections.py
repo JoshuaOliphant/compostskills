@@ -56,6 +56,23 @@ def same_but_blank_lines_at_end(a: str, b: str) -> bool:
     return _BLANK_LINES_AT_END.sub("", a) == _BLANK_LINES_AT_END.sub("", b)
 
 
+def is_text(text: str) -> bool:
+    """Whether what was read is text: bytes that are not UTF-8 read back as lone surrogates."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def wording(text: str) -> str:
+    """`text` without what an editor settles by itself: its kind of line ending, and the line
+    break and blank lines at its end."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    said = text.rstrip(" \t\n")
+    return said + text[len(said) :].partition("\n")[0]  # spaces that end the last line stay
+
+
 def _read(folder: Path, path: Path) -> str:
     # Any bytes round-trip: text that is not UTF-8 is kept as it is, not refused.
     return store.read(folder, path).decode("utf-8", "surrogateescape")

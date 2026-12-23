@@ -148,3 +148,19 @@ def test_a_sections_ending_is_its_last_line_break_and_the_blank_lines_after_it(
     text: str, end: str
 ) -> None:  # OLI-608 AC-3: adopt keeps this ending when it holds blank lines
     assert sections.ending(text) == end
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        pytest.param("# S\r\nDo.\r\n", "# S\nDo.", id="other-line-endings"),
+        pytest.param("a\rb\n", "a\nb", id="old-mac-line-endings"),
+        pytest.param("Do.\n\n \t\n", "Do.", id="blank-lines-at-the-end"),
+        pytest.param("Do.  \n\n", "Do.  ", id="spaces-that-end-the-last-line-stay"),
+        pytest.param("a\n\nb", "a\n\nb", id="a-blank-line-inside-stays"),
+        pytest.param("\n\n", "", id="only-blank-lines"),
+        pytest.param("a" + "\n" * 100_000 + "b", "a" + "\n" * 100_000 + "b", id="a-long-gap"),
+    ],
+)
+def test_wording_leaves_out_what_an_editor_settles(text: str, said: str) -> None:  # OLI-643 AC-2
+    assert sections.wording(text) == said
