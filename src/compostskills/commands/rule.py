@@ -26,8 +26,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--replace",
         action="store_true",
         help=(
-            "with adopt: replace the section even where you changed it, keeping a copy of the "
-            "remix first"
+            "with adopt: replace the section even where you changed it, keeping a snapshot of "
+            "the remix first"
         ),
     )
     parser.set_defaults(func=run)
@@ -56,10 +56,8 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     print(f"Ruled {record.ruling} on {card}. {did}", file=ctx.out)
     remix = remixes.get(m, ctx.home, record.remix)
     if record.kept is not None:
-        print(
-            f"Your remix as it was before is kept at {store.get(record.kept, remix.skill)}.",
-            file=ctx.out,
-        )
+        folder = store.get(record.kept, remix.skill)
+        print(f"Your remix as it was before is kept as a snapshot at {folder}.", file=ctx.out)
     source = remix.source
     left = len(rulings.open_cards(ctx, m, store, source))
     if left:

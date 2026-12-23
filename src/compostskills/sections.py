@@ -29,7 +29,6 @@ _CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 # a section keep the next heading apart from it; they are not part of what the section says.
 _ENDING = re.compile(r"\r?\n(?:[ \t]*\r?\n)*[ \t]*\Z")
 _BLANK_LINES_AT_END = re.compile(r"(?<=\n)(?:[ \t]*\r?\n)*[ \t]*\Z")
-_LINE_BREAKS_AT_END = re.compile(r"(?:\n[ \t]*)+\Z")
 
 
 @dataclass(frozen=True)
@@ -68,10 +67,10 @@ def is_text(text: str) -> bool:
 
 def wording(text: str) -> str:
     """`text` without what an editor settles by itself: its kind of line ending, and the line
-    break and blank lines at its end. What isn't text is left as it is."""
-    if not is_text(text):
-        return text
-    return _LINE_BREAKS_AT_END.sub("", text.replace("\r\n", "\n"))
+    break and blank lines at its end."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    said = text.rstrip(" \t\n")
+    return said + text[len(said) :].partition("\n")[0]  # spaces that end the last line stay
 
 
 def _read(folder: Path, path: Path) -> str:

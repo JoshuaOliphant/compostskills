@@ -180,15 +180,13 @@ def rule(
     m.append(TABLE, asdict(record))  # in memory only: a failure below leaves nothing saved
     if change is None:
         return record, _nothing
+    undo = change.put_back if kept is None else _undo_replace(store, r, change, kept, stored)
     try:
-        put_back = change.make()
+        change.make()
     except BaseException:
-        if kept is not None and stored:
-            store.discard(kept)
+        undo()
         raise
-    if kept is None:
-        return record, put_back
-    return record, _undo_replace(store, r, put_back, kept, stored)
+    return record, undo
 
 
 def _would_replace(r: Remix, card: UpdateCard, change: "Change") -> Refusal:
@@ -197,22 +195,23 @@ def _would_replace(r: Remix, card: UpdateCard, change: "Change") -> Refusal:
         f"Refused: remix '{r.name}' has your own version of {label(card.section)}, and adopt "
         f"would {what}. Nothing was changed.\n{change.replaces}\n"
         "To take upstream's version anyway, run the same command with --replace: compostskills "
-        "keeps a copy of your remix first. To keep yours, rule adapt, then work in what you want "
-        "from upstream."
+        "keeps a snapshot of your remix first. To keep yours, rule adapt, then work in what you "
+        "want from upstream."
     )
 
 
-def _undo_replace(store: Store, r: Remix, put_back: Undo, kept: SnapshotId, stored: bool) -> Undo:
-    """`put_back`, then drop the copy kept for it; when that fails, the copy stays and is named."""
-    copy = store.get(kept, r.skill)
+def _undo_replace(store: Store, r: Remix, change: "Change", kept: SnapshotId, stored: bool) -> Undo:
+    """Put the remix back, then drop the snapshot kept for it, if this ruling stored it. When the
+    remix can't be put back, the snapshot stays and the person is told where it is."""
+    folder = store.get(kept, r.skill)
 
     def undo() -> None:
         try:
-            put_back()
+            change.put_back()
         except OSError as error:
             raise Refusal(
                 f"The ruling could not be saved, and remix '{r.name}' could not be put back as "
-                f"it was: {error.strerror or error}. A copy of it as it was is at {copy}."
+                f"it was: {error.strerror or error}. A snapshot of it as it was is at {folder}."
             ) from error
         if stored:
             store.discard(kept)
@@ -248,10 +247,13 @@ class Change:
     after: tuple[bytes, int] | None  # None takes the file away
     replaces: str | None  # what adopt does to text of the person's own, if it replaces any
 
-    def make(self) -> Undo:
-        """Write it, and return an undo that puts the file back as it was."""
+    def make(self) -> None:
         _put(self.path, self.after)
-        return lambda: _put(self.path, self.before)
+
+    def put_back(self) -> None:
+        """Undo `make`, however far it got; a file it never reached isn't written."""
+        if _state(self.path) != self.before:
+            _put(self.path, self.before)
 
 
 def _put(path: Path, state: tuple[bytes, int] | None) -> None:
@@ -269,58 +271,48 @@ def _text(data: bytes) -> str:
     return data.decode("utf-8", "surrogateescape")
 
 
-def _upstreams(
-    store: Store, r: Remix, card: UpdateCard, found: list[RulingRecord]
-) -> set[tuple[str, bool]]:
-    """What upstream says in the card's section, and whether that file can run, in each version
-    this remix has met: the card's two, and those of its earlier rulings.
+def _met(store: Store, r: Remix, card: UpdateCard, found: list[RulingRecord]) -> list[Path]:
+    """The upstream versions this remix has met: the card's two and those of its earlier rulings.
 
-    Text a remix holds from any of them is upstream's, such as a section adopted before the
-    source moved on, or kept by ignoring a change. A damaged version is left out, so text only
-    it could vouch for counts as the person's own.
+    Text a remix holds from any of them is upstream's, not the person's own, such as a section
+    adopted before the source moved on, or kept by ignoring a change. A damaged version is left
+    out, so text only it could vouch for counts as the person's own.
     """
-    met = [card.old_snapshot, card.new_snapshot]
-    met += [s for x in found if x.remix == r.name for s in (x.old_snapshot, x.new_snapshot)]
-    rel = label(card.section) if card.section.startswith(sections.FILE_PREFIX) else SKILL_FILE
-    said: set[tuple[str, bool]] = set()
-    for sid in dict.fromkeys(met):
+    ids = [card.old_snapshot, card.new_snapshot]
+    ids += [s for x in found if x.remix == r.name for s in (x.old_snapshot, x.new_snapshot)]
+    folders: list[Path] = []
+    for sid in dict.fromkeys(ids):
         try:
-            folder = store.get(sid, r.skill)
+            folders.append(store.get(sid, r.skill))
         except DamagedSnapshot:
             continue
-        said |= {
-            (sections.wording(s.text), drift.executable(folder, rel))
-            for s in sections.split(folder)
-            if s.key == card.section
-        }
-    return said
+    return folders
 
 
 def _replaced(card: UpdateCard, mine: str, after: str, now_runs: bool | None = None) -> str:
     """The person's own text of the card's section against what adopt would leave there."""
-    if not (sections.is_text(mine) and sections.is_text(after)):
-        return "It isn't text, so no lines are shown."
     name = label(card.section)
-    return drift.diff(
-        f"{name} in your remix",
-        f"{name} after adopt",
-        sections.wording(mine),
-        sections.wording(after),
-        now_runs,
-    )
+    return drift.diff(f"{name} in your remix", f"{name} after adopt", mine, after, now_runs)
 
 
 def _adoption(store: Store, r: Remix, card: UpdateCard, found: list[RulingRecord]) -> Change:
     """What makes the remix match upstream's new version of the card's section."""
-    upstreams = _upstreams(store, r, card, found)
-    if card.section.startswith(sections.FILE_PREFIX):
-        return _file_adoption(store, r, card, upstreams)
-    return _heading_adoption(store, r, card, {text for text, _ in upstreams})
+    is_file = card.section.startswith(sections.FILE_PREFIX)
+    return (_file_adoption if is_file else _heading_adoption)(store, r, card, found)
 
 
-def _file_adoption(
-    store: Store, r: Remix, card: UpdateCard, upstreams: set[tuple[str, bool]]
-) -> Change:
+def _file_wording(data: bytes) -> str:
+    """What a file says; one that isn't text is compared byte for byte."""
+    text = _text(data)
+    return sections.wording(text) if sections.is_text(text) else text
+
+
+def _file(folder: Path, rel: str) -> tuple[bytes, bool]:
+    """What a file holds, and whether it can run."""
+    return (folder / rel).read_bytes(), drift.executable(folder, rel)
+
+
+def _file_adoption(store: Store, r: Remix, card: UpdateCard, found: list[RulingRecord]) -> Change:
     """Adopt takes what upstream changed in the file: its text, whether it can run, or both."""
     rel = label(card.section)
     path = _target(r, rel)
@@ -330,31 +322,52 @@ def _file_adoption(
             "Nothing was changed."
         )
     before = _state(path)
-    mine = "" if before is None else _text(before[0])
-    own = before is not None and sections.wording(mine) not in {text for text, _ in upstreams}
+    met = _met(store, r, card, found)
+    mine = "" if before is None else _file_wording(before[0])
+    said = {_file_wording(_file(v, rel)[0]) for v in met if (v / rel).is_file()}
+    own = mine.strip() != "" and mine not in said
     if card.kind == "removed":
         return Change(path, before, None, _replaced(card, mine, "") if own else None)
-    new = store.get(card.new_snapshot, r.skill)
-    data, runs = (new / rel).read_bytes(), drift.executable(new, rel)
-    replaces = None
-    if before is not None:
-        my_runs = drift.executable(r.folder, rel)
-        if (sections.wording(mine), my_runs) in upstreams:
-            pass  # nothing here is the person's: take upstream's file whole
-        elif card.kind == "changed":  # keep the person's part where upstream changed the other
-            old = store.get(card.old_snapshot, r.skill)
-            if drift.executable(old, rel) == runs:
-                runs = my_runs
-            if own and (old / rel).read_bytes() == data:
-                data = before[0]
-            elif own:
-                replaces = _replaced(card, mine, _text(data))
-        else:
-            replaces = _replaced(card, mine, _text(data), None if my_runs == runs else runs)
-    return Change(path, before, (data, 0o755 if runs else 0o644), replaces)
+    data, runs = _file(store.get(card.new_snapshot, r.skill), rel)
+    if before is None:
+        return Change(path, None, (data, 0o755 if runs else 0o644), None)
+    now, my_runs = _file(r.folder, rel)
+    untouched = _as_ruled(store, r, card, found) == (now, my_runs)
+    if card.kind == "changed" and not untouched:  # what upstream left alone stays as it is
+        old, ran = _file(store.get(card.old_snapshot, r.skill), rel)
+        if old == data:
+            data, own = now, False
+        if ran == runs:
+            runs = my_runs
+    now_runs = None if my_runs == runs else runs
+    if card.kind == "added" and not untouched and now_runs is not None:
+        own = True  # the file is new upstream, so whether it can run was the person's choice
+    mode = before[1] if now_runs is None else 0o755 if runs else 0o644
+    replaces = _replaced(card, mine, _file_wording(data), now_runs) if own else None
+    return Change(path, before, (data, mode), replaces)
 
 
-def _heading_adoption(store: Store, r: Remix, card: UpdateCard, upstreams: set[str]) -> Change:
+def _as_ruled(
+    store: Store, r: Remix, card: UpdateCard, found: list[RulingRecord]
+) -> tuple[bytes, bool] | None:
+    """The card's file as upstream had it when the person last ruled on it, if the source hasn't
+    moved on since. A remix that holds just that took it from there."""
+    rel = label(card.section)
+    earlier = [
+        x.new_snapshot
+        for x in found
+        if (x.remix, x.section, x.old_snapshot) == (r.name, card.section, card.old_snapshot)
+    ]
+    try:
+        then = store.get(earlier[-1], r.skill) if earlier else None
+    except DamagedSnapshot:
+        return None
+    return _file(then, rel) if then is not None and (then / rel).is_file() else None
+
+
+def _heading_adoption(
+    store: Store, r: Remix, card: UpdateCard, found: list[RulingRecord]
+) -> Change:
     """SKILL.md with the card's section as upstream has it now, or without it."""
     path = _target(r, SKILL_FILE)
     before = _state(path)
@@ -395,11 +408,18 @@ def _heading_adoption(store: Store, r: Remix, card: UpdateCard, upstreams: set[s
         s if i == len(mine) - 1 or s.text.endswith("\n") else replace(s, text=s.text + "\n")
         for i, s in enumerate(mine)
     ]
-    own = was is not None and sections.wording(was) not in upstreams
+    said = {
+        sections.wording(s.text)
+        for version in _met(store, r, card, found)
+        for s in sections.split(version)
+        # Adopting a heading above it can give upstream's own section a new key, as an added one.
+        if s.key == card.section or card.kind == "added"
+    }
+    words = sections.wording(was or "")
+    own = words.strip() != "" and words not in said
     after = sections.join(ended).encode("utf-8", "surrogateescape")
-    return Change(
-        path, before, (after, mode), _replaced(card, was, now) if was is not None and own else None
-    )
+    replaces = _replaced(card, words, sections.wording(now)) if own else None
+    return Change(path, before, (after, mode), replaces)
 
 
 def _place(r: Remix, card: UpdateCard, order: list[str], keys: list[str]) -> int:

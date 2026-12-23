@@ -375,14 +375,14 @@ def test_an_added_section_the_remix_already_has_says_so(
 
     assert status(run)[1:3] == [
         "  myx, Extra: new in upstream",
-        "    Your remix already has a section with this name. Adopt replaces it only with "
-        "--replace.",
+        "    Your remix already has a section with this name. Adopt stops if that "
+        "would replace text of your own.",
     ]
 
 
 WAYS_ON = (
     "To take upstream's version anyway, run the same command with --replace: compostskills keeps "
-    "a copy of your remix first. To keep yours, rule adapt, then work in what you want from "
+    "a snapshot of your remix first. To keep yours, rule adapt, then work in what you want from "
     "upstream."
 )
 STEPS_TWICE = {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice.")}
@@ -503,7 +503,7 @@ def test_replace_takes_upstreams_version_and_keeps_the_remix_as_it_was(
     assert record.kept is not None
     copy = home / "snapshots" / record.kept.removeprefix("sha256:")
     assert out[0].startswith(f"Ruled adopt on myx, {section}: ")
-    assert out[1] == f"Your remix as it was before is kept at {copy}."
+    assert out[1] == f"Your remix as it was before is kept as a snapshot at {copy}."
     file = remixed / rel
     assert (file.read_text() if file.exists() else None) == after
     ok(run, "advance", "acme/skills")
@@ -557,6 +557,16 @@ def test_replace_takes_upstreams_version_and_keeps_the_remix_as_it_was(
         pytest.param(
             "extra.txt", b"new\n", {"skills/x/extra.txt": "new\n"}, "extra.txt", id="file-added"
         ),
+        pytest.param(
+            "extra.txt", b"", {"skills/x/extra.txt": "new\n"}, "extra.txt", id="an-empty-file"
+        ),
+        pytest.param(
+            "SKILL.md",
+            SKILL_X.replace("Read me first.\n", "\n").encode(),
+            {"skills/x/SKILL.md": SKILL_X.replace("Read me first.", "Read me.")},
+            "intro",
+            id="taken-out-but-a-blank-line",
+        ),
     ],
 )
 def test_adopt_goes_ahead_when_nothing_of_the_persons_would_go(
@@ -608,6 +618,67 @@ def test_text_from_an_earlier_ruling_is_upstreams_not_the_persons(
     assert ("has your own version of Steps" in result.err) is stops
 
 
+def test_blank_lines_after_text_that_isnt_utf_8_are_not_the_persons_own(
+    run: RunCli, repo: Path, remixed: Path
+) -> None:  # OLI-643 AC-2
+    def with_steps(text: bytes) -> bytes:
+        return SKILL_X.encode().replace(b"Do it.\n", text)
+
+    (repo / "skills/x/SKILL.md").write_bytes(with_steps(b"Caf\xe9.\n"))
+    commit(repo, {"README.md": "Latin-1 now.\n"})
+    status(run)
+    rule(run, "myx", "Steps", "adopt")
+    ok(run, "advance", "acme/skills")
+    (remixed / "SKILL.md").write_bytes(with_steps(b"Caf\xe9.\n\n\n"))
+    commit(repo, STEPS_TWICE)
+    status(run)
+
+    rule(run, "myx", "Steps", "adopt")
+
+    assert "Do it twice." in (remixed / "SKILL.md").read_text()
+
+
+@pytest.mark.parametrize(
+    ("theirs", "first"),
+    [
+        pytest.param("# B\na\n## S\ns2\n", ["A", "B"], id="heading-above-renamed"),
+        pytest.param("# A\na\n# B\nb\n## S\ns2\n", ["B"], id="heading-put-in-above"),
+    ],
+)
+def test_a_section_whose_place_an_earlier_adopt_changed_is_still_upstreams(
+    run: RunCli, upstreams: Path, home: Path, theirs: str, first: list[str]
+) -> None:  # OLI-643 AC-2: adopting B turns the remix's untouched "A > S" into "B > S"
+    made = make_repo(
+        upstreams, "acme/nest", {"LICENSE": MIT, "skills/n/SKILL.md": "# A\na\n## S\ns1\n"}
+    )
+    ok(run, "add", "acme/nest")
+    ok(run, "remix", "n", "--as", "myn")
+    commit(made, {"skills/n/SKILL.md": theirs})
+    ok(run, "status")
+
+    for section in [*first, "B > S"]:
+        rule(run, "myn", section, "adopt")
+
+    assert (home / "remixes" / "myn" / "SKILL.md").read_text() == theirs
+
+
+def test_a_section_kept_when_its_namesake_was_taken_out_is_not_replaced(
+    run: RunCli, upstreams: Path, home: Path
+) -> None:  # OLI-643 AC-1: the second "# S" goes by the first one's name once that is gone
+    made = make_repo(
+        upstreams, "acme/twice", {"LICENSE": MIT, "skills/t/SKILL.md": "# S\na\n# S\nb\n"}
+    )
+    ok(run, "add", "acme/twice")
+    ok(run, "remix", "t", "--as", "myt")
+    skill_md = home / "remixes" / "myt" / "SKILL.md"
+    skill_md.write_text("# S\nb\n")
+    commit(made, {"skills/t/SKILL.md": "# S\na, again\n# S\nb\n"})
+    ok(run, "status")
+
+    assert "-b" in refused(run, "rule", "myt", "S", "adopt", "--note", NOTE).splitlines()
+    assert skill_md.read_text() == "# S\nb\n"
+
+
 def test_the_refusal_prints_no_bytes_of_a_file_that_isnt_text(
     run: RunCli, repo: Path, remixed: Path
 ) -> None:  # OLI-643 AC-3
@@ -616,7 +687,7 @@ def test_the_refusal_prints_no_bytes_of_a_file_that_isnt_text(
     status(run)
 
     assert refused(run, "rule", "myx", "notes.txt", "adopt", "--note", NOTE).splitlines()[1:] == [
-        "It isn't text, so no lines are shown.",
+        "The file's bytes changed. They are not text, so no lines are shown.",
         WAYS_ON,
     ]
 
@@ -650,6 +721,100 @@ def test_adopt_takes_only_what_upstream_changed_in_a_file(
     rule(run, "myx", "notes.txt", "adopt")
 
     assert (notes.read_text(), notes.stat().st_mode & 0o777) == (after, after_mode)
+
+
+RUN = {"skills/x/notes.txt"}
+
+
+@pytest.mark.parametrize(
+    ("steps", "after", "after_mode"),
+    [
+        pytest.param(
+            [("plain\n", True, "ignore", None), ("two\n", True, "adopt", None)],
+            "two\n",
+            0o644,
+            id="an-ignored-run-setting-stays-ignored",
+        ),
+        pytest.param(
+            [("two\n", False, "ignore", None), ("two\n", True, "adopt", None)],
+            "plain\n",
+            0o755,
+            id="ignored-text-stays-ignored",
+        ),
+        pytest.param(
+            [("two\n", False, "adopt", 0o755), ("three\n", False, "adopt", None)],
+            "three\n",
+            0o755,
+            id="made-runnable-after-an-adopt",
+        ),
+        pytest.param(
+            [("two\n", False, "adopt", 0o600), ("three\n", False, "adopt", None)],
+            "three\n",
+            0o600,
+            id="kept-private",
+        ),
+    ],
+)
+def test_adopt_leaves_what_earlier_rulings_settled(
+    run: RunCli,
+    repo: Path,
+    remixed: Path,
+    steps: list[tuple[str, bool, str, int | None]],
+    after: str,
+    after_mode: int,
+) -> None:  # OLI-643 AC-8, over two rounds with a move on between them
+    notes = remixed / "notes.txt"
+    for text, runs, ruling, mode in steps:
+        commit(repo, {"skills/x/notes.txt": text}, executable=RUN if runs else set())
+        status(run)
+        rule(run, "myx", "notes.txt", ruling)
+        ok(run, "advance", "acme/skills")
+        if mode is not None:
+            notes.chmod(mode)
+
+    assert (notes.read_text(), notes.stat().st_mode & 0o777) == (after, after_mode)
+
+
+@pytest.mark.parametrize("damaged", [False, True], ids=["known", "damaged"])
+def test_a_file_adopted_but_not_moved_on_takes_upstreams_next_version_whole(
+    run: RunCli, repo: Path, home: Path, remixed: Path, damaged: bool
+) -> None:  # OLI-643 AC-2, AC-8: V1 to V3 changed the text only, but V2 made it run
+    notes = remixed / "notes.txt"
+    commit(repo, {"skills/x/notes.txt": "between\n"})
+    status(run)
+    rule(run, "myx", "notes.txt", "ignore")
+    commit(repo, {"skills/x/notes.txt": "two\n"}, executable=RUN)
+    status(run)
+    rule(run, "myx", "notes.txt", "adopt")
+    if damaged:
+        held = home / "snapshots" / pending_x(home).removeprefix("sha256:")
+        (held / "notes.txt").write_text("?")
+    (repo / "skills/x/notes.txt").chmod(0o644)
+    commit(repo, {"skills/x/notes.txt": "three\n", **STEPS_TWICE})
+    status(run)
+    rule(run, "myx", "Steps", "adopt")  # a later ruling, on another section
+
+    result = run("rule", "myx", "notes.txt", "adopt", "--note", NOTE)
+
+    state = (notes.read_text(), notes.stat().st_mode & 0o777)
+    if damaged:  # nothing can say the text is upstream's
+        assert (result.code, state) == (REFUSED, ("two\n", 0o755))
+        assert "has your own version of notes.txt" in result.err
+    else:
+        assert (result.code, state) == (OK, ("three\n", 0o644))
+
+
+def test_the_refusal_says_when_the_file_would_become_able_to_run(
+    run: RunCli, repo: Path, remixed: Path
+) -> None:  # OLI-643 AC-1
+    (remixed / "notes.txt").write_text("mine\n")
+    commit(repo, {"skills/x/notes.txt": "plainer\n"}, executable=RUN)
+    status(run)
+
+    shown = refused(run, "rule", "myx", "notes.txt", "adopt", "--note", NOTE).splitlines()
+
+    assert shown[1] == "Whether the file can run changed: it now can."
+    assert {"-mine", "+plainer"} <= set(shown)
 
 
 def test_an_added_file_that_would_stop_the_persons_from_running_is_refused(
@@ -1005,9 +1170,29 @@ def test_a_remix_that_cant_be_put_back_keeps_its_copy_and_says_where(
         REFUSED,
         "",
         "The ruling could not be saved, and remix 'myx' could not be put back as it was: No space "
-        f"left on device. A copy of it as it was is at {home / 'snapshots' / copy}.\n",
+        f"left on device. A snapshot of it as it was is at {home / 'snapshots' / copy}.\n",
     )
     assert tree_state(home / "snapshots" / copy) == before
+
+
+def test_an_adopt_stopped_right_after_it_wrote_puts_the_remix_back(
+    run: RunCli, repo: Path, home: Path, remixed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # OLI-643 AC-6
+    _edited(remixed)
+    commit(repo, STEPS_TWICE)
+    status(run)
+    before, wrote = tree_state(home), rulings.replace_whole
+
+    def stopped(path: Path, data: bytes, mode: int) -> None:
+        monkeypatch.setattr(rulings, "replace_whole", wrote)
+        wrote(path, data, mode)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(rulings, "replace_whole", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        run("rule", "myx", "Steps", "adopt", "--note", NOTE, "--replace")
+
+    assert tree_state(home) == before
 
 
 @pytest.mark.parametrize("own", [False, True], ids=["unedited", "own-text"])

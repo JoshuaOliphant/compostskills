@@ -168,8 +168,8 @@ checkout, run `uv run compostskills <command>`.
   upstream, or at the end; a removed one goes); adapt and ignore leave your remix as it is, for
   you to edit or not. In versions after 0.4.4, adopt refuses, with exit code 1, when it would
   replace or take out text of your own: it shows the lines that would go and changes nothing. Add
-  `--replace` to go ahead. compostskills then keeps a copy of the whole remix as it was, names the
-  folder it is in, and records the copy with the ruling. Up to 0.4.4, adopt replaces your text
+  `--replace` to go ahead. compostskills then keeps a snapshot of the whole remix as it was, names the
+  folder it is in, and records the snapshot with the ruling. Up to 0.4.4, adopt replaces your text
   without asking. Text you took from upstream earlier isn't your own, and neither are line endings
   or blank lines at a section's end. In a file, adopt takes what upstream changed, its text or
   whether it can run, and leaves the other as you have it. Each ruling is logged with its note, the date and both versions, and is
