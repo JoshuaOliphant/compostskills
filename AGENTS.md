@@ -40,12 +40,16 @@ None (local CLI). See `docs/agents/observability.md`.
 
 ## Release
 
-Bump `version` in `pyproject.toml` and add its entry to `CHANGELOG.md` in a PR. Merging it is the
-release: on every push to main, `.github/workflows/release.yml` runs `scripts/release-check`, and
-when that version isn't on PyPI yet it runs the CI gates, publishes through trusted publishing (the
-`pypi` environment; the repo holds no PyPI token), and tags the commit `v<version>`. A push whose
-version is already on PyPI publishes nothing. Nobody pushes tags by hand: if the Tag job fails
-after a publish, re-run that failed job from the Actions page, since later pushes skip it.
+Bump `version` in `pyproject.toml` and add its entry to `CHANGELOG.md` in a PR, newest first, under
+`## <version> - YYYY-MM-DD` (the UTC day it goes out, as PyPI dates it). The tests fail on a version
+with no dated entry. Write the entry for the people who use compostskills: it is also the text of
+the version's GitHub release. Merging the PR is the release: on every push to main,
+`.github/workflows/release.yml` runs `scripts/release-check`, and when that version isn't on PyPI
+yet it runs the CI gates, publishes through trusted publishing (the `pypi` environment; the repo
+holds no PyPI token), tags the commit `v<version>`, and gives the tag a GitHub release with that
+entry (`scripts/github-release`). A push whose version is already on PyPI publishes nothing. Nobody
+pushes tags by hand: if the Tag job fails after a publish, re-run that failed job from the Actions
+page, since later pushes skip it.
 
 ## Website
 
