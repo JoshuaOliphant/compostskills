@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.4
+## 0.4.4 - 2026-12-21
 
 `status` counts the changed files that feed nothing of yours in one line instead of listing them;
 `status --all` lists them. `status --json` and `lineage --json` print one JSON document for a
@@ -9,14 +9,14 @@ section statuses in color; `NO_COLOR` turns it off and `FORCE_COLOR` turns it on
 was installed more than once, `scan` labels its skills with the full plugin id and says so on
 stderr.
 
-## 0.4.3
+## 0.4.3 - 2026-12-21
 
 A heading of your own added after a section no longer makes that section read edited: blank
 lines at the end of a section don't count as a change in `lineage`, so its update card says you
 haven't edited it. Adopting upstream's version of such a section keeps your blank lines, so your
 heading stays apart from it.
 
-## 0.4.2
+## 0.4.2 - 2026-12-20
 
 `install <remix> --to <folder>` writes a remix into any tool's skills folder, as
 `<folder>/<remix>`, with its NOTICE and marker, for agents other than Claude Code. It follows the
@@ -25,13 +25,13 @@ install that would land in or on compostskills' own folder. The README now opens
 compostskills does, a quick start for keeping your own copy of a skill repo, and which commands
 need Claude Code.
 
-## 0.4.1
+## 0.4.1 - 2026-12-20
 
 `fit --sections` now splits the usual skill shape, one `# Title` over its `##` sections, into an
 arm per `##` section and one for the title's own text, instead of a single arm that took out the
 whole body. A heading with no text of its own under it no longer gets an arm.
 
-## 0.4.0
+## 0.4.0 - 2026-12-20
 
 `fit` runs a fit test: your own Claude Code works your own tasks with no skill, with the upstream
 skill and with your remix, and the task's check command decides each run. The tasks live in
@@ -45,7 +45,7 @@ section of SKILL.md out in turn to show which ones earn their place, and the rep
 of the skill's files the agent opened. Every fit test keeps its report in `fits/`, and `lineage`
 ends with the last fit test's verdicts.
 
-## 0.3.1
+## 0.3.1 - 2026-12-19
 
 When the computer stops a command, such as a folder you can't write or a full disk, the command
 now says what it couldn't use and why in one line and exits 1, instead of printing a Python
@@ -55,7 +55,7 @@ replaced with your own now reads "removed from your remix". A license file that 
 MIT License by its title reads "MIT (by name only)", and a remix's NOTICE still carries the MIT
 text for it.
 
-## 0.3.0
+## 0.3.0 - 2026-12-19
 
 A copy that is behind its upstream can be linked where it started. `add --path <folder> --from
 owner/repo/path --at <version or day>` links at an earlier upstream version, given as `status`
@@ -65,7 +65,7 @@ the same repo now joins the source already recorded for it, at that source's ver
 of being refused; `status` then reports the repo once. Joining a source that `status` has
 already compared makes `advance` wait for a new `status`.
 
-## 0.2.0
+## 0.2.0 - 2026-12-15
 
 compost can drop `pile.py`'s drift tracking for compostskills. `status --paths --references`
 adds compost's reference sources; `diff <source> <path>` shows one upstream file's change;
@@ -76,7 +76,7 @@ input or frozen source with no copyright line is refused, as `pile.py` refuses i
 `repo` that isn't `owner/repo`, a `pin` that isn't a full version or an empty license, whose form
 `pile.py` doesn't check.
 
-## 0.1.0
+## 0.1.0 - 2026-12-15
 
 First release on PyPI. The `compostskills` CLI scans the skills Claude Code can see, brings in
 skills from GitHub repos or local folders, keeps remixes with their lineage, shows upstream

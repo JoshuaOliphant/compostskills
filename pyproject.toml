@@ -19,6 +19,11 @@ classifiers = [
     "Topic :: Software Development",
 ]
 
+[project.urls]
+Homepage = "https://compostskills.com"
+Source = "https://github.com/JoshuaOliphant/compostskills"
+Changelog = "https://github.com/JoshuaOliphant/compostskills/blob/main/CHANGELOG.md"
+
 [project.scripts]
 compostskills = "compostskills.cli:main"
 

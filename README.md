@@ -19,6 +19,9 @@ uv tool install compostskills
 Or `pipx install compostskills`, or run any command once with `uvx compostskills <command>`. It
 needs Python 3.12 or newer, and git 2.40 or newer to bring skills in from GitHub.
 
+The [changelog](https://github.com/JoshuaOliphant/compostskills/blob/main/CHANGELOG.md) says what
+each release changed.
+
 ## Quick start: you keep your own copy of a skill repo
 
 Say you copied a skill from a repo on GitHub some time ago and have been editing your copy since.

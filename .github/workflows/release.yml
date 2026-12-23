@@ -76,7 +76,7 @@ jobs:
           skip-existing: true
 
   tag:
-    name: Tag the release
+    name: Tag the release and write its notes
     needs: [check, publish]
     runs-on: ubuntu-latest
     permissions:
@@ -93,3 +93,8 @@ jobs:
           fi
           git tag "$TAG" "$GITHUB_SHA"
           git push origin "refs/tags/$TAG"
+      - name: Create the GitHub release from this version's CHANGELOG.md entry, unless it exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: scripts/github-release "$VERSION"
