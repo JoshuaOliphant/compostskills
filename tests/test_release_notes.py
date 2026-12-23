@@ -32,7 +32,7 @@ wrapped, naming `status
 2. Run it.
 
 ```sh
-## 9.9 is not a heading here
+## 0.2.9 - 2026-12-18
 compostskills status
 compostskills advance
 ```
@@ -50,6 +50,8 @@ No such month.
 
 ## 0.1.1 - 2026-12-16
 
+### Fixed
+
 ## 0.1.0 - 2026-12-15
 
 The oldest one.
@@ -66,7 +68,7 @@ NOTES_0_3_0 = """A paragraph that is wrapped, naming `status --all` in it.
 2. Run it.
 
 ```sh
-## 9.9 is not a heading here
+## 0.2.9 - 2026-12-18
 compostskills status
 compostskills advance
 ```

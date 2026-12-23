@@ -27,7 +27,11 @@ def entry(changelog: str, version: str) -> str:
     """`version`'s text in `changelog`, or ValueError saying what is missing."""
     heading = f"'## {version} - YYYY-MM-DD'"
     lines = changelog.splitlines()
-    headings = [(i, m) for i, line in enumerate(lines) if (m := VERSION_HEADING.fullmatch(line))]
+    headings = [
+        (i, match)
+        for i, (line, code) in enumerate(zip(lines, in_fence(lines), strict=True))
+        if not code and (match := VERSION_HEADING.fullmatch(line))
+    ]
     for n, (start, match) in enumerate(headings):
         if match[1] != version:
             continue
@@ -36,7 +40,7 @@ def entry(changelog: str, version: str) -> str:
         date.fromisoformat(match[2])
         end = headings[n + 1][0] if n + 1 < len(headings) else len(lines)
         text = joined(lines[start + 1 : end])
-        if not text:
+        if all(STANDS_ALONE.match(line) for line in text.splitlines() if line):
             raise ValueError("the entry says nothing: write what changed")
         return text
     raise ValueError(f"no entry: add one under {heading}")
@@ -45,21 +49,28 @@ def entry(changelog: str, version: str) -> str:
 def joined(lines: list[str]) -> str:
     """`lines` with each paragraph and list item on one line, and fenced code as it was."""
     out: list[str] = []
-    fenced = False
     joinable = False  # whether the next line can continue the last one
-    for line in lines:
-        if FENCE.match(line):
-            fenced = not fenced
+    for line, code in zip(lines, in_fence(lines), strict=True):
+        if code:
+            out.append(line)
             joinable = False
-            out.append(line)
-        elif fenced:
-            out.append(line)
         elif joinable and line.strip() and not STARTS_BLOCK.match(line):
             out[-1] = f"{out[-1].rstrip()} {line.strip()}"
         else:
             out.append(line)
             joinable = bool(line.strip()) and not STANDS_ALONE.match(line)
     return "\n".join(out).strip()
+
+
+def in_fence(lines: list[str]) -> list[bool]:
+    """Whether each line is part of a fenced block, its opening and closing lines included."""
+    marks: list[bool] = []
+    inside = False
+    for line in lines:
+        fence = bool(FENCE.match(line))
+        marks.append(inside or fence)
+        inside = inside != fence
+    return marks
 
 
 def main(argv: list[str]) -> int:
