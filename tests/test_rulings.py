@@ -804,6 +804,46 @@ def test_a_file_adopted_but_not_moved_on_takes_upstreams_next_version_whole(
         assert (result.code, state) == (OK, ("three\n", 0o644))
 
 
+@pytest.mark.parametrize(
+    ("rel", "steps", "mine", "after_mode"),
+    [
+        pytest.param(
+            "notes.txt", [("plain\n", 0o755, "ignore")], 0o755, 0o755, id="made-runnable-by-hand"
+        ),
+        pytest.param(
+            "new.txt",
+            [("one\n", 0o755, "adopt"), ("two\n", 0o755, "ignore")],
+            None,
+            0o644,
+            id="adopted-before-the-ignored-one",
+        ),
+    ],
+)
+def test_an_ignored_version_is_not_where_the_file_came_from(
+    run: RunCli,
+    repo: Path,
+    remixed: Path,
+    rel: str,
+    steps: list[tuple[str, int, str]],
+    mine: int | None,
+    after_mode: int,
+) -> None:  # OLI-643 AC-2, AC-8, over several rounds with no move on
+    theirs = repo / "skills/x" / rel
+    for text, mode, ruling in [*steps, ("last\n", 0o644, "adopt")]:
+        if theirs.exists():
+            theirs.chmod(mode)
+        commit(
+            repo, {f"skills/x/{rel}": text}, executable={f"skills/x/{rel}"} if mode & 1 else set()
+        )
+        status(run)
+        if ruling == "adopt" and mine is not None:
+            (remixed / rel).chmod(mine)
+        rule(run, "myx", rel, ruling)
+
+    file = remixed / rel
+    assert (file.read_text(), file.stat().st_mode & 0o777) == ("last\n", after_mode)
+
+
 def test_the_refusal_says_when_the_file_would_become_able_to_run(
     run: RunCli, repo: Path, remixed: Path
 ) -> None:  # OLI-643 AC-1

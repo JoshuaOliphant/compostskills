@@ -332,7 +332,7 @@ def _file_adoption(store: Store, r: Remix, card: UpdateCard, found: list[RulingR
     if before is None:
         return Change(path, None, (data, 0o755 if runs else 0o644), None)
     now, my_runs = _file(r.folder, rel)
-    untouched = _as_ruled(store, r, card, found) == (now, my_runs)
+    untouched = _as_taken(store, r, card, found) == (now, my_runs)
     if card.kind == "changed" and not untouched:  # what upstream left alone stays as it is
         old, ran = _file(store.get(card.old_snapshot, r.skill), rel)
         if old == data:
@@ -347,16 +347,17 @@ def _file_adoption(store: Store, r: Remix, card: UpdateCard, found: list[RulingR
     return Change(path, before, (data, mode), replaces)
 
 
-def _as_ruled(
+def _as_taken(
     store: Store, r: Remix, card: UpdateCard, found: list[RulingRecord]
 ) -> tuple[bytes, bool] | None:
-    """The card's file as upstream had it when the person last ruled on it, if the source hasn't
-    moved on since. A remix that holds just that took it from there."""
+    """The card's file as upstream had it when the person last adopted or adapted it, if the source
+    hasn't moved on since. A remix that holds just that took it from there."""
     rel = label(card.section)
     earlier = [
         x.new_snapshot
         for x in found
-        if (x.remix, x.section, x.old_snapshot) == (r.name, card.section, card.old_snapshot)
+        if x.ruling != "ignore"
+        and (x.remix, x.section, x.old_snapshot) == (r.name, card.section, card.old_snapshot)
     ]
     try:
         then = store.get(earlier[-1], r.skill) if earlier else None
