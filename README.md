@@ -64,9 +64,11 @@ Say you copied a skill from a repo on GitHub some time ago and have been editing
    ```
 
    Name the section as its card does, such as `TDD > Steps` for a `## Steps` heading under
-   `# TDD`, and the source as `status` does (`owner/repo` unless you gave it a `--name`). Adopt puts upstream's version of that section in your remix. In versions after 0.4.4 it
-   stops first if that would replace text of your own. Adapt and ignore leave your remix as it is. `advance` moves the source on once every card has a ruling, so the next `status`
-   shows only what changed after that.
+   `# TDD`, and the source as `status` does (`owner/repo` unless you gave it a `--name`). Adopt
+   puts upstream's version of that section in your remix. In versions after 0.4.4 it stops first
+   if that would replace text of your own. Adapt and ignore leave your remix as it is. `advance`
+   moves the source on once every card has a ruling, so the next `status` shows only what changed
+   after that.
 
 5. Put your remix where your agent reads skills:
 
