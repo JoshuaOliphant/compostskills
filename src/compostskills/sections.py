@@ -29,6 +29,7 @@ _CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 # a section keep the next heading apart from it; they are not part of what the section says.
 _ENDING = re.compile(r"\r?\n(?:[ \t]*\r?\n)*[ \t]*\Z")
 _BLANK_LINES_AT_END = re.compile(r"(?<=\n)(?:[ \t]*\r?\n)*[ \t]*\Z")
+_LINE_BREAKS_AT_END = re.compile(r"(?:\n[ \t]*)+\Z")
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,23 @@ def ending(text: str) -> str:
 def same_but_blank_lines_at_end(a: str, b: str) -> bool:
     """Whether two section texts differ by nothing but blank lines after their last line."""
     return _BLANK_LINES_AT_END.sub("", a) == _BLANK_LINES_AT_END.sub("", b)
+
+
+def is_text(text: str) -> bool:
+    """Whether what was read is text: bytes that are not UTF-8 read back as lone surrogates."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def wording(text: str) -> str:
+    """`text` without what an editor settles by itself: its kind of line ending, and the line
+    break and blank lines at its end. What isn't text is left as it is."""
+    if not is_text(text):
+        return text
+    return _LINE_BREAKS_AT_END.sub("", text.replace("\r\n", "\n"))
 
 
 def _read(folder: Path, path: Path) -> str:

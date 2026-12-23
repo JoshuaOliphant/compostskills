@@ -85,7 +85,9 @@ def _show(
             print(f"    {said}", file=out)
         elif card.user_edited:
             print(
-                "    Your remix already has a section with this name. Adopt replaces it.", file=out
+                "    Your remix already has a section with this name. Adopt replaces it only "
+                "with --replace.",
+                file=out,
             )
         if card.code_files:
             code = f"Adds or changes code: {', '.join(card.code_files)}"

@@ -2,7 +2,7 @@
 # Boot compostskills against a throwaway home with one skill: scan finds it, add snapshots it,
 # add owner/repo snapshots a skill from a local repo standing in for GitHub, remix and lineage
 # follow a remix, add --from links a loose edited copy to its upstream (joining a source, and at an earlier version with --at), status shows an update
-# card, rule and advance settle it, install writes the remix into Claude Code, status --paths reads a compost pile.toml, diff reads one of its changes, and notice writes its NOTICE.
+# card, rule and advance settle it (stopping over an edit until --replace), install writes the remix into Claude Code, status --paths reads a compost pile.toml, diff reads one of its changes, and notice writes its NOTICE.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 home=$(mktemp -d)
@@ -56,8 +56,16 @@ grep -q "  smoke-remote, Steps: changed upstream" <<<"$out" || { echo "smoke: st
 grep -q "^skills: no upstream to watch" <<<"$out" || { echo "smoke: status did not show the local source" >&2; exit 1; }
 # rule on the card, move acme-linked on, and see nothing left to rule
 cs() { HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" COMPOSTSKILLS_GITHUB_BASE="file://$home/upstreams" uv run --quiet compostskills "$@" 2>&1; }
-out=$(cs rule smoke-remote Steps adopt --note "smoke")
+# an edit of the person's own stops adopt, and --replace keeps a copy of it
+printf -- '---\nname: smoke-skill\ndescription: smoke\n---\n# Steps\nMy way.\n# Extra\n' > "$home/.compostskills/remixes/smoke-remote/SKILL.md"
+if out=$(cs rule smoke-remote Steps adopt --note "smoke"); then echo "smoke: adopt replaced an edit without --replace" >&2; exit 1; fi
 echo "$out"
+grep -q "^-My way.$" <<<"$out" || { echo "smoke: adopt did not show the edit it would replace" >&2; exit 1; }
+grep -q "^My way.$" "$home/.compostskills/remixes/smoke-remote/SKILL.md" || { echo "smoke: a refused adopt changed the remix" >&2; exit 1; }
+out=$(cs rule smoke-remote Steps adopt --note "smoke" --replace)
+echo "$out"
+kept=$(sed -n 's/^Your remix as it was before is kept at \(.*\)\.$/\1/p' <<<"$out")
+grep -q "^My way.$" "$kept/SKILL.md" || { echo "smoke: --replace kept no copy of the edit" >&2; exit 1; }
 grep -q "^Ruled adopt on smoke-remote, Steps: changed upstream" <<<"$out" || { echo "smoke: rule did not rule on Steps" >&2; exit 1; }
 grep -q "Do it upstream." "$home/.compostskills/remixes/smoke-remote/SKILL.md" || { echo "smoke: adopt did not take upstream's Steps" >&2; exit 1; }
 out=$(cs advance acme-linked)

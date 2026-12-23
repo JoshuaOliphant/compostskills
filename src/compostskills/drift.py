@@ -95,20 +95,15 @@ def code_flag(rel: str, *, added: bool, executable: bool) -> bool:
     return added and (rel.startswith(CODE_FOLDER) or rel.endswith(CODE_SUFFIXES))
 
 
-def _executable(folder: Path, rel: str) -> bool:
+def executable(folder: Path, rel: str) -> bool:
     return bool((folder / rel).stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
 
 
-def _is_text(text: str) -> bool:
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError:  # bytes that are not UTF-8 read back as lone surrogates
-        return False
-    return True
+def diff(was: str, now: str, old: str, new: str, now_runs: bool | None) -> str:
+    """The change to one section, from `old`, named `was`, to `new`, named `now`.
 
-
-def _diff(skill: str, old: str, new: str, now_runs: bool | None) -> str:
-    """Upstream's change to one section. `now_runs` is set when whether the file can run changed."""
+    `now_runs` is set when whether the file can run changed.
+    """
     ran = (
         []
         if now_runs is None
@@ -116,15 +111,15 @@ def _diff(skill: str, old: str, new: str, now_runs: bool | None) -> str:
     )
     if old == new:  # only whether it can run changed, or an empty file came or went
         return ran[0] if ran else "The file is empty."
-    if not (_is_text(old) and _is_text(new)):
+    if not (sections.is_text(old) and sections.is_text(new)):
         return "\n".join(
             [*ran, "The file's bytes changed. They are not text, so no lines are shown."]
         )
     lines = difflib.unified_diff(
         old.splitlines(),
         new.splitlines(),
-        f"{skill} as your remix took it",
-        f"{skill} upstream now",
+        was,
+        now,
         lineterm="",
     )
     return "\n".join([*ran, *lines])
@@ -161,16 +156,16 @@ def cards_for_remix(
         if key not in before:
             kind: CardKind = "added"
             edited, old_text, new_text, now_runs = key in held, "", after[key], None
-            code = code_flag(rel, added=True, executable=_executable(new, rel))
+            code = code_flag(rel, added=True, executable=executable(new, rel))
         elif key not in taken:
             continue  # a part no remix took: a note
         elif key not in after:
             kind, old_text, new_text, now_runs = "removed", before[key], "", None
             edited = taken[key].key in touched
-            code = not is_file and _executable(old, rel)  # taking a file away adds no code
+            code = not is_file and executable(old, rel)  # taking a file away adds no code
         else:
             old_text, new_text = before[key], after[key]
-            ran, runs = _executable(old, rel), _executable(new, rel)
+            ran, runs = executable(old, rel), executable(new, rel)
             if old_text == new_text and (ran == runs or not is_file):
                 continue  # SKILL.md's own mode is one note for the skill, not a card per section
             kind, edited = "changed", taken[key].key in touched
@@ -182,7 +177,13 @@ def cards_for_remix(
                 remix=r.name,
                 section=key,
                 kind=kind,
-                diff=_diff(r.skill, old_text, new_text, now_runs),
+                diff=diff(
+                    f"{r.skill} as your remix took it",
+                    f"{r.skill} upstream now",
+                    old_text,
+                    new_text,
+                    now_runs,
+                ),
                 user_edited=edited,
                 code_files=[rel] if code else [],
                 old_snapshot=old_sid,
@@ -205,8 +206,8 @@ def _uncovered(skill: str, old: Path, new: Path, carded: set[str]) -> list[str]:
         is_file = key.startswith(sections.FILE_PREFIX)
         name = key.removeprefix(sections.FILE_PREFIX)
         rel = name if is_file else SKILL_FILE  # a heading lives in SKILL.md, which can run too
-        ran = key in before and _executable(old, rel)
-        runs = key in after and _executable(new, rel)
+        ran = key in before and executable(old, rel)
+        runs = key in after and executable(new, rel)
         if key in carded or (before.get(key) == after.get(key) and (ran == runs or not is_file)):
             continue  # SKILL.md's own mode is one note for the skill, below
         if key not in after:
@@ -215,8 +216,8 @@ def _uncovered(skill: str, old: Path, new: Path, carded: set[str]) -> list[str]:
             what = "changed upstream, in a part no remix of yours took"
             code = code_flag(rel, added=False, executable=ran or runs)
         notes.append(f"{skill}: {name} {what}." + (CODE_NOTE if code else ""))
-    if _executable(old, SKILL_FILE) != _executable(new, SKILL_FILE):
-        can = "now can" if _executable(new, SKILL_FILE) else "no longer can"
+    if executable(old, SKILL_FILE) != executable(new, SKILL_FILE):
+        can = "now can" if executable(new, SKILL_FILE) else "no longer can"
         notes.append(f"{skill}: whether {SKILL_FILE} can run changed: it {can}." + CODE_NOTE)
     return notes
 
@@ -233,7 +234,7 @@ def _tree(root: Path) -> dict[str, tuple[str, bytes | str, bool]]:
             if path.is_symlink():
                 found[rel] = ("link", os.readlink(path), False)
             elif path.is_file():
-                found[rel] = ("file", path.read_bytes(), _executable(root, rel))
+                found[rel] = ("file", path.read_bytes(), executable(root, rel))
     return found
 
 
