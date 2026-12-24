@@ -65,10 +65,9 @@ Say you copied a skill from a repo on GitHub some time ago and have been editing
 
    Name the section as its card does, such as `TDD > Steps` for a `## Steps` heading under
    `# TDD`, and the source as `status` does (`owner/repo` unless you gave it a `--name`). Adopt
-   puts upstream's version of that section in your remix. In versions after 0.4.4 it stops first
-   if that would replace text of your own. Adapt and ignore leave your remix as it is. `advance`
-   moves the source on once every card has a ruling, so the next `status` shows only what changed
-   after that.
+   puts upstream's version of that section in your remix, and stops first if that would replace
+   text of your own. Adapt and ignore leave your remix as it is. `advance` moves the source on once
+   every card has a ruling, so the next `status` shows only what changed after that.
 
 5. Put your remix where your agent reads skills:
 
@@ -166,15 +165,14 @@ checkout, run `uv run compostskills <command>`.
 - `compostskills rule <remix> <section> adopt|adapt|ignore --note "<why>" [--replace]` rules on one update
   card. Adopt puts upstream's version in your remix (a new section goes after the one before it
   upstream, or at the end; a removed one goes); adapt and ignore leave your remix as it is, for
-  you to edit or not. In versions after 0.4.4, adopt refuses, with exit code 1, when it would
-  replace or take out text of your own: it shows the lines that would go and changes nothing. Add
-  `--replace` to go ahead. compostskills then keeps a snapshot of the whole remix as it was, names the
-  folder it is in, and records the snapshot with the ruling. Up to 0.4.4, adopt replaces your text
-  without asking. Text you took from upstream earlier isn't your own, and neither are line endings
-  or blank lines at a section's end. In a file, adopt takes what upstream changed, its text or
-  whether it can run, and leaves the other as you have it. Each ruling is logged with its note, the date and both versions, and is
-  never changed. A section is named by its heading, or a file by its path (`file:<path>` when a
-  heading has the same name).
+  you to edit or not. Adopt refuses, with exit code 1, when it would replace or take out text of
+  your own: it shows the lines that would go and changes nothing. Add `--replace` to go ahead.
+  compostskills then keeps a snapshot of the whole remix as it was, names the folder it is in,
+  and records the snapshot with the ruling. Text you took from upstream earlier isn't your own,
+  and neither are line endings or blank lines at a section's end. In a file, adopt takes what
+  upstream changed, its text or whether it can run, and leaves the other as you have it. Each
+  ruling is logged with its note, the date and both versions, and is never changed. A section is
+  named by its heading, or a file by its path (`file:<path>` when a heading has the same name).
 - `compostskills advance <source>` moves a source on to the version status last compared
   against, once every card for it has a ruling; it lists the cards still waiting and refuses
   otherwise. Your remixes' lineage then follows that version, so the next status shows only
