@@ -124,17 +124,20 @@ text of the person's is lost without a word. The promises are the `Broken(...)` 
 
 ### The weekly run
 
-It works from a clone it can't push to. First put the titles of the open issues that start with
-`Fuzz: ` in a file, one on a line: they are filed, and their cases wait for the fix. Then run
+It works from a clone it can't push to. First put every name that follows `Fuzz: ` in a file, one on a
+line: read the titles, bodies and comments of the issues that are open or were turned down, not the
+fixed ones. They are filed, and their cases wait for the fix. Then run
 `scripts/fuzz --minutes 10 --known <file>`, then `scripts/fuzz --prove`.
 
 - **Both exit 0:** nothing to say.
 - **The first exits 1:** `report.md` has the news. For a new failure, play the case again, then do the
   same steps by hand with the released version. File it only if compostskills is wrong, titled
   `Fuzz: <signature>`, with the hand steps, what they printed, and the case as JSON. If an open issue
-  has the same cause, comment there instead. At most three new issues a run. A kept case that is
+  has the same cause, comment there instead, with the name on a line of its own as `Fuzz: <signature>`,
+  so it isn't news again next week. At most three new issues a run. A kept case that is
   fixed, back, or breaks another way is a comment on its own issue.
-- **Either exits 2:** the fuzzer needs work, and the week says nothing about compostskills.
+- **Either exits 2:** the fuzzer needs work, and a week without news proves nothing. A new failure you
+  repeated by hand still counts. What is wrong with the fuzzer shares one issue, titled `Fuzzer: `.
 - **The case goes in the repo with the fix:** save it in `tests/fuzz/cases/` as
   `{"issue", "signature", "open", "case"}`.
 - **A possible security weakness** follows `SECURITY.md`: never a pull request, a commit or a GitHub
