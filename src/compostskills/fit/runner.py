@@ -1,5 +1,5 @@
 """One run of a fit test: the person's own Claude Code works one task in one fresh copy, with one
-arm's skill or none, then the task's check command says whether it passed.
+arm's skill or none, then the task's check command, in a sandbox too, says whether it passed.
 
 The agent runs as `claude -p` in a room of its own: a fresh home, settings folder and temp folder
 for every run, no personal skills, plugins, settings or tool servers, reads and writes kept to the
@@ -21,7 +21,7 @@ from typing import Any, Literal
 
 from compostskills.context import Context
 from compostskills.errors import Refusal
-from compostskills.fit import arms, copies
+from compostskills.fit import arms, copies, sandbox
 from compostskills.fit.preview import Arm
 from compostskills.fit.tasks import Task, TasksFile
 from compostskills.upstream.github import REPO_ENV
@@ -31,13 +31,6 @@ TOOLS = "Read,Edit,Write,Glob,Grep,Bash,Skill"
 MAX_TURNS = 30
 AGENT_SECONDS = 20 * 60
 CREDENTIALS = ".credentials.json"
-# What under the person's home the agent's shell may not read: sign-in secrets, and every place
-# their own skills or compostskills' copies of them live. The rest of home stays readable, so the
-# toolchains a project's own commands run (uv, nvm, cargo and the like) still work.
-PRIVATE_IN_HOME = (
-    ".ssh", ".aws", ".gnupg", ".config/gh", ".netrc", ".git-credentials", ".docker", ".kube",
-    ".npmrc", ".pypirc", ".agents",
-)  # fmt: skip
 SIGNED_OUT = "authentication_failed"
 SKILL_MD = "SKILL.md"
 BUDGET_SPENT = "error_max_budget_usd"
@@ -86,9 +79,9 @@ def _rule_path(folder: Path) -> str:
 
 def _settings(copy: Path, root: Path, private: list[Path]) -> dict[str, Any]:
     """Reads and writes inside the copy (and the run's own temp folder), nothing of the person's
-    home or project, and a shell that runs sandboxed with no network or not at all."""
+    home or project, and a shell that runs sandboxed with no network or not at all. The shell
+    can't write the run's settings folder, since Claude Code runs what some files there say."""
     inside = [_rule_path(copy), _rule_path(root / "tmp")]
-    open_to_shell = [str(copy), str(root)]
     return {
         "permissions": {
             "allow": [f"{tool}({path})" for tool in ("Read", "Edit", "Write") for path in inside],
@@ -102,8 +95,8 @@ def _settings(copy: Path, root: Path, private: list[Path]) -> dict[str, Any]:
             "network": {"allowedDomains": []},
             "filesystem": {
                 "denyRead": [str(p) for p in private],
-                "allowRead": open_to_shell,
-                "allowWrite": open_to_shell,
+                "allowRead": [str(copy), str(root)],
+                "allowWrite": [str(copy), str(root / "tmp"), str(root / "home")],
             },
         },
     }
@@ -125,16 +118,12 @@ def _skill_plugin(root: Path, arm: Arm, name: str) -> Path | None:
     return plugin
 
 
-def _real_config(ctx: Context) -> Path:
-    return Path(ctx.env.get("CLAUDE_CONFIG_DIR") or ctx.user_home / ".claude")
-
-
 def _child_env(ctx: Context, root: Path) -> dict[str, str]:
     kept = {k: v for k, v in ctx.env.items() if k not in REPO_ENV}
     rooms = {"HOME": root / "home", "CLAUDE_CONFIG_DIR": root / "config", "TMPDIR": root / "tmp"}
     for folder in rooms.values():
         folder.mkdir(mode=0o700)
-    credentials = _real_config(ctx) / CREDENTIALS
+    credentials = sandbox.claude_settings(ctx) / CREDENTIALS
     if credentials.is_file():
         shutil.copyfile(credentials, rooms["CLAUDE_CONFIG_DIR"] / CREDENTIALS)
         (rooms["CLAUDE_CONFIG_DIR"] / CREDENTIALS).chmod(0o600)
@@ -233,14 +222,8 @@ def _agent(
         env = _child_env(ctx, root)
         plugin = _skill_plugin(root, arm, name)
         settings = root / "settings.json"
-        private = [
-            *(ctx.user_home / p for p in PRIVATE_IN_HOME),
-            _real_config(ctx),
-            ctx.home,
-            root / "config",
-            *project,
-        ]
-        settings.write_text(json.dumps(_settings(copy, root, private)))
+        unread = [*sandbox.private(ctx), root / "config", *project]
+        settings.write_text(json.dumps(_settings(copy, root, unread)))
         prompt = root / "prompt.txt"
         prompt.write_text(task.prompt, encoding="utf-8")
         argv = [
@@ -308,7 +291,7 @@ def run_one(
     error comes back as "error", without its check run.
     """
     _hide(copy, {skill_name, *hidden})
-    if tasks_file.setup and not copies.run_command(ctx.env, copy, tasks_file.setup):
+    if not copies.set_up(ctx.env, copy, tasks_file):
         return RunResult(arm.name, task.name, repeat, "error", 0.0, 0.0, why="the setup failed")
     began = time.monotonic()
     agent = _agent(ctx, copy, arm, task, limits, skill_name, [project] if project else [])
@@ -325,5 +308,5 @@ def run_one(
     if not agent.finished:
         return result("error", agent.why)
     copies.put_checks(copy, tasks_file, task)
-    passed = copies.run_command(ctx.env, copy, task.check)
+    passed = copies.run_check(ctx.env, copy, task.check, sandbox.private(ctx))
     return result("pass" if passed else "fail")

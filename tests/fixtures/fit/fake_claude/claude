@@ -6,7 +6,8 @@ given, "upstream" for a skill without one, "without <marker>" for a skill lackin
 
 A step is "pass" (writes `solved` in its folder), "fail", "error" (a model service error),
 "signed-out", "hang", "budget" (stops at its spending cap), or "linger" (passes, leaving
-a background process behind); "@<dollars>" or "@none" sets the reported cost (default 0.10) and
+a background process behind), or "plant" (passes, after running the Python in FAKE_FIT_PLANT in its
+folder, as a misled agent would leave files there); "@<dollars>" or "@none" sets the reported cost (default 0.10) and
 "+read:<file>" opens one of the skill's files first, and "+skill" loads the skill through the
 Skill tool. Once a list runs out its last step repeats.
 """
@@ -81,6 +82,9 @@ if step == "signed-out":
 if step == "linger":
     import subprocess
     subprocess.Popen(["sh", "-c", f"sleep 1; touch {os.environ['FAKE_FIT_LOG']}.lingered"])
+    step = "pass"
+if step == "plant":
+    exec(os.environ["FAKE_FIT_PLANT"])
     step = "pass"
 if step == "budget":
     emit({"type": "result", "subtype": "error_max_budget_usd", "is_error": True, "total_cost_usd": float(cost)})

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Install bubblewrap on a GitHub Ubuntu runner, and allow it the user namespaces that Ubuntu
+# keeps from ordinary programs since 24.04. The tests and scripts/smoke run real sandboxed checks.
+set -euo pipefail
+sudo apt-get update --quiet
+sudo apt-get install --yes --quiet bubblewrap
+if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+  sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+fi
+bwrap --unshare-user --unshare-net --ro-bind / / true

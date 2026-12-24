@@ -32,6 +32,9 @@ plain `uv run` has pytest, hypothesis, ruff and pyright.
   (as they allow), so license detection is tested against the real wording.
 - Delete `__pycache__` before trusting a run after a same-length edit made within one second:
   Python's bytecode check is mtime plus size, and a stale `.pyc` will run the old line.
+- The fit tests run real sandboxed checks, so on Linux they need `bwrap` (`apt-get install
+  bubblewrap`; CI runs `scripts/ci-sandbox`). On a Mac they use its own sandbox, and the tests for
+  a missing `bwrap` are skipped, so read coverage from Linux.
 - Each acceptance criterion AC-N maps to a test node id or parametrize id, recorded in the
   issue's AC table.
 - Tests touch no network and no real home directory: upstream repos are local fixture git repos,

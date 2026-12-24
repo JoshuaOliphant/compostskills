@@ -13,7 +13,7 @@ import tomlkit
 
 from compostskills.errors import REFUSED, Refusal
 from compostskills.fit import copies, preview
-from compostskills.fit.tasks import EXAMPLE
+from compostskills.fit.tasks import EXAMPLE, TasksFile
 from tests.conftest import CliResult, RunCli, make_skill, tree_state
 from tests.fixtures.acme import SKILL_X, acme, ok, v
 from tests.fixtures.repos import commit, git
@@ -323,10 +323,10 @@ def test_other_git_failures_are_named_in_plain_words(
     assert "fatal" not in refusal.value.message
 
 
-def test_an_interrupted_check_stops_everything_it_started(
+def test_an_interrupted_setup_stops_everything_it_started(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The person's Ctrl-C ends the check's whole process group, not only compostskills."""
+    """The person's Ctrl-C ends the command's whole process group, not only compostskills."""
     real_wait = subprocess.Popen.wait
 
     def interrupted(self: subprocess.Popen, timeout: float | None = None) -> int:
@@ -336,8 +336,9 @@ def test_an_interrupted_check_stops_everything_it_started(
 
     monkeypatch.setattr(subprocess.Popen, "wait", interrupted)
     marker = tmp_path / "still-running"
+    tasks = TasksFile([], f"(sleep 1; touch {marker}) & sleep 5", None, "")
     with pytest.raises(KeyboardInterrupt):
-        copies.run_command(os.environ, tmp_path, f"(sleep 1; touch {marker}) & sleep 5")
+        copies.set_up(os.environ, tmp_path, tasks)
     time.sleep(1.5)
     assert not marker.exists()
 
@@ -423,6 +424,8 @@ def test_ac4_the_preview_comes_first(made: Path, run: RunCli, tmp_path: Path) ->
         "This skill holds code the agent may run:",
         "  run.sh",
         "",
+        preview.CHECKS_RUN,
+        preview.NO_SETUP,
         "18 runs in all. Spending stops at $5.00.",
         "Start these 18 runs? [y/N] ",
         "No runs started.",
