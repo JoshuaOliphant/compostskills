@@ -1,11 +1,12 @@
 """Rulings: what the person decided about each update card, and moving a source on.
 
 Each ruling is a `[[compostskills.ruling]]` record, appended and never changed. A card is open
-until a ruling names its remix, section, kind and both snapshots. Cards are never stored: they
-are worked out again from the source's pending version (`drift.compare_pending`) whenever
-they are needed. Adopt changes the remix folder; adapt and ignore leave it to the person. Adopt
-stops before it replaces text of the person's own, unless told to, and then keeps a snapshot of
-the remix first, named by the ruling.
+until a ruling names its remix, section, kind and both snapshots, and that ruling holds only until
+the skill moves on: upstream can undo a change and make it again, and the second time is a new
+card between the same two snapshots. Cards are never stored: they are worked out again from the
+source's pending version (`drift.compare_pending`) whenever they are needed. Adopt changes the
+remix folder; adapt and ignore leave it to the person. Adopt stops before it replaces text of the
+person's own, unless told to, and then keeps a snapshot of the remix first, named by the ruling.
 Once every card is ruled, `advance` moves the source to its pending version.
 """
 
@@ -50,6 +51,9 @@ class RulingRecord:
     old_snapshot: SnapshotId
     new_snapshot: SnapshotId
     kept: SnapshotId | None = None  # the remix as it was, when adopt replaced the person's own text
+    # How many versions of the skill the source had been at. Unlike a snapshot or an upstream
+    # version, a count never comes back. None on a ruling saved by 0.5.0 or before.
+    round: int | None = None
 
 
 def _from(m: Manifest, item: dict) -> RulingRecord:
@@ -76,6 +80,7 @@ def _from(m: Manifest, item: dict) -> RulingRecord:
         old_snapshot=SnapshotId(old),
         new_snapshot=SnapshotId(new),
         kept=None if kept is None else SnapshotId(kept),
+        round=item.get("round"),  # one that makes no sense matches no round: asked again
     )
 
 
@@ -83,17 +88,43 @@ def all(m: Manifest) -> list[RulingRecord]:  # noqa: A001 - like sources.all and
     return [_from(m, item) for item in m.items(TABLE)]
 
 
+def _versions(m: Manifest, r: Remix) -> list[SnapshotId]:
+    """The versions of `r`'s skill its source has been at, oldest first; `advance` adds one each
+    time the skill moved, so an earlier one comes again when upstream went back to it."""
+    return [x.id for x in snapshots.for_source(m, r.source) if x.skill == r.skill]
+
+
+def standing(ctx: Context, m: Manifest) -> list[RulingRecord]:
+    """The rulings made since their remix's skill last moved on: the ones that can still answer
+    a card.
+
+    One saved before rulings had a round stands unless the skill has been back to the version it
+    was made on, when nothing says which time it was for. The person is then asked once more.
+    """
+    versions = {r.name: _versions(m, r) for r in remixes.all(m, ctx.home)}
+    return [
+        x
+        for x in all(m)
+        if (been := versions.get(x.remix)) is not None
+        and (been.count(x.old_snapshot) == 1 if x.round is None else x.round == len(been))
+    ]
+
+
 def ruling_for(found: list[RulingRecord], card: UpdateCard) -> RulingRecord | None:
-    """The ruling in `found` on `card`, if there is one."""
-    return next(
-        (
-            r
-            for r in found
-            if (r.remix, r.section, r.kind, r.old_snapshot, r.new_snapshot)
-            == (card.remix, card.section, card.kind, card.old_snapshot, card.new_snapshot)
-        ),
-        None,
-    )
+    """The ruling on `card`, if there is one, from the `standing` rulings in `found`.
+
+    Only the last ruling on the section counts: upstream may have gone from one change to another
+    and back with no move on, and the remix followed the later ruling.
+    """
+    on_section = [
+        r
+        for r in found
+        if (r.remix, r.section, r.old_snapshot) == (card.remix, card.section, card.old_snapshot)
+    ]
+    if not on_section:
+        return None
+    last = on_section[-1]
+    return last if (last.kind, last.new_snapshot) == (card.kind, card.new_snapshot) else None
 
 
 def _cards(ctx: Context, m: Manifest, store: Store, source: str) -> list[UpdateCard] | None:
@@ -107,7 +138,7 @@ def _cards(ctx: Context, m: Manifest, store: Store, source: str) -> list[UpdateC
 
 def open_cards(ctx: Context, m: Manifest, store: Store, source: str) -> list[UpdateCard]:
     """The cards for `source`'s pending version that have no ruling yet."""
-    found = all(m)
+    found = standing(ctx, m)
     return [c for c in _cards(ctx, m, store, source) or [] if ruling_for(found, c) is None]
 
 
@@ -149,7 +180,7 @@ def rule(
     matched = [c for c in mine if c.section == section] or [
         c for c in mine if label(c.section) == section
     ]
-    found = all(m)
+    adopt, found = ruling == "adopt", standing(ctx, m)
     waiting = [c for c in matched if ruling_for(found, c) is None]
     if matched and not waiting:
         raise Refusal(
@@ -161,7 +192,7 @@ def rule(
         listed = "".join(f"\n  {headline(c)}" for c in left) or " none."
         raise Refusal(f"No update card for '{section}' in remix '{remix}'. Its open cards:{listed}")
     card = waiting[0]  # keys are unique in a snapshot, and a key beats a file's label
-    change = _adoption(store, r, card, found) if ruling == "adopt" else None
+    change = _adoption(store, r, card, _met(store, r, card, all(m)), found) if adopt else None
     replaces = change is not None and change.replaces is not None
     if change is not None and replaces and not replace_mine:
         raise _would_replace(r, card, change)
@@ -176,6 +207,7 @@ def rule(
         old_snapshot=card.old_snapshot,
         new_snapshot=card.new_snapshot,
         kept=kept,
+        round=len(_versions(m, r)),
     )
     m.append(TABLE, asdict(record))  # in memory only: a failure below leaves nothing saved
     if change is None:
@@ -295,10 +327,14 @@ def _replaced(card: UpdateCard, mine: str, after: str, now_runs: bool | None = N
     return drift.diff(f"{name} in your remix", f"{name} after adopt", mine, after, now_runs)
 
 
-def _adoption(store: Store, r: Remix, card: UpdateCard, found: list[RulingRecord]) -> Change:
-    """What makes the remix match upstream's new version of the card's section."""
-    is_file = card.section.startswith(sections.FILE_PREFIX)
-    return (_file_adoption if is_file else _heading_adoption)(store, r, card, found)
+def _adoption(
+    store: Store, r: Remix, card: UpdateCard, met: list[Path], found: list[RulingRecord]
+) -> Change:
+    """What makes the remix match upstream's new version of the card's section. `met` is what
+    `_met` gives for the card, and `found` the `standing` rulings."""
+    if card.section.startswith(sections.FILE_PREFIX):
+        return _file_adoption(store, r, card, met, found)
+    return _heading_adoption(store, r, card, met)
 
 
 def _file_wording(data: bytes) -> str:
@@ -312,7 +348,9 @@ def _file(folder: Path, rel: str) -> tuple[bytes, bool]:
     return (folder / rel).read_bytes(), drift.executable(folder, rel)
 
 
-def _file_adoption(store: Store, r: Remix, card: UpdateCard, found: list[RulingRecord]) -> Change:
+def _file_adoption(
+    store: Store, r: Remix, card: UpdateCard, met: list[Path], found: list[RulingRecord]
+) -> Change:
     """Adopt takes what upstream changed in the file: its text, whether it can run, or both."""
     rel = label(card.section)
     path = _target(r, rel)
@@ -322,7 +360,6 @@ def _file_adoption(store: Store, r: Remix, card: UpdateCard, found: list[RulingR
             "Nothing was changed."
         )
     before = _state(path)
-    met = _met(store, r, card, found)
     mine = "" if before is None else _file_wording(before[0])
     said = {_file_wording(_file(v, rel)[0]) for v in met if (v / rel).is_file()}
     own = mine.strip() != "" and mine not in said
@@ -366,9 +403,7 @@ def _as_taken(
     return _file(then, rel) if then is not None and (then / rel).is_file() else None
 
 
-def _heading_adoption(
-    store: Store, r: Remix, card: UpdateCard, found: list[RulingRecord]
-) -> Change:
+def _heading_adoption(store: Store, r: Remix, card: UpdateCard, met: list[Path]) -> Change:
     """SKILL.md with the card's section as upstream has it now, or without it."""
     path = _target(r, SKILL_FILE)
     before = _state(path)
@@ -411,7 +446,7 @@ def _heading_adoption(
     ]
     said = {
         sections.wording(s.text)
-        for version in _met(store, r, card, found)
+        for version in met
         for s in sections.split(version)
         # Adopting a heading above it can give upstream's own section a new key, as an added one.
         if s.key == card.section or card.kind == "added"
@@ -445,7 +480,7 @@ def advance(ctx: Context, m: Manifest, store: Store, source: str) -> None:
     if p is None:
         raise _no_pending(source)
     cards = drift.compare_pending(ctx, m, store, p)[0]
-    found = all(m)
+    found = standing(ctx, m)
     waiting = [c for c in cards if ruling_for(found, c) is None]
     if waiting:
         listed = "".join(f"\n  {headline(c)}" for c in waiting)
