@@ -3,7 +3,7 @@
 ## Test convention
 
 pytest with uv (Python 3.12+), as approved on OLI-434 (Q1). The dev group is the default, so a
-plain `uv run` has pytest, ruff and pyright.
+plain `uv run` has pytest, hypothesis, ruff and pyright.
 
 - Tests live in `tests/`, shared fixtures in `tests/conftest.py`: `run_cli` calls `cli.main`
   in-process with a temporary `HOME` and captured output; `user_home` is that home;
@@ -99,17 +99,24 @@ text of the person's is lost without a word. The promises are the `Broken(...)` 
 `tests/fuzz/play.py`, and a history is plain data, so a failing one pastes into an issue.
 
 - `scripts/fuzz --minutes 10` plays for ten minutes on every core. Exit 0: nothing new. Exit 1:
-  something to file, written ready for an issue in `report.md`. Exit 2: the fuzzer itself failed,
-  so the run says nothing about compostskills.
+  something to file, written ready for an issue in `report.md`. Exit 2: the fuzzer failed, or did
+  too little to say, so the run says nothing about compostskills.
 - `scripts/fuzz --replay case.json` plays one case and prints each command and its output.
+- `scripts/fuzz --prove` puts the bugs in `tests/fuzz/planted.py` in, one at a time, and exits 2
+  when one goes unseen (a few minutes). **Run it after changing what the fuzzer makes, checks or
+  knows of**, and add a bug whenever something got past it. A quiet run from a fuzzer that can't see
+  proves nothing: the first version missed 13 bugs its review put in.
 - `tests/fuzz/cases/` keeps the smallest case of every failure found so far, with its issue. While
   `open` is true the case must break, and that failure isn't news. **When a fix makes
-  `tests/test_fuzz.py` fail, set `open` to false in that fix's pull request**: the case then has to
-  pass from there on.
-- `uv run pytest` replays the kept cases, plays a short fixed run, and puts OLI-643 (adopt replaced
-  the person's own text without a word) back in to show the fuzzer still catches it.
-- After changing what the fuzzer makes or checks, put a bug back in and see that it is caught. A
-  quiet run from a fuzzer that can't reach the code proves nothing.
+  `tests/test_fuzz.py` fail because a case no longer breaks, set its `open` to false in that fix's
+  pull request**: the case then has to pass from there on. One that breaks another way needs a look:
+  after a rename, save the new `signature`; otherwise it is a new failure.
+- A known failure hides any other with the same signature. When you add one, make its signature say
+  what is special about it (`_shape` in `play.py` does this for headings that are hard to tell
+  apart), so an ordinary skill failing the same check is still news.
+- `uv run pytest` replays the kept cases, plays a short fixed run, cuts `rule --replace` and
+  `install --replace` at every file they touch, and puts OLI-643 (adopt replaced the person's own
+  text without a word) back in to show the fuzzer still catches it.
 - A failure is often the fuzzer's own mistake. Reproduce it by hand before filing.
 - It can't see everything: it reads headings with compostskills' own parser, so a mistake in that
   parser looks right to it (OLI-674, a code block opening on a list item's line). `fit` isn't

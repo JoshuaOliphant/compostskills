@@ -3,21 +3,24 @@ and commands run through `cli.main` with the things that go wrong on a real one.
 
 A command can be stopped part way at any file it writes, moves or removes: by a full disk, by
 Ctrl-C, or killed outright (in a process of its own, so nothing cleans up). A second command can
-also run in the middle of the first. Python announces each of those file operations to an audit
-hook, so nothing in compostskills is replaced to get there.
+also run in the middle of the first. One that doesn't end by itself is stopped and reported.
+Python announces each of those file operations to an audit hook, so nothing in compostskills is
+replaced to get there.
 """
 
 import errno
 import hashlib
 import io
 import os
+import pickle
 import re
 import shutil
+import signal
 import sys
 import traceback
 from collections.abc import Callable, Mapping
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -30,6 +33,7 @@ Tree = dict[str, tuple[bytes, bool]]  # relative path to its bytes and whether i
 Fault = Literal["full", "stop", "kill"]
 REPO = "acme/skills"
 KILLED = 86  # the exit code of a process killed on purpose
+LIMIT = 20  # seconds a command may take; the slowest one here needs well under one
 
 # --- faults ---------------------------------------------------------------------------------
 
@@ -61,6 +65,15 @@ class Ran:
     err: str
     crash: str | None = None  # "<exception> in <module>.<function>", for an error nobody caught
     trace: str = ""
+    struck: bool = False  # the fault, or the command in the middle, really happened
+
+
+class _Hung(BaseException):
+    """Raised in a command that has run past `LIMIT`."""
+
+
+def _hung(*_: object) -> None:
+    raise _Hung
 
 
 def _where(error: BaseException) -> str:
@@ -141,23 +154,30 @@ class World:
         if fault is not None and fault[0] == "kill":
             return self._killed(list(argv), fault[1])
         seen = 0
+        hits: list[int] = []
 
         def strike(event: str, args: tuple[Any, ...]) -> None:
             nonlocal seen
             seen += 1
             if during is not None and seen == during[0]:
+                hits.append(seen)
                 with _quiet():
                     during[1]()
             if fault is None or seen < fault[1]:
                 return
             if fault[0] == "stop" and seen == fault[1]:
+                hits.append(seen)
                 raise KeyboardInterrupt
             if fault[0] == "full" and event in ("open", "os.mkdir"):
+                hits.append(seen)
+                _empties(event, args)
                 raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
 
-        return self._main(list(argv), strike if fault or during else None)
+        ran = self._main(list(argv), strike if fault or during else None)
+        return replace(ran, struck=bool(hits))
 
     def _killed(self, argv: list[str], at: int) -> Ran:
+        told, tell = os.pipe()
         child = os.fork()
         if child == 0:
             seen = 0
@@ -166,15 +186,20 @@ class World:
                 nonlocal seen
                 seen += 1
                 if seen == at:
-                    if event == "open" and args[2] & os.O_TRUNC and os.path.exists(args[0]):
-                        os.truncate(args[0], 0)  # emptied, and the new text never written
+                    _empties(event, args)
                     os._exit(KILLED)
 
-            with suppress(BaseException):
-                self._main(argv, strike)
-            os._exit(0)
-        code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
-        return Ran(argv, None, "", "", trace="killed" if code == KILLED else "finished")
+            try:
+                with os.fdopen(tell, "wb") as pipe:
+                    pickle.dump(self._main(argv, strike), pipe)
+            finally:
+                os._exit(0)
+        os.close(tell)
+        with os.fdopen(told, "rb") as pipe:
+            said = pipe.read()
+        if os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == KILLED:
+            return Ran(argv, None, "", "", trace="killed", struck=True)
+        return pickle.loads(said)  # it ended before it got that far, as any other
 
     def _main(self, argv: list[str], strike: Callable[[str, tuple[Any, ...]], None] | None) -> Ran:
         global _on_write, _root
@@ -185,17 +210,31 @@ class World:
             upstream.github_adapter = lambda ctx: self  # type: ignore[assignment,return-value]
         code: int | None = None
         crash, trace = None, ""
+        first = _root == ""  # not one running in the middle of another
         try:
+            if first:
+                signal.signal(signal.SIGALRM, _hung)
+                signal.setitimer(signal.ITIMER_REAL, LIMIT)
             _on_write, _root = strike, str(self.root)
             code = main(argv, env=self.env, stdout=out, stderr=err, stdin=io.StringIO())
         except KeyboardInterrupt:
             trace = "stopped"
+        except _Hung:
+            crash, trace = f"{argv[0]} never ended", traceback.format_exc()
         except Exception as error:
             crash, trace = _where(error), traceback.format_exc()
         finally:
+            if first:
+                signal.setitimer(signal.ITIMER_REAL, 0)
             _on_write, _root = before
             upstream.github_adapter = real
         return Ran(argv, code, _said(out), _said(err), crash, trace)
+
+
+def _empties(event: str, args: tuple[Any, ...]) -> None:
+    """A file opened to be written over is empty from then on, whatever happens next."""
+    if event == "open" and args[2] & os.O_TRUNC and os.path.exists(args[0]):
+        os.truncate(args[0], 0)
 
 
 class _quiet:
