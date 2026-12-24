@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.1 - 2026-12-24
+
+When upstream undoes a change and later makes it again, `status` now shows it as a new update card,
+and `advance` waits for your ruling. Before, the ruling you made the first time was reused without
+asking: the source moved on, your remix kept the old text, and `status` said it was up to date. A
+ruling still holds until you `advance` the source, however often you run `status`.
+
+If you already moved past such a change, this version doesn't bring it back. `lineage <remix>` lists
+the section as edited though you never edited it, and the section's next update card lets you adopt
+upstream's text.
+
+Rulings you made with an earlier version still hold. You may be asked once more about one if the
+skill had already gone back to the version you ruled on.
+
 ## 0.5.0 - 2026-12-24
 
 `rule <remix> <section> adopt` no longer replaces your own edits without saying so. When it would
