@@ -11,7 +11,7 @@ People bring in agent skills from many places, make their own versions, see what
 - **Section**: a part of a skill: the frontmatter, the text before the first heading, each heading with its text up to the next heading of any level, or any other file. Known by its heading path.
 - **Lineage**: which snapshot section each remix section came from, and whether it is unchanged, edited, the person's own, removed, or no longer in the remix (its heading was renamed, and the new heading keeps at least half of its text).
 - **Update card**: one upstream change that touches a section a remix came from.
-- **Ruling**: what the person or their agent decided about an update card: adopt, adapt or ignore.
+- **Ruling**: what the person or their agent decided about an update card: adopt, adapt or ignore. It holds until the source moves on.
 - **Pending version**: the upstream version the last status compared against; rulings and advance refer to it.
 - **Install**: writing a remix into a tool's skills folder, with a NOTICE and a marker file.
 - **Tool adapter**: finds installed skills and installs remixes for one agent tool (Claude Code first).

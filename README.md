@@ -175,8 +175,10 @@ checkout, run `uv run compostskills <command>`.
   and records the snapshot with the ruling. Text you took from upstream earlier isn't your own,
   and neither are line endings or blank lines at a section's end. In a file, adopt takes what
   upstream changed, its text or whether it can run, and leaves the other as you have it. Each
-  ruling is logged with its note, the date and both versions, and is never changed. A section is
-  named by its heading, or a file by its path (`file:<path>` when a heading has the same name).
+  ruling is logged with its note, the date and both versions, and is never changed. It answers
+  that change until the source moves on: if upstream later undoes the change and makes it again,
+  you are asked again. A section is named by its heading, or a file by its path (`file:<path>`
+  when a heading has the same name).
 - `compostskills advance <source>` moves a source on to the version status last compared
   against, once every card for it has a ruling; it lists the cards still waiting and refuses
   otherwise. Your remixes' lineage then follows that version, so the next status shows only

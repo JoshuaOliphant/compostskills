@@ -194,7 +194,8 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     reports = [drift.check_source(ctx, m, store, s) for s in found]
     if m.items(pending.TABLE) != before:
         m.save()  # a new pending version recorded, or one cleared
-    ruled = rulings.all(m)
+    # Read only for cards: with none, a bad record stays the one line of the source it stopped.
+    ruled = rulings.standing(ctx, m) if any(r.cards for r in reports) else []
     if args.json:
         for report in reports:
             if report.state == "unreachable":
