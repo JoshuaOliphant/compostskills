@@ -105,7 +105,7 @@ text of the person's is lost without a word. The promises are the `Broken(...)` 
 - `scripts/fuzz --prove` puts the bugs in `tests/fuzz/planted.py` in, one at a time, and exits 2
   when one goes unseen (a few minutes). **Run it after changing what the fuzzer makes, checks or
   knows of**, and add a bug whenever something got past it. A quiet run from a fuzzer that can't see
-  proves nothing: two reviews put in 15 bugs that it missed.
+  proves nothing: two reviews put in 16 bugs that it missed.
 - `tests/fuzz/cases/` keeps the smallest case of every failure found so far, with its issue. While
   `open` is true the case must break, and that failure isn't news. **When a fix makes
   `tests/test_fuzz.py` fail because a case no longer breaks, set its `open` to false in that fix's
@@ -121,6 +121,24 @@ text of the person's is lost without a word. The promises are the `Broken(...)` 
 - It can't see everything: it reads headings with compostskills' own parser, so a mistake in that
   parser looks right to it (OLI-674, a code block opening on a list item's line). `fit` isn't
   played.
+
+### The weekly run
+
+It works from a clone it can't push to. First put the titles of the open issues that start with
+`Fuzz: ` in a file, one on a line: they are filed, and their cases wait for the fix. Then run
+`scripts/fuzz --minutes 10 --known <file>`, then `scripts/fuzz --prove`.
+
+- **Both exit 0:** nothing to say.
+- **The first exits 1:** `report.md` has the news. For a new failure, play the case again, then do the
+  same steps by hand with the released version. File it only if compostskills is wrong, titled
+  `Fuzz: <signature>`, with the hand steps, what they printed, and the case as JSON. If an open issue
+  has the same cause, comment there instead. At most three new issues a run. A kept case that is
+  fixed, back, or breaks another way is a comment on its own issue.
+- **Either exits 2:** the fuzzer needs work, and the week says nothing about compostskills.
+- **The case goes in the repo with the fix:** save it in `tests/fuzz/cases/` as
+  `{"issue", "signature", "open", "case"}`.
+- **A possible security weakness** follows `SECURITY.md`: never a pull request, a commit or a GitHub
+  issue.
 
 ## Coverage
 
