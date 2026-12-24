@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0 - 2026-12-24
+
+`rule <remix> <section> adopt` no longer replaces your own edits without saying so. When it would
+replace or take out text you wrote, it stops, shows the lines that would go, and changes nothing.
+Add `--replace` to take upstream's version anyway: compostskills first keeps a snapshot of your
+remix as it was, and tells you where. Sections you haven't edited are adopted as before.
+
+If a script or an agent of yours adopts over edits, it now gets exit code 1 until it passes
+`--replace`.
+
+Adopting a changed file takes only what upstream changed: a file you made able to run stays that
+way, and your text stays when upstream changed only whether the file can run.
+
 ## 0.4.4 - 2026-12-21
 
 `status` counts the changed files that feed nothing of yours in one line instead of listing them;
