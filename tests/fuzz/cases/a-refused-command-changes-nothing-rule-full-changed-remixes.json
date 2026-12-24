@@ -1,0 +1,1 @@
+{"issue": "OLI-464", "signature": "a refused command changes nothing: rule, full changed remixes", "open": true, "case": {"skill": {"SKILL.md": [["---\n", "name: x\n", "---\n", "# S\n", "@\n"], false]}, "steps": [["edit", 0, [["add", "SKILL.md", 1, "@\n"]]], ["upstream", [["add", "SKILL.md", 2, "@\n"]]], ["status"], ["cut", "full", 3, ["rule", 0, "adopt", false]]]}}

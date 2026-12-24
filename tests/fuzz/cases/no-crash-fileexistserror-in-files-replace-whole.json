@@ -1,0 +1,1 @@
+{"issue": "OLI-464", "signature": "no crash: FileExistsError in files.replace_whole", "open": true, "case": {"skill": {"SKILL.md": [["---\n", "name: x\n", "---\n", "# S\n", "@\n"], false]}, "steps": [["edit", 0, [["file", "scripts", ["@\n"], false]]], ["upstream", [["file", "scripts/x.py", ["@\n"], false]]], ["status"], ["rule", 0, "adopt", false]]}}
