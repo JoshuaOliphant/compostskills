@@ -22,6 +22,10 @@ needs Python 3.12 or newer, and git 2.40 or newer to bring skills in from GitHub
 The [changelog](https://github.com/JoshuaOliphant/compostskills/blob/main/CHANGELOG.md) says what
 each release changed.
 
+Read a skill before you install it: compostskills never runs it, but your agent will follow it. The
+[security page](https://github.com/JoshuaOliphant/compostskills/blob/main/SECURITY.md) says what
+compostskills checks, what it doesn't, and how to report a problem.
+
 ## Quick start: you keep your own copy of a skill repo
 
 Say you copied a skill from a repo on GitHub some time ago and have been editing your copy since.

@@ -32,6 +32,11 @@ pytest with uv; gates and the smoke command in `docs/agents/testing.md`.
 
 None (local CLI). See `docs/agents/observability.md`.
 
+### Security
+
+What is trusted, which boundaries to keep and which defenses not to add: `SECURITY.md`. Read it
+before a change that touches fetched files, paths, `fit` or a release.
+
 ## Conventions
 
 - When you mention a Linear issue or PR number, add a few words on what it is for.
