@@ -1,0 +1,1 @@
+{"issue": "OLI-453", "signature": "two commands at once both count: remix", "open": true, "case": {"skill": {"SKILL.md": [["---\n", "name: x\n", "---\n", "# S\n", "@\n"], false]}, "steps": [["during", 1, ["remix"], ["install", 0, false]]]}}

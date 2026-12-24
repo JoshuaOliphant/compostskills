@@ -1,0 +1,1 @@
+{"issue": "OLI-463", "signature": "a refused command changes nothing: install, full changed installed", "open": true, "case": {"skill": {"SKILL.md": [["---\n", "name: x\n", "---\n", "# S\n", "@\n"], false]}, "steps": [["cut", "full", 11, ["install", 0, false]]]}}

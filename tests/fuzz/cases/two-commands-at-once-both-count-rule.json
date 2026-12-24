@@ -1,0 +1,1 @@
+{"issue": "OLI-453", "signature": "two commands at once both count: rule", "open": true, "case": {"skill": {"SKILL.md": [["---\n", "name: x\n", "---\n", "@\n"], false]}, "steps": [["edit", 0, [["add", "SKILL.md", 0, "@\n"]]], ["upstream", [["set", "SKILL.md", 1, "@\n"]]], ["status"], ["during", 1, ["rule", 0, "adopt", false], ["rule", 0, "adapt", false]]]}}

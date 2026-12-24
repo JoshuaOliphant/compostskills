@@ -1,0 +1,1 @@
+{"issue": "OLI-682", "signature": "no crash: UnicodeEncodeError in manifest.save", "open": true, "case": {"skill": {"SKILL.md": [["---\n", "name: x\n", "---\n", "# \udcff\n"], false]}, "steps": [["status"]]}}

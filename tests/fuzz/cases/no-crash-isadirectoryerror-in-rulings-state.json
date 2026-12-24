@@ -1,0 +1,1 @@
+{"issue": "OLI-464", "signature": "no crash: IsADirectoryError in rulings._state", "open": true, "case": {"skill": {"SKILL.md": [["---\n", "name: x\n", "---\n", "# S\n", "@\n"], false]}, "steps": [["edit", 0, [["file", "a.txt/b", ["@\n"], false]]], ["upstream", [["file", "a.txt", ["@\n"], false]]], ["status"], ["rule", 0, "adopt", false]]}}

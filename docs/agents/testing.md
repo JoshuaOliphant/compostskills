@@ -90,6 +90,31 @@ show an unchanged and an added section, status shows no card for the changed sec
 | remix and lineage | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills remix <skill> --as <name>`, edit `<tmp>/remixes/<name>/SKILL.md`, then `uv run compostskills lineage <name>` | each section listed as unchanged, edited, yours, removed from your remix, or no longer in your remix |
 | fit | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills fit <remix> --project <folder with .compostskills/tasks.toml>` | the preview (arms, tasks kept and left out, code in the skill, run count, ceiling), a question (`--yes` skips it), then one progress line per run on stderr and the fit report: passes per task, cost and time per arm, each verdict against no skill, the remix against upstream, with `--sections` each section taken out against the whole skill, the skill files the agent opened, and where the full report is kept (`fits/` under the compostskills folder; `lineage <remix>` then ends with the last fit test). A real run spends money: point `PATH` at `tests/fixtures/fit/fake_claude` (with `FAKE_FIT_PLAN` and `FAKE_FIT_LOG`) to drive it for free |
 
+## Fuzzing
+
+`scripts/fuzz` makes up histories (upstream changes, a person's edits, rulings, installs, a full
+disk or a kill part way, a second command in the middle of the first), plays each through the real
+CLI in a temporary home, and after every command checks what compostskills promises. Above all: no
+text of the person's is lost without a word. The promises are the `Broken(...)` lines in
+`tests/fuzz/play.py`, and a history is plain data, so a failing one pastes into an issue.
+
+- `scripts/fuzz --minutes 10` plays for ten minutes on every core. Exit 0: nothing new. Exit 1:
+  something to file, written ready for an issue in `report.md`. Exit 2: the fuzzer itself failed,
+  so the run says nothing about compostskills.
+- `scripts/fuzz --replay case.json` plays one case and prints each command and its output.
+- `tests/fuzz/cases/` keeps the smallest case of every failure found so far, with its issue. While
+  `open` is true the case must break, and that failure isn't news. **When a fix makes
+  `tests/test_fuzz.py` fail, set `open` to false in that fix's pull request**: the case then has to
+  pass from there on.
+- `uv run pytest` replays the kept cases, plays a short fixed run, and puts OLI-643 (adopt replaced
+  the person's own text without a word) back in to show the fuzzer still catches it.
+- After changing what the fuzzer makes or checks, put a bug back in and see that it is caught. A
+  quiet run from a fuzzer that can't reach the code proves nothing.
+- A failure is often the fuzzer's own mistake. Reproduce it by hand before filing.
+- It can't see everything: it reads headings with compostskills' own parser, so a mistake in that
+  parser looks right to it (OLI-674, a code block opening on a list item's line). `fit` isn't
+  played.
+
 ## Coverage
 
 Threshold: 100% line and branch coverage, enforced by `fail_under = 100` in `pyproject.toml`. It is
