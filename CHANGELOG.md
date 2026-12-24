@@ -4,8 +4,8 @@
 
 `rule <remix> <section> adopt` no longer replaces your own edits without saying so. When it would
 replace or take out text you wrote, it stops, shows the lines that would go, and changes nothing.
-Add `--replace` to take upstream's version anyway: compostskills keeps a snapshot of your remix as
-it was first, and tells you where. Sections you haven't edited are adopted as before.
+Add `--replace` to take upstream's version anyway: compostskills first keeps a snapshot of your
+remix as it was, and tells you where. Sections you haven't edited are adopted as before.
 
 If a script or an agent of yours adopts over edits, it now gets exit code 1 until it passes
 `--replace`.
