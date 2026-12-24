@@ -1,6 +1,6 @@
 """Play random cases for a while and report the promises that broke, each by its smallest case.
 
-    scripts/fuzz [--minutes 10] [--workers N] [--seed N] [--out FOLDER]
+    scripts/fuzz [--minutes 10] [--workers N] [--seed N] [--out FOLDER] [--known FILE]
     scripts/fuzz --replay CASE.json
     scripts/fuzz --prove
 
@@ -155,7 +155,7 @@ def one_round(
 
 def work(args: argparse.Namespace) -> int:
     tally = Tally()
-    known = {k.signature for k in kept() if k.open}
+    known = {k.signature for k in kept() if k.open} | _filed(args.known)
     until = time.monotonic() + args.minutes * 60
     number = args.seed
     while time.monotonic() < until and len(tally.errors) < 3:
@@ -223,12 +223,19 @@ def _slug(signature: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", signature.casefold()).strip("-")[:80]
 
 
+def _filed(known: Path | None) -> set[str]:
+    """The names in a `--known` file, with or without the "Fuzz: " their issues' titles have."""
+    lines = known.read_text().splitlines() if known else []
+    return {line.strip().removeprefix("Fuzz: ") for line in lines} - {""}
+
+
 def _workers(args: argparse.Namespace) -> list[dict[str, Any]]:
     """Every worker's tally. The last one reads its upstream with git, as a real run does."""
     started = [
         subprocess.Popen(
             [sys.executable, "-m", "tests.fuzz.run", "--worker"]
             + ["--minutes", str(args.minutes), "--seed", str(args.seed + n * 1_000_000)]
+            + (["--known", str(args.known.resolve())] if args.known else [])
             + (["--git"] if n == args.workers - 1 and n else []),
             cwd=ROOT,
             stdout=subprocess.PIPE,
@@ -276,7 +283,8 @@ def report(args: argparse.Namespace) -> dict[str, Any]:
             ):
                 smallest[signature] = case
     did = sum((Counter(t.get("did", {})) for t in tallies), Counter())
-    issues = {k.signature: k.issue for k in kept() if k.open}
+    issues = dict.fromkeys(_filed(args.known), "filed")
+    issues |= {k.signature: k.issue for k in kept() if k.open}
     seen: Counter[str] = Counter()
     for t in tallies:
         seen.update({s: n for s, n in t.get("known", {}).items() if s in issues})
@@ -366,6 +374,9 @@ def _main(argv: list[str] | None) -> int:
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 2)
     parser.add_argument("--seed", type=int, help="default: today's date, so each day's differs")
     parser.add_argument("--out", type=Path, help="where the report goes (default: a new folder)")
+    parser.add_argument(
+        "--known", type=Path, metavar="FILE", help="failures filed already, one name on a line"
+    )
     parser.add_argument("--replay", type=Path, metavar="CASE.json", help="play one saved case")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--git", action="store_true", help=argparse.SUPPRESS)

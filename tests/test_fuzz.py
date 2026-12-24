@@ -89,10 +89,10 @@ Ends = Callable[..., tuple[int, str]]
 def ends(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Ends:
     """The exit code and report.md of a run whose one worker says `said`, with `cases` kept."""
 
-    def end(said: dict[str, Any], *cases: Kept) -> tuple[int, str]:
+    def end(said: dict[str, Any], *cases: Kept, known: Path | None = None) -> tuple[int, str]:
         monkeypatch.setattr(run, "_workers", lambda args: [said])
         monkeypatch.setattr(run, "kept", lambda: list(cases))
-        code = main(["--out", str(tmp_path)])
+        code = main(["--out", str(tmp_path), *(["--known", str(known)] if known else [])])
         report = tmp_path / "report.md"
         return code, report.read_text() if report.exists() else ""
 
@@ -106,6 +106,16 @@ def test_a_known_failure_is_counted_and_is_not_news(ends: Ends) -> None:
 
     assert code == 0
     assert f"## Known, still open\n\n- {k.issue}: {k.signature} (3 times)" in report
+
+
+def test_a_failure_filed_but_not_kept_yet_is_not_news(ends: Ends, tmp_path: Path) -> None:
+    filed = tmp_path / "filed.txt"
+    filed.write_text("Fuzz: no crash: here\n")
+
+    code, report = ends(ENOUGH | {"known": {"no crash: here": 2}}, known=filed)
+
+    assert code == 0
+    assert "- filed: no crash: here (2 times)" in report
 
 
 def test_a_new_failure_is_news_with_its_case(ends: Ends) -> None:
