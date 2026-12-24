@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Play random cases against compostskills for a while: see tests/fuzz/run.py.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# Exit 1 means a finding, so a fuzzer that can't even start has to say 2.
+if ! uv run --quiet python -c "import tests.fuzz.run"; then
+  echo "The fuzzer could not start, so this run says nothing about compostskills." >&2
+  exit 2
+fi
+exec uv run --quiet python -m tests.fuzz.run "$@"

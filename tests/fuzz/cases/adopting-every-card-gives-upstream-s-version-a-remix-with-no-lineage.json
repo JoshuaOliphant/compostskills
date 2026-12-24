@@ -1,0 +1,1 @@
+{"issue": "OLI-683", "signature": "adopting every card gives upstream's version: a remix with no lineage", "open": true, "case": {"skill": {"SKILL.md": [[], false]}, "steps": [["upstream", [["add", "SKILL.md", 0, "---\n"]]]]}}

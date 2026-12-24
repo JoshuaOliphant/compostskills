@@ -1,0 +1,1 @@
+{"issue": "OLI-453", "signature": "no crash: OSError in remixes._place", "open": true, "case": {"skill": {"SKILL.md": [["---\n", "name: x\n", "---\n", "# S\n", "@\n"], false]}, "steps": [["during", 1, ["remix"], ["remix"]]]}}

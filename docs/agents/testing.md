@@ -3,7 +3,7 @@
 ## Test convention
 
 pytest with uv (Python 3.12+), as approved on OLI-434 (Q1). The dev group is the default, so a
-plain `uv run` has pytest, ruff and pyright.
+plain `uv run` has pytest, hypothesis, ruff and pyright.
 
 - Tests live in `tests/`, shared fixtures in `tests/conftest.py`: `run_cli` calls `cli.main`
   in-process with a temporary `HOME` and captured output; `user_home` is that home;
@@ -89,6 +89,56 @@ show an unchanged and an added section, status shows no card for the changed sec
 | install | `HOME=<tmp> COMPOSTSKILLS_HOME=<tmp> uv run compostskills install <remix> --tool claude-code [--project <folder>] [--replace]` | the remix's files in `<home or project>/.claude/skills/<remix>` with a NOTICE naming each source and its license and a `.compostskills.json` marker; a folder compostskills didn't install, or one changed since, refused unless `--replace`, which keeps it as a snapshot first |
 | remix and lineage | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills remix <skill> --as <name>`, edit `<tmp>/remixes/<name>/SKILL.md`, then `uv run compostskills lineage <name>` | each section listed as unchanged, edited, yours, removed from your remix, or no longer in your remix |
 | fit | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills fit <remix> --project <folder with .compostskills/tasks.toml>` | the preview (arms, tasks kept and left out, code in the skill, run count, ceiling), a question (`--yes` skips it), then one progress line per run on stderr and the fit report: passes per task, cost and time per arm, each verdict against no skill, the remix against upstream, with `--sections` each section taken out against the whole skill, the skill files the agent opened, and where the full report is kept (`fits/` under the compostskills folder; `lineage <remix>` then ends with the last fit test). A real run spends money: point `PATH` at `tests/fixtures/fit/fake_claude` (with `FAKE_FIT_PLAN` and `FAKE_FIT_LOG`) to drive it for free |
+
+## Fuzzing
+
+`scripts/fuzz` makes up histories (upstream changes, a person's edits, rulings, installs, a full
+disk or a kill part way, a second command in the middle of the first), plays each through the real
+CLI in a temporary home, and after every command checks what compostskills promises. Above all: no
+text of the person's is lost without a word. The promises are the `Broken(...)` lines in
+`tests/fuzz/play.py`, and a history is plain data, so a failing one pastes into an issue.
+
+- `scripts/fuzz --minutes 10` plays for ten minutes on every core. Exit 0: nothing new. Exit 1:
+  something to file, written ready for an issue in `report.md`. Exit 2: the fuzzer failed, or did
+  too little to say, so the run says nothing about compostskills.
+- `scripts/fuzz --replay case.json` plays one case and prints each command and its output.
+- `scripts/fuzz --prove` puts the bugs in `tests/fuzz/planted.py` in, one at a time, and exits 2
+  when one goes unseen (a few minutes). **Run it after changing what the fuzzer makes, checks or
+  knows of**, and add a bug whenever something got past it. A quiet run from a fuzzer that can't see
+  proves nothing: two reviews put in 16 bugs that it missed.
+- `tests/fuzz/cases/` keeps the smallest case of every failure found so far, with its issue. While
+  `open` is true the case must break, and that failure isn't news. **When a fix makes
+  `tests/test_fuzz.py` fail because a case no longer breaks, set its `open` to false in that fix's
+  pull request**: the case then has to pass from there on. One that breaks another way needs a look:
+  after a rename, save the new `signature`; otherwise it is a new failure.
+- A known failure hides any other with the same signature. When you add one, make its signature say
+  what is special about it (`_shape` in `play.py` does this for headings that are hard to tell
+  apart), so an ordinary skill failing the same check is still news.
+- `uv run pytest` replays the kept cases, plays a short fixed run, cuts `rule --replace` and
+  `install --replace` at every file they touch, and puts OLI-643 (adopt replaced the person's own
+  text without a word) back in to show the fuzzer still catches it.
+- A failure is often the fuzzer's own mistake. Reproduce it by hand before filing.
+- It can't see everything: it reads headings with compostskills' own parser, so a mistake in that
+  parser looks right to it (OLI-674, a code block opening on a list item's line). `fit` isn't
+  played.
+
+### The weekly run
+
+It works from a clone it can't push to. First put the titles of the open issues that start with
+`Fuzz: ` in a file, one on a line: they are filed, and their cases wait for the fix. Then run
+`scripts/fuzz --minutes 10 --known <file>`, then `scripts/fuzz --prove`.
+
+- **Both exit 0:** nothing to say.
+- **The first exits 1:** `report.md` has the news. For a new failure, play the case again, then do the
+  same steps by hand with the released version. File it only if compostskills is wrong, titled
+  `Fuzz: <signature>`, with the hand steps, what they printed, and the case as JSON. If an open issue
+  has the same cause, comment there instead. At most three new issues a run. A kept case that is
+  fixed, back, or breaks another way is a comment on its own issue.
+- **Either exits 2:** the fuzzer needs work, and the week says nothing about compostskills.
+- **The case goes in the repo with the fix:** save it in `tests/fuzz/cases/` as
+  `{"issue", "signature", "open", "case"}`.
+- **A possible security weakness** follows `SECURITY.md`: never a pull request, a commit or a GitHub
+  issue.
 
 ## Coverage
 

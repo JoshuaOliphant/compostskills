@@ -1,0 +1,1 @@
+{"issue": "OLI-682", "signature": "no crash: UnicodeEncodeError in lineage.run", "open": true, "case": {"skill": {"SKILL.md": [["---\n", "name: x\n", "---\n", "@\n"], false]}, "steps": [["edit", 0, [["add", "SKILL.md", 0, "@\n"], ["add", "SKILL.md", 0, "# \udcff\n"]]]]}}

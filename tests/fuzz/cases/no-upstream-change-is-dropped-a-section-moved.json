@@ -1,0 +1,1 @@
+{"issue": "OLI-685", "signature": "no upstream change is dropped: a section moved", "open": true, "case": {"skill": {"SKILL.md": [["---\n", "name: x\n", "---\n", "# S\n", "# T\n"], false]}, "steps": [["upstream", [["file", "SKILL.md", ["---\n", "name: x\n", "---\n", "# T\n", "# S\n"], false]]]]}}
