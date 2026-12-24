@@ -10,7 +10,7 @@ from dataclasses import replace
 from typing import Any, NoReturn
 
 from compostskills import drift, files, manifest, remixes, rulings, sections, store
-from compostskills.commands import install, lineage, remix, status
+from compostskills.commands import add, install, lineage, remix, status
 from compostskills.errors import OK, Refusal
 from compostskills.sections import Section
 from compostskills.tools import claude_code
@@ -198,6 +198,14 @@ def adopt_always_stops() -> None:
     rulings._heading_adoption = adoption
 
 
+@_plant
+def one_ruling_for_good() -> None:
+    """A section ruled on once counts as ruled whatever upstream changes later."""
+    rulings.ruling_for = lambda found, card: next(
+        (r for r in found if (r.remix, r.section) == (card.remix, card.section)), None
+    )
+
+
 # --- commands that stopped working ------------------------------------------------------------
 
 
@@ -231,3 +239,17 @@ def remix_not_recorded() -> None:
         return OK
 
     remix.run = run
+
+
+@_plant
+def link_refuses() -> None:
+    """Add can bring in a repo's skills, but never a copy the person already has."""
+    real = add.run
+    add.run = lambda args, ctx: (_refuse if args.link else real)(args, ctx)
+
+
+@_plant
+def replace_ignored() -> None:
+    """Adopt stops at the person's text even when told to replace it."""
+    real = rulings.rule
+    rulings.rule = lambda *a, replace_mine=False, **k: real(*a, **k)

@@ -39,7 +39,16 @@ ROOT = Path(__file__).parents[2]
 KEPT = Path(__file__).parent / "cases"
 # A run that never did one of these says nothing about it.
 MUST_DO = (
-    *("to the end", "status", "lineage", "install", "ruled adopt", "ruled adapt", "advance"),
+    *(
+        "to the end",
+        "status",
+        "lineage",
+        "link",
+        "install",
+        "ruled adopt",
+        "ruled adapt",
+        "advance",
+    ),
     *("cut (full)", "cut (stop)", "cut (kill)", "two at once"),
 )
 PROVE = 180  # seconds to see a planted bug; most take a few

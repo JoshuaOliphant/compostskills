@@ -105,7 +105,7 @@ text of the person's is lost without a word. The promises are the `Broken(...)` 
 - `scripts/fuzz --prove` puts the bugs in `tests/fuzz/planted.py` in, one at a time, and exits 2
   when one goes unseen (a few minutes). **Run it after changing what the fuzzer makes, checks or
   knows of**, and add a bug whenever something got past it. A quiet run from a fuzzer that can't see
-  proves nothing: the first version missed 13 bugs its review put in.
+  proves nothing: two reviews put in 15 bugs that it missed.
 - `tests/fuzz/cases/` keeps the smallest case of every failure found so far, with its issue. While
   `open` is true the case must break, and that failure isn't news. **When a fix makes
   `tests/test_fuzz.py` fail because a case no longer breaks, set its `open` to false in that fix's

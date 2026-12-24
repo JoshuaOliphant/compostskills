@@ -92,6 +92,7 @@ class Player:
     untouched: dict[str, bool] = field(default_factory=dict)  # remixes only adopt has changed
     ruled: set[tuple[str, str, str]] = field(default_factory=set)  # since the source last moved on
     in_order: bool = True  # every card of this version was ruled in the order status lists them
+    went_back: bool = False  # upstream has been at one version twice
     moved_again: bool = False  # upstream moved between a ruling and the advance after it
     words: int = 0
     adrift: set[bytes] = field(default_factory=set)  # by-hand words only a hidden folder holds
@@ -242,7 +243,14 @@ class Player:
             return theirs or any(p.split("/")[0] in own for p in before.remixes.get(name, {}))
         if kind == "remix":
             return SKILL not in self.held
-        return kind in ("rule", "advance", "add")
+        if kind == "add":  # a skill has to have a SKILL.md
+            return "--from" in argv and not (Path(argv[2]) / SKILL).is_file()
+        if kind == "rule" and "--replace" in argv:  # the way on that adopt itself names
+            remix, section, ruling = argv[-3:]
+            # A heading that is gone may have been renamed, and that is theirs to sort out.
+            there = section in _all_keyed(before.remixes[remix])
+            return ruling == "adopt" and not there
+        return kind in ("rule", "advance")
 
     def _keeps_text(self, where: str, before: Photo, after: Photo, *, killed: bool) -> None:
         kept = words_in(*after.remixes.values(), *after.snapshots.values())
@@ -321,6 +329,7 @@ class Player:
 
     def do_back(self, which: int) -> None:
         self.world.go_back(which)
+        self.went_back = True
         self.note(f"upstream went back to version {self.world.now}")
 
     def _remix(self, which: int) -> str | None:
@@ -389,7 +398,8 @@ class Player:
         self.cards = [c for c in source["cards"] if c["ruling"] is None]
         for c in source["cards"]:
             if c["ruling"] is not None and _card(c) not in self.ruled:
-                raise Broken("every change gets a ruling of its own", "status", f"ruled: {c}")
+                where = "status, upstream went back" if self.went_back else "status"
+                raise Broken("every change gets a ruling of its own", where, f"ruled: {c}")
         self.in_order = self.in_order or len(self.cards) == len(source["cards"])
         if source["state"] == "changed":
             self._shows_every_change(source)
@@ -772,7 +782,13 @@ def _shape(trees: list[Tree]) -> str:
     if len(tops) > 1 or any(re.search(rb"```|~~~|---|\r", r) for r in rest):
         return "odd text"
     keys = [k for t in trees for k, _ in _keyed(t, SKILL)]
-    if any(" > " in k or re.search(r" #\d+$", k) for k in keys):
+    levels = {
+        sections.level(part)
+        for text in texts
+        for part in sections.split_text(text.decode("utf-8", "surrogateescape"))
+        if sections.is_heading(part.key)
+    }  # of two levels, one can come to sit under another as cards are adopted
+    if len(levels) > 1 or any(re.search(r" #\d+$", k) for k in keys):
         return "headings nested or repeated"
     if len({"intro" in dict(_keyed(t, SKILL)) for t in trees}) > 1:
         return "opening text comes or goes"
