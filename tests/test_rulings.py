@@ -1060,14 +1060,15 @@ def test_a_ruling_holds_until_the_source_moves_on(
     assert status(run)[0].startswith("acme/skills: up to date")
 
 
-def without_rounds(home: Path) -> None:
+def without_rounds(home: Path, *, moves: bool = False) -> None:
     """The manifest as 0.5.0 and earlier saved it: no ruling says which round it was made in, and
-    no source how often it moved on."""
+    no source how often it moved on, unless `moves`: then a later version has moved it on too."""
     m = manifest(home)
-    m.replace(
-        sources.TABLE,
-        [{k: v for k, v in i.items() if k != "moves"} for i in m.items(sources.TABLE)],
-    )
+    if not moves:
+        m.replace(
+            sources.TABLE,
+            [{k: v for k, v in i.items() if k != "moves"} for i in m.items(sources.TABLE)],
+        )
     m.replace(
         rulings.TABLE,
         [{k: v for k, v in i.items() if k != "round"} for i in m.items(rulings.TABLE)],
@@ -1110,8 +1111,9 @@ def test_a_ruling_saved_by_an_earlier_version_ends_at_the_first_move_on(
     assert cards(status(run)) == [STEPS_CARD]
 
 
+@pytest.mark.parametrize("moves", [False, True], ids=["upgraded", "both-in-use"])
 def test_a_file_adopted_with_an_earlier_version_takes_upstreams_next_one_whole(
-    run: RunCli, repo: Path, home: Path, remixed: Path
+    run: RunCli, repo: Path, home: Path, remixed: Path, moves: bool
 ) -> None:  # OLI-672: the skill has been back, so the adopt can't answer a card, but the file is
     # still upstream's, not the person's
     for steps in ("Do it twice.", "Do it."):
@@ -1122,7 +1124,7 @@ def test_a_file_adopted_with_an_earlier_version_takes_upstreams_next_one_whole(
     commit(repo, {"skills/x/notes.txt": "two\n"})
     status(run)
     rule(run, "myx", "notes.txt", "adopt")
-    without_rounds(home)
+    without_rounds(home, moves=moves)
     commit(repo, {"skills/x/notes.txt": "plain\n"}, executable=RUN)
     status(run)
 
@@ -1191,8 +1193,9 @@ def test_a_reused_ruling_an_earlier_version_left_is_asked_about_again(
     ok(run, "advance", "acme/skills")
 
 
+@pytest.mark.parametrize("upgraded", [False, True], ids=["this-version", "upgraded"])
 def test_a_run_setting_kept_from_an_earlier_round_stays(
-    run: RunCli, repo: Path, remixed: Path
+    run: RunCli, repo: Path, home: Path, remixed: Path, upgraded: bool
 ) -> None:  # OLI-672: the file adopted before the last move on isn't where it stands now
     theirs, mine = repo / "skills/x/notes.txt", remixed / "notes.txt"
     for text, mode, ruling in [
@@ -1205,6 +1208,8 @@ def test_a_run_setting_kept_from_an_earlier_round_stays(
         status(run)
         rule(run, "myx", "notes.txt", ruling)
         ok(run, "advance", "acme/skills")
+        if upgraded:
+            without_rounds(home)
 
     assert (mine.read_text(), mine.stat().st_mode & 0o777) == ("two\n", 0o755)
 

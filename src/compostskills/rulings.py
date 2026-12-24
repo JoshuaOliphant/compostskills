@@ -14,6 +14,7 @@ import stat
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
+from itertools import takewhile
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -95,32 +96,45 @@ def _versions(m: Manifest, r: Remix) -> list[SnapshotId]:
 
 def _round(m: Manifest, r: Remix) -> int:
     """A number that grows each time `r`'s source moves on, so unlike a snapshot or an upstream
-    version it never comes back. The skill's versions count too, because compostskills 0.5.0 and
-    before, run on the same manifest, moves a source on without adding to its `moves`."""
+    version it never comes back. The skill's versions count too: compostskills 0.5.0 or before, on
+    the same manifest, adds nothing to `moves` but does record a version when the skill moved."""
     return sources.get(m, r.source).moves + len(_versions(m, r))
 
 
-def standing(ctx: Context, m: Manifest, *, unsure: bool = False) -> list[RulingRecord]:
+def standing(ctx: Context, m: Manifest) -> list[RulingRecord]:
     """The rulings made since their remix's source last moved on: the ones that can still answer
     a card.
 
     One saved before rulings had a round is from an earlier one once the source has counted a
     move. Until then it stands unless the skill has been back to the version it was made on, when
-    nothing says which time it was for: it is left out, so the person is asked once more, unless
-    `unsure`.
+    nothing says which time it was for: the person is then asked once more.
     """
+    recorded = {s.name: s.moves for s in sources.all(m)}
     now = {
-        r.name: (_round(m, r), sources.get(m, r.source).moves, _versions(m, r))
+        r.name: (_round(m, r), recorded[r.source], _versions(m, r))
         for r in remixes.all(m, ctx.home)
+        if r.source in recorded
     }
 
     def stands(x: RulingRecord) -> bool:
         current, moves, versions = now[x.remix]
         if x.round is not None:
             return x.round == current
-        return moves == 0 and (unsure or versions.count(x.old_snapshot) == 1)
+        return moves == 0 and versions.count(x.old_snapshot) == 1
 
     return [x for x in all(m) if x.remix in now and stands(x)]
+
+
+def _latest(m: Manifest, r: Remix, card: UpdateCard) -> list[RulingRecord]:
+    """`r`'s rulings, newest first, back to the first one that is surely from before its source
+    last moved on. Unlike `standing`, it keeps one that may be from either side."""
+    now = (None, _round(m, r))
+    return list(
+        takewhile(
+            lambda x: x.old_snapshot == card.old_snapshot and x.round in now,
+            (x for x in reversed(all(m)) if x.remix == r.name),
+        )
+    )
 
 
 def ruling_for(found: list[RulingRecord], card: UpdateCard) -> RulingRecord | None:
@@ -206,7 +220,7 @@ def rule(
         raise Refusal(f"No update card for '{section}' in remix '{remix}'. Its open cards:{listed}")
     card = waiting[0]  # keys are unique in a snapshot, and a key beats a file's label
     change = (
-        _adoption(store, r, card, _met(store, r, card, all(m)), standing(ctx, m, unsure=True))
+        _adoption(store, r, card, _met(store, r, card, all(m)), _latest(m, r, card))
         if ruling == "adopt"
         else None
     )
@@ -345,12 +359,12 @@ def _replaced(card: UpdateCard, mine: str, after: str, now_runs: bool | None = N
 
 
 def _adoption(
-    store: Store, r: Remix, card: UpdateCard, met: list[Path], found: list[RulingRecord]
+    store: Store, r: Remix, card: UpdateCard, met: list[Path], latest: list[RulingRecord]
 ) -> Change:
-    """What makes the remix match upstream's new version of the card's section. `met` is what
-    `_met` gives for the card, and `found` the rulings that may be `standing`."""
+    """What makes the remix match upstream's new version of the card's section. `met` and `latest`
+    are what `_met` and `_latest` give for the card."""
     if card.section.startswith(sections.FILE_PREFIX):
-        return _file_adoption(store, r, card, met, found)
+        return _file_adoption(store, r, card, met, latest)
     return _heading_adoption(store, r, card, met)
 
 
@@ -366,7 +380,7 @@ def _file(folder: Path, rel: str) -> tuple[bytes, bool]:
 
 
 def _file_adoption(
-    store: Store, r: Remix, card: UpdateCard, met: list[Path], found: list[RulingRecord]
+    store: Store, r: Remix, card: UpdateCard, met: list[Path], latest: list[RulingRecord]
 ) -> Change:
     """Adopt takes what upstream changed in the file: its text, whether it can run, or both."""
     rel = label(card.section)
@@ -386,7 +400,7 @@ def _file_adoption(
     if before is None:
         return Change(path, None, (data, 0o755 if runs else 0o644), None)
     now, my_runs = _file(r.folder, rel)
-    untouched = _as_taken(store, r, card, found) == (now, my_runs)
+    untouched = _as_taken(store, r, card, latest) == (now, my_runs)
     if card.kind == "changed" and not untouched:  # what upstream left alone stays as it is
         old, ran = _file(store.get(card.old_snapshot, r.skill), rel)
         if old == data:
@@ -402,19 +416,14 @@ def _file_adoption(
 
 
 def _as_taken(
-    store: Store, r: Remix, card: UpdateCard, found: list[RulingRecord]
+    store: Store, r: Remix, card: UpdateCard, latest: list[RulingRecord]
 ) -> tuple[bytes, bool] | None:
     """The card's file as upstream had it when the person last adopted or adapted it, if the source
     hasn't moved on since. A remix that holds just that took it from there."""
     rel = label(card.section)
-    earlier = [
-        x.new_snapshot
-        for x in found
-        if x.ruling != "ignore"
-        and (x.remix, x.section, x.old_snapshot) == (r.name, card.section, card.old_snapshot)
-    ]
+    taken = [x.new_snapshot for x in latest if x.ruling != "ignore" and x.section == card.section]
     try:
-        then = store.get(earlier[-1], r.skill) if earlier else None
+        then = store.get(taken[0], r.skill) if taken else None
     except DamagedSnapshot:
         return None
     return _file(then, rel) if then is not None and (then / rel).is_file() else None
