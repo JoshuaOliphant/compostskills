@@ -19,12 +19,16 @@ class Source:
     version: str | None
     license: str
     copyright: str | None
+    moves: int = 0  # how many times `advance` has moved it on, which only ever grows
 
 
 def _from(m: Manifest, item: dict) -> Source:
     kind = field(m, TABLE, item, "kind")
     if kind not in KINDS:
         raise Refusal(f"The manifest {m.path} has a source of unknown kind '{kind}'.")
+    moves = item.get("moves", 0)
+    if not isinstance(moves, int):
+        raise Refusal(f"The manifest {m.path} has a source whose 'moves' is not a whole number.")
     return Source(
         name=field(m, TABLE, item, "name"),
         kind=kind,
@@ -32,6 +36,7 @@ def _from(m: Manifest, item: dict) -> Source:
         version=item.get("version"),
         license=item.get("license", "unknown"),
         copyright=item.get("copyright"),
+        moves=moves,
     )
 
 
@@ -56,12 +61,15 @@ def add(m: Manifest, s: Source) -> None:
     m.append(TABLE, asdict(s))
 
 
-def set_version(m: Manifest, name: str, version: str) -> None:
-    """Record that source `name` is now at `version`."""
+def move_on(m: Manifest, name: str, version: str) -> None:
+    """Record that source `name` has moved on to `version`."""
+    moves = get(m, name).moves + 1
     m.replace(
         TABLE,
         [
-            item | {"version": version} if field(m, TABLE, item, "name") == name else item
+            item | {"version": version, "moves": moves}
+            if field(m, TABLE, item, "name") == name
+            else item
             for item in m.items(TABLE)
         ],
     )

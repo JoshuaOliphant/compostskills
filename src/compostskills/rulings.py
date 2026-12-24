@@ -2,7 +2,7 @@
 
 Each ruling is a `[[compostskills.ruling]]` record, appended and never changed. A card is open
 until a ruling names its remix, section, kind and both snapshots, and that ruling holds only until
-the skill moves on: upstream can undo a change and make it again, and the second time is a new
+the source moves on: upstream can undo a change and make it again, and the second time is a new
 card between the same two snapshots. Cards are never stored: they are worked out again from the
 source's pending version (`drift.compare_pending`) whenever they are needed. Adopt changes the
 remix folder; adapt and ignore leave it to the person. Adopt stops before it replaces text of the
@@ -51,8 +51,7 @@ class RulingRecord:
     old_snapshot: SnapshotId
     new_snapshot: SnapshotId
     kept: SnapshotId | None = None  # the remix as it was, when adopt replaced the person's own text
-    # How many versions of the skill the source had been at. Unlike a snapshot or an upstream
-    # version, a count never comes back. None on a ruling saved by 0.5.0 or before.
+    # `_round` when it was made; None on a ruling saved by 0.5.0 or before.
     round: int | None = None
 
 
@@ -94,20 +93,34 @@ def _versions(m: Manifest, r: Remix) -> list[SnapshotId]:
     return [x.id for x in snapshots.for_source(m, r.source) if x.skill == r.skill]
 
 
-def standing(ctx: Context, m: Manifest) -> list[RulingRecord]:
-    """The rulings made since their remix's skill last moved on: the ones that can still answer
+def _round(m: Manifest, r: Remix) -> int:
+    """A number that grows each time `r`'s source moves on, so unlike a snapshot or an upstream
+    version it never comes back. The skill's versions count too, because compostskills 0.5.0 and
+    before, run on the same manifest, moves a source on without adding to its `moves`."""
+    return sources.get(m, r.source).moves + len(_versions(m, r))
+
+
+def standing(ctx: Context, m: Manifest, *, unsure: bool = False) -> list[RulingRecord]:
+    """The rulings made since their remix's source last moved on: the ones that can still answer
     a card.
 
-    One saved before rulings had a round stands unless the skill has been back to the version it
-    was made on, when nothing says which time it was for. The person is then asked once more.
+    One saved before rulings had a round is from an earlier one once the source has counted a
+    move. Until then it stands unless the skill has been back to the version it was made on, when
+    nothing says which time it was for: it is left out, so the person is asked once more, unless
+    `unsure`.
     """
-    versions = {r.name: _versions(m, r) for r in remixes.all(m, ctx.home)}
-    return [
-        x
-        for x in all(m)
-        if (been := versions.get(x.remix)) is not None
-        and (been.count(x.old_snapshot) == 1 if x.round is None else x.round == len(been))
-    ]
+    now = {
+        r.name: (_round(m, r), sources.get(m, r.source).moves, _versions(m, r))
+        for r in remixes.all(m, ctx.home)
+    }
+
+    def stands(x: RulingRecord) -> bool:
+        current, moves, versions = now[x.remix]
+        if x.round is not None:
+            return x.round == current
+        return moves == 0 and (unsure or versions.count(x.old_snapshot) == 1)
+
+    return [x for x in all(m) if x.remix in now and stands(x)]
 
 
 def ruling_for(found: list[RulingRecord], card: UpdateCard) -> RulingRecord | None:
@@ -180,7 +193,7 @@ def rule(
     matched = [c for c in mine if c.section == section] or [
         c for c in mine if label(c.section) == section
     ]
-    adopt, found = ruling == "adopt", standing(ctx, m)
+    found = standing(ctx, m)
     waiting = [c for c in matched if ruling_for(found, c) is None]
     if matched and not waiting:
         raise Refusal(
@@ -192,7 +205,11 @@ def rule(
         listed = "".join(f"\n  {headline(c)}" for c in left) or " none."
         raise Refusal(f"No update card for '{section}' in remix '{remix}'. Its open cards:{listed}")
     card = waiting[0]  # keys are unique in a snapshot, and a key beats a file's label
-    change = _adoption(store, r, card, _met(store, r, card, all(m)), found) if adopt else None
+    change = (
+        _adoption(store, r, card, _met(store, r, card, all(m)), standing(ctx, m, unsure=True))
+        if ruling == "adopt"
+        else None
+    )
     replaces = change is not None and change.replaces is not None
     if change is not None and replaces and not replace_mine:
         raise _would_replace(r, card, change)
@@ -207,7 +224,7 @@ def rule(
         old_snapshot=card.old_snapshot,
         new_snapshot=card.new_snapshot,
         kept=kept,
-        round=len(_versions(m, r)),
+        round=_round(m, r),
     )
     m.append(TABLE, asdict(record))  # in memory only: a failure below leaves nothing saved
     if change is None:
@@ -331,7 +348,7 @@ def _adoption(
     store: Store, r: Remix, card: UpdateCard, met: list[Path], found: list[RulingRecord]
 ) -> Change:
     """What makes the remix match upstream's new version of the card's section. `met` is what
-    `_met` gives for the card, and `found` the `standing` rulings."""
+    `_met` gives for the card, and `found` the rulings that may be `standing`."""
     if card.section.startswith(sections.FILE_PREFIX):
         return _file_adoption(store, r, card, met, found)
     return _heading_adoption(store, r, card, met)
@@ -506,7 +523,7 @@ def advance(ctx: Context, m: Manifest, store: Store, source: str) -> None:
     for r in remixes.all(m, ctx.home):
         if r.source == source:
             remixes.save(m, replace(r, origins=_moved(store, r, p, taken)))
-    sources.set_version(m, src.name, p.version)
+    sources.move_on(m, src.name, p.version)
     pending.clear(m, source)
 
 

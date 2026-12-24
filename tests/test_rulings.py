@@ -10,7 +10,7 @@ import pytest
 
 from compostskills import lineage, pending, remixes, rulings, snapshots, sources
 from compostskills.context import Context
-from compostskills.errors import OK, REFUSED, Refusal
+from compostskills.errors import OK, PARTIAL, REFUSED, Refusal
 from compostskills.manifest import Manifest
 from compostskills.store import Store
 from tests.conftest import RunCli, tree_state
@@ -990,6 +990,27 @@ def test_a_change_upstream_undoes_and_makes_again_is_asked_about_again(
     assert [r.ruling for r in rulings.all(manifest(home))] == [ruling, ruling, "adopt"]
 
 
+@pytest.mark.parametrize("ruling", ["adopt", "adapt", "ignore"])
+@pytest.mark.parametrize("gone", [False, True], ids=["undone", "skill-gone"])
+def test_a_ruling_ends_when_the_source_moves_on_past_an_undone_change(
+    run: RunCli, repo: Path, gone: bool, ruling: str
+) -> None:  # OLI-672: the skill is back where the ruling was made, with nothing to card or record
+    files = ["SKILL.md", "run.sh", "notes.txt"]
+    held = {f"skills/x/{f}": (repo / "skills/x" / f).read_text() for f in files}
+    commit(repo, skill_x("Do it twice."))
+    status(run)
+    rule(run, "myx", "Steps", ruling)
+    commit(repo, dict.fromkeys(held) if gone else held)
+    assert cards(status(run)) == []
+    ok(run, "advance", "acme/skills")
+    commit(repo, held | skill_x("Do it twice."), executable={"skills/x/run.sh"})
+
+    assert cards(status(run)) == [STEPS_CARD]
+    refused(run, "advance", "acme/skills")
+    rule(run, "myx", "Steps", ruling)
+    ok(run, "advance", "acme/skills")
+
+
 def test_a_ruling_from_before_is_not_reused_for_the_change_after_next(
     run: RunCli, repo: Path, remixed: Path
 ) -> None:  # OLI-672, with no move on: adopting the second change took the first one out again
@@ -1040,8 +1061,13 @@ def test_a_ruling_holds_until_the_source_moves_on(
 
 
 def without_rounds(home: Path) -> None:
-    """The manifest as 0.5.0 and earlier saved it: no ruling says which round it was made in."""
+    """The manifest as 0.5.0 and earlier saved it: no ruling says which round it was made in, and
+    no source how often it moved on."""
     m = manifest(home)
+    m.replace(
+        sources.TABLE,
+        [{k: v for k, v in i.items() if k != "moves"} for i in m.items(sources.TABLE)],
+    )
     m.replace(
         rulings.TABLE,
         [{k: v for k, v in i.items() if k != "round"} for i in m.items(rulings.TABLE)],
@@ -1067,6 +1093,86 @@ def test_a_ruling_saved_by_an_earlier_version_still_holds(
     ]
     rule(run, "myx", "Notes", "ignore")
     ok(run, "advance", "acme/skills")
+
+
+def test_a_ruling_saved_by_an_earlier_version_ends_at_the_first_move_on(
+    run: RunCli, repo: Path, home: Path
+) -> None:  # OLI-672
+    commit(repo, skill_x("Do it twice."))
+    status(run)
+    rule(run, "myx", "Steps", "ignore")
+    without_rounds(home)
+    commit(repo, skill_x("Do it."))
+    status(run)
+    ok(run, "advance", "acme/skills")
+    commit(repo, skill_x("Do it twice."))
+
+    assert cards(status(run)) == [STEPS_CARD]
+
+
+def test_a_file_adopted_with_an_earlier_version_takes_upstreams_next_one_whole(
+    run: RunCli, repo: Path, home: Path, remixed: Path
+) -> None:  # OLI-672: the skill has been back, so the adopt can't answer a card, but the file is
+    # still upstream's, not the person's
+    for steps in ("Do it twice.", "Do it."):
+        commit(repo, skill_x(steps))
+        status(run)
+        rule(run, "myx", "Steps", "ignore")
+        ok(run, "advance", "acme/skills")
+    commit(repo, {"skills/x/notes.txt": "two\n"})
+    status(run)
+    rule(run, "myx", "notes.txt", "adopt")
+    without_rounds(home)
+    commit(repo, {"skills/x/notes.txt": "plain\n"}, executable=RUN)
+    status(run)
+
+    rule(run, "myx", "notes.txt", "adopt")
+
+    notes = remixed / "notes.txt"
+    assert (notes.read_text(), notes.stat().st_mode & 0o777) == ("plain\n", 0o755)
+
+
+def test_a_ruling_ends_when_an_earlier_version_moved_the_source_on(
+    run: RunCli, repo: Path, home: Path
+) -> None:  # OLI-672: 0.5.0 on the same manifest keeps `round` but adds nothing to `moves`
+    for steps in ("Do it twice.", "Do it."):
+        commit(repo, skill_x(steps))
+        status(run)
+        rule(run, "myx", "Steps", "ignore")
+        ok(run, "advance", "acme/skills")
+        m = manifest(home)
+        m.replace(sources.TABLE, [i | {"moves": 0} for i in m.items(sources.TABLE)])
+        m.save()
+    commit(repo, skill_x("Do it twice."))
+
+    assert cards(status(run)) == [STEPS_CARD]
+
+
+@pytest.mark.parametrize("moved", [False, True], ids=["nothing-new", "upstream-moved"])
+def test_status_still_reports_when_a_remix_record_is_bad(
+    run: RunCli, repo: Path, home: Path, moved: bool
+) -> None:
+    if moved:
+        commit(repo, skill_x("Do it twice."))
+    m = manifest(home)
+    items = m.items(remixes.TABLE)
+    items[1]["lineage"][0]["snapshot"] = "nope"
+    m.replace(remixes.TABLE, items)
+    m.save()
+
+    result = run("status")
+
+    assert result.code == (PARTIAL if moved else OK)
+    assert "no upstream to watch" in result.out
+    assert ("bad snapshot id" in result.err) is moved
+
+
+def test_a_source_whose_moves_are_no_number_is_refused(run: RunCli, repo: Path, home: Path) -> None:
+    m = manifest(home)
+    m.replace(sources.TABLE, [i | {"moves": "two"} for i in m.items(sources.TABLE)])
+    m.save()
+
+    assert "has a source whose 'moves' is not a whole number" in refused(run, "status")
 
 
 def test_a_reused_ruling_an_earlier_version_left_is_asked_about_again(
