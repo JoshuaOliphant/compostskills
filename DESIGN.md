@@ -61,8 +61,8 @@ components:
 
 A pressed plant is mounted on a sheet with its collection label, and later botanists add slips
 beside it without touching the plant. That is what compostskills does with a skill, so the website
-and the repo cover are drawn as one herbarium sheet. `website/styles.css` holds the tokens and
-`scripts/cover.py` draws the plant.
+and the repo cover are drawn as one herbarium sheet. `website/styles.css` holds the tokens,
+`scripts/cover.py` draws the cover's plant, and `src/compostskills/fern.py` draws a skill's own.
 
 ## Colors
 
@@ -89,6 +89,10 @@ slips and the sheet. Slips sit a degree or two off square.
 - **Frond:** the mark at small sizes, always with one violet leaflet. The specimen at large sizes,
   a sword fern. On the cover it has three violet leaflets; on the website it has one half violet
   and one violet, to match the skill mounted beside it. Never recolor the leaflets for decoration.
+- **A skill's own fern:** the same plant, a sword fern, drawn by `compostskills fern` from that
+  skill's sections. Its colors say only whose words each part holds. A leaflet with the person's
+  words carries spores, one row when half is theirs and two when all of it is, so it reads without
+  color. The cover, the mark and the website keep their leaflets as they are.
 - **Leaflet:** the key to the frond's colors, in the lineage section, on each row of lineage output,
   and beside the parts of the mounted skill that are the person's.
 - **Slip:** real or example output, never marketing copy.
@@ -107,4 +111,4 @@ slips and the sheet. Slips sit a degree or two off square.
 - Do keep the cover's words the same as the page's headline.
 - Do write a sentence with the words from `CONTEXT.md`, and no git words. "Why not fork it?" is the one
   exception: it answers a question the reader asks in git's words.
-- Don't add a second plant, a photo, or an icon set. The fern is the only picture.
+- Don't add a second plant, a photo, or an icon set. The fern is the only picture, a skill's own included.

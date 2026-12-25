@@ -36,6 +36,12 @@ out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet comp
 echo "$out"
 grep -q "  Steps: from smoke-skill, unchanged" <<<"$out" || { echo "smoke: lineage did not follow Steps" >&2; exit 1; }
 grep -q "  Mine: yours" <<<"$out" || { echo "smoke: lineage did not show the added section" >&2; exit 1; }
+# draw it: a picture an XML parser reads, with a leaflet for each section and the words to match
+out=$(HOME="$home" COMPOSTSKILLS_HOME="$home/.compostskills" uv run --quiet compostskills fern smoke-mine)
+echo "$out"
+grep -q "^3 sections: 2 came with smoke-skill, 1 is yours.$" <<<"$out" || { echo "smoke: fern did not say whose sections they are" >&2; exit 1; }
+python3 -c 'import sys, xml.etree.ElementTree as t; sys.exit("Mine: yours" not in [e.text for e in t.parse(sys.argv[1]).iter("{http://www.w3.org/2000/svg}title")])' \
+  "$home/.compostskills/ferns/smoke-mine.svg" || { echo "smoke: fern did not draw the added section" >&2; exit 1; }
 # link an edited loose copy of smoke-remote to where it came from
 mkdir -p "$home/loose/smoke-remote"
 cp "$upstream/skills/smoke-remote/SKILL.md" "$home/loose/smoke-remote/SKILL.md"

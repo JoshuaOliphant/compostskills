@@ -84,12 +84,20 @@ compostskills works on its copy in `~/.compostskills/remixes/`, not on your orig
 the remix there, and `install` writes it where your agent reads it. Your original folder is left
 as it was.
 
+## Your remix as a fern
+
+`compostskills fern tdd` draws your remix as a pressed fern, a leaflet for each section: olive for
+the words that came with the skill, violet for yours, half of each where you changed one. Draw it
+again as you work on the skill, and the fern grows with it.
+
+<img src="https://raw.githubusercontent.com/JoshuaOliphant/compostskills/main/docs/fern.svg" width="480" alt="A small sword fern on a pale sheet. Six leaflets on its tall frond are olive, one is half violet, and the one at the tip is violet. Two smaller, paler fronds grow from the same root.">
+
 ## Which commands need Claude Code
 
 Most of compostskills only reads and writes its own folder, so it works with any agent:
 
-- **Any agent:** `add`, `remix`, `lineage`, `status`, `rule`, `advance`, and `install --to
-  <folder>`.
+- **Any agent:** `add`, `remix`, `lineage`, `fern`, `status`, `rule`, `advance`, and `install
+  --to <folder>`.
 - **Claude Code only:** `scan` (lists the skills Claude Code can see, including its plugins),
   `install --tool claude-code`, and `fit` (runs each trial through Claude Code).
 
@@ -149,6 +157,15 @@ checkout, run `uv run compostskills <command>`.
   last fit test's date, the upstream snapshot it tested, and each verdict. `--json` prints one
   JSON document: the remix, its skill and source, each section's status, origin, upstream section and snapshot,
   and the last fit test or null.
+- `compostskills fern <remix>` draws a remix as a fern, saves it as `ferns/<remix>.svg` in place of
+  the last one, and prints where, then how many sections and files are whose. SKILL.md is the
+  tallest frond, with a leaflet for each section from base to tip, longer for more text. Each folder
+  of other files is a smaller frond, and files in no folder share one. A bare stub is a part of the
+  original that is gone. Leaflets with words of yours carry spores: one row where you changed
+  upstream's, two where all of it is yours. The color says who wrote the words, so it can
+  differ from `lineage`, which says what each section is compared with: text you adopted from
+  upstream is olive at once. Everything is drawn from the skill and the versions of it compostskills has
+  kept, so the picture changes only when one of those does. Open it in any browser; rest the pointer on a leaflet to read its name.
 - `compostskills status [--all] [--json]` checks every source's upstream. For each section a remix took that
   changed upstream since the version you brought in, it shows an update card: upstream's change,
   whether you edited that section, and "Adds or changes code" naming any changed file that can
@@ -259,7 +276,7 @@ checkout, run `uv run compostskills <command>`.
 
 Everything compostskills keeps lives in `~/.compostskills`, or in the folder `COMPOSTSKILLS_HOME`
 names: snapshots in `snapshots/`, downloaded repos in `cache/upstream/`, remixes in `remixes/`,
-fit reports in `fits/`, and each source, the snapshots taken from it, each remix's lineage, each install and each fit test in `pile.toml`, under its
+ferns in `ferns/`, fit reports in `fits/`, and each source, the snapshots taken from it, each remix's lineage, each install and each fit test in `pile.toml`, under its
 `[compostskills]` table. Anything else in `pile.toml` (compost's own settings) is left as it was.
 
 `compostskills --manifest <path> <command>` uses another `pile.toml`, such as compost's own,

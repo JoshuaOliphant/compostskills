@@ -1,0 +1,206 @@
+"""Whose words each part of a remix holds, checked against the versions of its skill that were kept.
+
+This is not `lineage`: a lineage status says what a section is tracked against, so upstream's
+changes are never dropped. Here the question is who wrote what the section says now. An adopted
+change is upstream's words at once, and so is a section whose parent heading was renamed.
+
+An original is a part of the skill as upstream had it, known by its name, with its text at each
+kept version. Each original answers for one part of the remix at most.
+"""
+
+import heapq
+from collections import Counter
+from dataclasses import dataclass, field
+
+from compostskills import lineage, pending, rulings, sections, snapshots
+from compostskills.fern import Part, frond_of
+from compostskills.manifest import Manifest
+from compostskills.remixes import Remix
+from compostskills.sections import Section, is_file, wording
+from compostskills.store import SnapshotId, Store
+
+# An original with fewer words than this is known under another name only by where it sits: any
+# text at all keeps half of a few words.
+FEW_WORDS = 8
+# How many times a word of one text may meet the same word in the other before lining them up takes
+# longer than a person would wait. Two long pages meet some hundred thousand times.
+TOO_MANY_MEETINGS = 2_000_000
+
+
+@dataclass
+class _Matches:
+    """Which original each part of the remix came from."""
+
+    original: dict[str, str] = field(default_factory=dict)  # a part's name to its original's
+    part: dict[str, str] = field(default_factory=dict)  # and back
+
+    def add(self, part: str, original: str) -> None:
+        self.original[part] = original
+        self.part[original] = part
+
+
+def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
+    """Every part of `r` in the order `lineage` lists them, and each part of the version it
+    follows that is gone from it, after the one it used to follow."""
+    now = lineage.read(r)
+    kept = _kept_versions(m, store, r)
+    versions = list(kept.values())
+    found = _Matches()
+    theirs = _same_text(now, versions, found)
+    originals = {s.key for version in versions for s in version}
+    for s in now:
+        if s.key not in theirs and s.key in originals and s.key not in found.part:
+            found.add(s.key, s.key)
+    _under_another_name([s for s in now if s.key not in theirs], now, versions, found)
+
+    places = _places(versions[0])
+
+    def place(key: str, original: str | None) -> int | None:
+        if original is None or frond_of(original) != frond_of(key):
+            return None
+        return places.get(original)
+
+    # by whether they are files, and the part each comes after
+    gone: dict[tuple[bool, str | None], list[Part]] = {}
+    for o in r.origins:
+        if o.source_key not in found.part:
+            order = [s.key for s in kept[o.snapshot]]
+            before = _nearest(order[: order.index(o.source_key)][::-1], found, o.source_key)
+            stub = Part(o.source_key, "gone", 0, o.source_key, place(o.source_key, o.source_key))
+            gone.setdefault((is_file(o.source_key), before), []).append(stub)
+
+    result: list[Part] = []
+    for files in (False, True):
+        result += gone.get((files, None), [])
+        for s in (s for s in now if is_file(s.key) == files):
+            original = found.original.get(s.key)
+            whose = "upstream" if s.key in theirs else "yours" if original is None else "changed"
+            size = len(wording(s.text))
+            result.append(Part(s.key, whose, size, original, place(s.key, original)))
+            result += gone.get((files, s.key), [])
+    return result
+
+
+def _kept_versions(m: Manifest, store: Store, r: Remix) -> dict[SnapshotId, list[Section]]:
+    """The skill at every version kept, oldest first: those recorded for its source, the one
+    waiting since the last `status`, and those the remix or its rulings name. The copy a ruling
+    kept of the remix is left out: its words are the person's."""
+    ids = {x.id: r.skill for x in snapshots.for_source(m, r.source) if x.skill == r.skill}
+    ids |= {o.snapshot: o.skill for o in r.origins if o.snapshot not in ids}
+    waiting = pending.get(m, r.source)
+    if waiting is not None and r.skill in waiting.snapshots:
+        ids.setdefault(waiting.snapshots[r.skill], r.skill)
+    for ruling in rulings.all(m):
+        if ruling.remix == r.name:
+            ids.setdefault(ruling.old_snapshot, r.skill)
+            ids.setdefault(ruling.new_snapshot, r.skill)
+    return {sid: sections.split(store.get(sid, skill)) for sid, skill in ids.items()}
+
+
+def _places(oldest: list[Section]) -> dict[str, int]:
+    """Each part's number on its own frond."""
+    places: dict[str, int] = {}
+    on_frond: Counter[str | None] = Counter()
+    for s in oldest:
+        places[s.key] = on_frond[frond_of(s.key)]
+        on_frond[frond_of(s.key)] += 1
+    return places
+
+
+def _same_text(now: list[Section], versions: list[list[Section]], found: _Matches) -> set[str]:
+    """The parts that say what a part of some kept version says, wherever they sit now."""
+    saying: dict[str, dict[str, None]] = {}
+    for s in (s for version in versions for s in version):
+        saying.setdefault(wording(s.text), {})[s.key] = None
+    theirs = {s.key: saying[text] for s in now if (text := wording(s.text)) in saying}
+    for key, originals in theirs.items():  # one still under its own name is that one
+        if key in originals:
+            found.add(key, key)
+    for key, originals in theirs.items():
+        if key not in found.original:
+            free = next((o for o in originals if o not in found.part), None)
+            if free is not None:  # none: the person repeats a part that is there already
+                found.add(key, free)
+    return set(theirs)
+
+
+def _under_another_name(
+    changed: list[Section], now: list[Section], versions: list[list[Section]], found: _Matches
+) -> None:
+    """Match each part that keeps at least half the words of an original under another name, the
+    closest first."""
+    new = {s.key: _Text(s) for s in changed if s.key not in found.original}
+    where = {s.key: i for i, s in enumerate(now)}
+    settled = _Matches(dict(found.original), dict(found.part))
+    # Lining up two texts word by word is slow, so it waits until a pair is the closest left going
+    # by the words they share in any order, which is never less than what is kept in order.
+    close: list[tuple[float, int, int, bool, str, str, _Text]] = []
+    for version in versions:
+        order = [s.key for s in version]
+        for i, original in enumerate(version):
+            if original.key in found.part:
+                continue
+            gone = _Text(original)
+            for key, mine in new.items():
+                if is_file(key) != is_file(original.key):
+                    continue
+                if gone.total < FEW_WORDS and not _sits_where(
+                    key, original.key, order, i, where, settled
+                ):
+                    continue
+                if (share := gone.share_in(mine)) >= lineage.RENAME_KEPT:
+                    close.append((-share, where[key], i, False, key, original.key, gone))
+    heapq.heapify(close)
+    while close:
+        share, at, i, in_order, part, original, gone = heapq.heappop(close)
+        if part in found.original or original in found.part or -share < lineage.RENAME_KEPT:
+            continue
+        if in_order:
+            found.add(part, original)
+        else:
+            share = -gone.share_kept_by(new[part])
+            heapq.heappush(close, (share, at, i, True, part, original, gone))
+
+
+class _Text:
+    """A part's words, as it is known by them under another name: a heading's without its heading
+    line, and none for a file that isn't text."""
+
+    def __init__(self, s: Section) -> None:
+        heading = sections.is_heading(s.key)
+        self.text = lineage.body(s.text) if heading else s.text if sections.is_text(s.text) else ""
+        self.words = Counter(lineage.words(self.text))
+        self.total = self.words.total()
+
+    def share_in(self, other: "_Text") -> float:
+        """How much of its words `other` has, in any order."""
+        return (self.words & other.words).total() / self.total if self.total else 1.0
+
+    def share_kept_by(self, other: "_Text") -> float:
+        """How much of its words `other` keeps in order, or has at all when the two are too
+        long and too repetitive (a table of numbers) to line up."""
+        meetings = sum(n * other.words[word] for word, n in self.words.items())
+        if meetings > TOO_MANY_MEETINGS:
+            return self.share_in(other)
+        return lineage.share_kept(self.text, other.text)
+
+
+def _sits_where(
+    key: str, original: str, order: list[str], i: int, where: dict[str, int], settled: _Matches
+) -> bool:
+    """Whether heading `key` sits between the parts that heading `original` sat between."""
+    if not (sections.is_heading(key) and sections.is_heading(original)):
+        return False
+    before = _nearest(order[:i][::-1], settled, original)
+    after = _nearest(order[i + 1 :], settled, original)
+    ends = sorted(
+        [-1 if before is None else where[before], len(where) if after is None else where[after]]
+    )
+    return ends[0] < where[key] < ends[1]
+
+
+def _nearest(originals: list[str], found: _Matches, like: str) -> str | None:
+    """The part that the first of `originals` still on the fern is now, of the same kind as
+    `like`: a file, or a part of SKILL.md."""
+    here = (found.part[o] for o in originals if o in found.part)
+    return next((key for key in here if is_file(key) == is_file(like)), None)

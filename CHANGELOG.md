@@ -1,5 +1,12 @@
 # Changelog
 
+## Not released yet
+
+`fern <remix>` draws your remix as a pressed fern and saves it as a picture. Each section is a
+leaflet: olive for the words that came with the skill, violet for yours, half of each where you
+changed one. Each folder of files is a smaller frond. Draw it again after you change the skill, and
+the fern has changed with it. No other command's output is different.
+
 ## 0.5.1 - 2026-12-24
 
 When upstream undoes a change and later makes it again, `status` now shows it as a new update card,

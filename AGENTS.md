@@ -47,14 +47,15 @@ before a change that touches fetched files, paths, `fit` or a release.
 
 Bump `version` in `pyproject.toml` and add its entry to `CHANGELOG.md` in a PR, newest first, under
 `## <version> - YYYY-MM-DD` (the UTC day it goes out, as PyPI dates it). The tests fail on a version
-with no dated entry. Write the entry for the people who use compostskills: it is also the text of
-the version's GitHub release. Merging the PR is the release: on every push to main,
-`.github/workflows/release.yml` runs `scripts/release-check`, and when that version isn't on PyPI
-yet it runs the CI gates, publishes through trusted publishing (the `pypi` environment; the repo
-holds no PyPI token), tags the commit `v<version>`, and gives the tag a GitHub release with that
-entry (`scripts/github-release`). A push whose version is already on PyPI publishes nothing. Nobody
-pushes tags by hand: if the Tag job fails after a publish, re-run that failed job from the Actions
-page, since later pushes skip it.
+with no dated entry. A change merged ahead of its release waits under `## Not released yet` at the
+top, and the release PR turns that into the version's entry. Write the entry for the people who use
+compostskills: it is also the text of the version's GitHub release. Merging the PR is the release:
+on every push to main, `.github/workflows/release.yml` runs `scripts/release-check`, and when that
+version isn't on PyPI yet it runs the CI gates, publishes through trusted publishing (the `pypi`
+environment; the repo holds no PyPI token), tags the commit `v<version>`, and gives the tag a GitHub
+release with that entry (`scripts/github-release`). A push whose version is already on PyPI
+publishes nothing. Nobody pushes tags by hand: if the Tag job fails after a publish, re-run that
+failed job from the Actions page, since later pushes skip it.
 
 ## Website
 

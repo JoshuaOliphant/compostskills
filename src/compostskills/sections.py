@@ -41,6 +41,11 @@ def is_heading(key: str) -> bool:
     return key not in (FRONTMATTER, INTRO) and not key.startswith(FILE_PREFIX)
 
 
+def is_file(key: str) -> bool:
+    """Whether `key` names a file other than SKILL.md."""
+    return key.startswith(FILE_PREFIX)
+
+
 def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()
 
