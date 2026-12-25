@@ -90,14 +90,11 @@ def classify(r: Remix, store: Store) -> list[Entry]:
             return "no_longer", True
         return "removed", True
 
-    def is_file(key: str) -> bool:
-        return key.startswith(sections.FILE_PREFIX)
-
     trailing: dict[tuple[bool, str | None], list[Entry]] = {}
     for i, key in enumerate(order):
         if key not in where:
-            kind = is_file(key)
-            kin = [k for k in order[:i][::-1] if is_file(k) == kind]
+            kind = sections.is_file(key)
+            kin = [k for k in order[:i][::-1] if sections.is_file(k) == kind]
             status, replaced = gone_status(i)
             entry = Entry(key, status, origins[key], replaced)
             trailing.setdefault((kind, survivor(kin)), []).append(entry)
@@ -105,13 +102,13 @@ def classify(r: Remix, store: Store) -> list[Entry]:
     entries: list[Entry] = []
     for kind in (False, True):
         entries += trailing.get((kind, None), [])
-        for s in (s for s in current if is_file(s.key) == kind):
+        for s in (s for s in current if sections.is_file(s.key) == kind):
             origin = origins.get(s.key)
             if origin is None:
                 entries.append(Entry(s.key, "yours", None))
             else:
                 same = sections.text_hash(s.text) == origin.text_hash or (
-                    not is_file(s.key)
+                    not sections.is_file(s.key)
                     and (was := origin_text(origin)) is not None
                     and sections.same_but_blank_lines_at_end(s.text, was)
                 )

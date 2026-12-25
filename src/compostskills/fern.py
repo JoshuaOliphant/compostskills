@@ -9,11 +9,12 @@ parts always draw the same fern. This module reads no files and knows no command
 import hashlib
 import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 from xml.sax.saxutils import escape
 
-from compostskills.sections import FILE_PREFIX
+from compostskills.sections import FILE_PREFIX, is_file
 
 Whose = Literal["upstream", "changed", "yours", "gone"]
 
@@ -23,15 +24,15 @@ Point = tuple[float, float]
 BOARD, INK = "#f6f6f1", "#1d261d"
 FROND, FROND_DEEP, DRY = "#5d7343", "#3a4f30", "#8a8f52"
 STAMP, STAMP_DEEP = "#5b3f87", "#452f69"
-STALK = "#506244"
+STALK = "#50542f"
 
 # Every fern has the same sheet, root and scale, so two pictures can be laid side by side.
-WIDTH, HEIGHT = 800, 700
+WIDTH, HEIGHT = 720, 690
 ROOT: Point = (WIDTH / 2, HEIGHT - 48)
 MAIN_SCALE, SIDE_SCALE = 560.0, 365.0
 
 # How far fronds lean from upright, in degrees, by the order they grow in.
-_LEANS = (38, 57, 48, 64)
+_LEANS = (38, 57, 48, 66)
 _STUB_ROOM = 0.22  # of the stalk a leaflet takes
 
 
@@ -42,10 +43,6 @@ class Part:
     size: int  # how many characters of text it has
     original: str | None = None  # the name upstream had for it
     place: int | None = None  # its number on its frond when the skill was first brought in
-
-
-def is_file(key: str) -> bool:
-    return key.startswith(FILE_PREFIX)
 
 
 def frond_of(key: str) -> str | None:
@@ -71,19 +68,25 @@ def draw(name: str, skill: str, said: str, parts: list[Part]) -> str:
 
     height = _stalk_length(MAIN_SCALE, _count(main))
     natural = [_stalk_length(SIDE_SCALE, _count(ps)) for _, ps in grown]
-    lengths = [min(n, max(height * 0.8, 120)) for n in natural]
-    height = max([height, *(n * 1.1 for n in lengths)])  # SKILL.md's frond is always the tallest
+    lengths = [
+        min(n, max(height * 0.8, 120 + 0.8 * _count(ps)))
+        for n, (_, ps) in zip(natural, grown, strict=True)
+    ]
+    height = max([height, *(n * 0.85 for n in lengths)])  # SKILL.md's is always the tallest
 
+    leans = _leans(len(grown), _count(main))
+    # The two in front are nearer in tone, so a leaflet can be told from one of the frond behind.
+    paleness = [0.14 if i < 2 else 0.24 for i in range(len(grown))]
     first = 1 if _traits(skill)[0] < 0.5 else -1
     shrub = "".join(
         f'<g data-frond="{_text(folder or "")}">'
-        + _frond(ps, (skill, folder or ""), lean * first, SIDE_SCALE, length, side=True)
+        + _frond(ps, (skill, folder or ""), lean * first, SIDE_SCALE, length, pale)
         + "</g>"
-        for (folder, ps), length, lean in reversed(
-            list(zip(grown, lengths, _leans(len(grown), _count(main)), strict=True))
+        for (folder, ps), length, lean, pale in reversed(
+            list(zip(grown, lengths, leans, paleness, strict=True))
         )
     )
-    tall = _frond(main, (skill,), 0, MAIN_SCALE, height, side=False)
+    tall = _frond(main, (skill,), 0, MAIN_SCALE, height)
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" role="img">'
         f"<title>{_text(name)}</title><desc>{_text(said)}</desc>"
@@ -102,12 +105,12 @@ def _count(parts: list[Part]) -> int:
 def _leans(fronds: int, leaflets: int) -> list[float]:
     """Each frond's lean, to either side by turns; a short plant's lie a little lower, clear of
     its only tall frond."""
-    low = 9 if leaflets < 9 else 0
+    low = 9 if leaflets < 9 and fronds <= 6 else 0
     if fronds <= 2 * len(_LEANS):
         leans = [float(_LEANS[i // 2]) for i in range(fronds)]
     else:  # more folders than a sword fern has room for: share the room out evenly
         leans = [36 + 32 * (i // 2) / ((fronds - 1) // 2) for i in range(fronds)]
-    return [min(a + low, 66) * (1 if i % 2 else -1) for i, a in enumerate(leans)]
+    return [(a + low) * (1 if i % 2 else -1) for i, a in enumerate(leans)]
 
 
 # The plant
@@ -115,7 +118,7 @@ def _leans(fronds: int, leaflets: int) -> list[float]:
 
 def _stalk_length(scale: float, leaflets: int) -> float:
     """Long quickly at first, then ever slower, so 1 part and 60 parts both make a fern."""
-    return scale * (0.12 + 0.88 * (1 - math.exp(-leaflets / 14.5)))
+    return scale * (0.2 + 0.8 * (1 - math.exp(-leaflets / 20)))
 
 
 @dataclass(frozen=True)
@@ -163,18 +166,27 @@ def _frond(
     lean: float,
     scale: float,
     length: float,
-    *,
-    side: bool,
+    pale: float = 0,
 ) -> str:
     """One frond: a leaflet for each part from base to tip, the last at the tip, and a stub for
-    each that is gone. A side frond keeps its lower stalk bare, clear of the others."""
+    each that is gone. A side frond, the pale kind, keeps its lower stalk bare, clear of the
+    others, and its leaflets swept toward its tip.
+
+    Every proportion shifts a little with each leaflet and none jumps, so a skill that gains a
+    part grows into its next fern."""
     first, bend, *_ = _traits(*names)
     stalk = _bent(lean, length, 0.32 * bend - 0.16)
     n = max(_count(parts), 1)
+    side = pale > 0
     bare = 0.46 if side else 0.13 + 0.17 * math.exp(-(n - 1) / 6)
-    reach = scale * (0.16 + 0.11 * (1 - math.exp(-n / 9)))
-    if side and n > 6:
-        reach = min(reach, length * 0.34)
+    if side:
+        reach = scale * (0.27 - 0.11 * math.exp(-n / 9))
+        reach = min(reach, length * (0.34 + 0.3 * math.exp(-(n - 1) / 3)))
+    else:
+        reach = scale * (0.27 - 0.06 * math.exp(-n / 9))
+    plump = 0.105 + 0.035 * math.exp(-n / 10)
+    opened, closing = (56, 18) if side else (80, 34)  # degrees from the stalk, lowest to tip
+    crowding = 0 if side else 0.2  # how much closer the leaflets sit toward the tip
 
     room = [_STUB_ROOM if p.whose == "gone" else 1.0 for p in parts]
     total = sum(room)
@@ -183,33 +195,37 @@ def _frond(
     drawn: list[str] = []
     along = 0.0
     for p, hand, taken in zip(parts, _sides(parts, 1 if first < 0.5 else -1), room, strict=True):
-        u = min(along / max(total - (0.62 if n > 2 else 0.25), 0.6), 1)
-        t = bare + (1 - bare) * u
+        u = min(along / max(total - 0.62, 0.6), 1)
+        t = bare + (1 - bare) * u * (1 + crowding * (1 - u))
         along += taken
+        at, up = stalk.at(t), stalk.heading(t)
         if p.whose == "gone":
-            mark = _stub(stalk.at(t), stalk.heading(t) + hand * 1.1, 5 + length * 0.012, length)
+            mark = _stub(at, up + hand * 1.1, 5 + length * 0.012, length)
         else:
             long = reach * _taper(u, n) * _fullness(p.size)
             if p is tip:
-                long = max(long * 0.85, reach * 0.36)
+                long = max(long * 0.85, reach * (0.28 + 0.1 * math.exp(-(n - 1) / 5)))
                 blade = _tip(stalk.at(1), stalk.heading(1), long, hand)
             else:
-                half = min(
-                    long * (0.105 if n > 12 else 0.118),
-                    max(gap * 0.55, long * (0.08 if n <= 40 else 0.035)),
-                )
-                spread = math.radians(80 - 34 * u**1.6)
-                base, along_stalk = stalk.at(t), stalk.heading(t)
-                # nothing pressed on the sheet hangs below its root
-                while (
-                    base[1] + math.sin(along_stalk + hand * (spread - 0.12)) * long > (ROOT[1] - 6)
-                    and spread > 0.15
-                ):
-                    spread -= 0.08
-                blade = _side_blade(base, along_stalk + hand * spread, long, half, hand)
-            mark = _leaflet(blade, p, pale=side)
+                half = min(long * plump, max(gap * 0.55, long * 0.08 * min(1, 40 / n)))
+                spread = math.radians(opened - closing * u**1.6)
+                angle = _clear_of_the_ground(at, up, hand, spread, long)
+                blade = _side_blade(at, angle, long, half, hand)
+            mark = _leaflet(blade, p, pale)
         drawn.append(f"<g><title>{_text(_label(p, names[0]))}</title>{mark}</g>")
-    return "".join(drawn) + _stem(stalk, length)
+    return "".join(drawn) + _stem(stalk, length, pale)
+
+
+def _clear_of_the_ground(at: Point, up: float, hand: int, spread: float, long: float) -> float:
+    """Which way a leaflet points: `spread` from the stalk, or less where its end would hang below
+    the root, since nothing does on a pressed plant."""
+
+    def end() -> float:
+        return at[1] + math.sin(up + hand * (spread - 0.12)) * long
+
+    while end() > ROOT[1] - 6 and spread > 0.15:
+        spread -= 0.08
+    return up + hand * spread
 
 
 def _sides(parts: list[Part], first: int) -> list[int]:
@@ -224,11 +240,10 @@ def _sides(parts: list[Part], first: int) -> list[int]:
 
 
 def _taper(u: float, n: int) -> float:
-    """How long a leaflet at `u` (0 at the lowest, 1 at the tip) may be, for the frond's outline."""
-    if n <= 6:
-        return 1 - 0.35 * u
-    outline = min(1, 0.7 + 1.4 * u) * (1 - u**2.6) ** 0.7
-    return max(outline, 0.45 if n < 20 else 0.22)
+    """How long a leaflet at `u` (0 at the lowest, 1 at the tip) may be, for the frond's outline:
+    a little short at the foot, then ever shorter to the tip, and both more so on a long frond."""
+    foot = 0.15 * (1 - math.exp(-n / 12)) * math.exp(-u / 0.1)
+    return (1 - foot) * math.exp(-(1.65 - 0.9 * math.exp(-n / 20)) * u**3)
 
 
 def _fullness(size: int) -> float:
@@ -250,28 +265,47 @@ class _Blade:
     half: float  # half its width
 
 
+Along = Callable[[float], float]  # a measure along a leaflet, from 0 at the stalk to 1
+
+
 def _side_blade(base: Point, angle: float, length: float, half: float, hand: int) -> _Blade:
-    """A sword fern's leaflet: toothed, curving to the tip, with a thumb at its base."""
+    """A sword fern's leaflet: toothed, curving to the tip, lopsided where it meets the stalk, with
+    a thumb on its upper edge and the lower one cut away."""
 
-    def width(s: float) -> float:
-        return min(1, (s / 0.07) ** 0.6)
+    def above(s: float) -> float:
+        thumb = 0.55 * math.exp(-(((s - 0.10) / 0.05) ** 2))
+        return min(1, (s / 0.07) ** 0.6) + thumb / max(_narrowing(s), 0.1)
 
-    def thumb(s: float) -> float:
-        return 0.42 * half * math.exp(-(((s - 0.10) / 0.055) ** 2))
+    def below(s: float) -> float:
+        return math.sin(min(1, 0.1 + s / 0.24) * math.pi / 2)
 
-    return _blade(base, angle, length, half, hand, 0.34, width, thumb)
+    return _blade(base, angle, length, half, hand, 0.34, above, below)
 
 
 def _tip(base: Point, angle: float, length: float, hand: int) -> _Blade:
-    """The leaflet that ends a frond, narrow where it leaves the stalk."""
+    """The leaflet that ends a frond, the same on both sides."""
 
     def width(s: float) -> float:
-        return min(1, s / 0.32) ** 0.75
+        return math.sin(min(1, 0.2 + s / 0.42) * math.pi / 2)
 
-    return _blade(base, angle, length, length * 0.125, hand, 0.12, width, lambda _: 0.0)
+    return _blade(base, angle, length, length * 0.095, hand, 0.12, width, width)
 
 
-def _blade(base, angle, length, half, hand, curl, width, thumb) -> _Blade:
+def _narrowing(s: float) -> float:
+    """How a leaflet narrows to its point."""
+    return (1 - s**2.6) ** 0.9 * (1 - 0.34 * s)
+
+
+def _blade(
+    base: Point,
+    angle: float,
+    length: float,
+    half: float,
+    hand: int,
+    curl: float,
+    above: Along,
+    below: Along,
+) -> _Blade:
     steps = 2 * max(9, min(30, int(length / 3.2)))
     teeth = max(9, int(length / 7))
     rib: list[Point] = []
@@ -281,20 +315,20 @@ def _blade(base, angle, length, half, hand, curl, width, thumb) -> _Blade:
     for i in range(steps + 1):
         s = i / steps
         a = angle - hand * curl * s * s
-        w = half * width(s) * (1 - s**2.6) ** 0.9 * (1 - 0.34 * s)
+        w = half * _narrowing(s)
         if 0.12 < s < 0.96:
             w *= 1 + 0.10 * ((s * teeth) % 1)
         nx, ny = math.sin(a) * hand, -math.cos(a) * hand
-        up = w + thumb(s)
+        up, down = w * above(s), w * below(s)
         rib.append((x, y))
         upper.append((x + nx * up, y + ny * up))
-        lower.append((x - nx * w, y - ny * w))
+        lower.append((x - nx * down, y - ny * down))
         x += math.cos(a) * length / steps
         y += math.sin(a) * length / steps
     return _Blade(rib, upper, lower, length, half)
 
 
-def _leaflet(b: _Blade, p: Part, *, pale: bool) -> str:
+def _leaflet(b: _Blade, p: Part, pale: float) -> str:
     """Olive for upstream's words, violet for the person's, half of each when they changed
     upstream's. Spores in rows say the same without color: two rows, one, or none."""
     if p.whose == "yours":
@@ -306,8 +340,7 @@ def _leaflet(b: _Blade, p: Part, *, pale: bool) -> str:
     solid = p.whose == "changed"
     if solid:
         shade = STAMP
-    if pale:
-        face, shade, rib = (_mix(c, BOARD, 0.16) for c in (face, shade, rib))
+    face, shade, rib = (_mix(c, BOARD, pale) for c in (face, shade, rib))
     rows = {"upstream": [], "changed": [b.lower], "yours": [b.upper, b.lower]}[p.whose]
     return (
         f'<path d="{_outline(b.upper + b.lower[::-1])}" fill="{face}"/>'
@@ -320,14 +353,14 @@ def _leaflet(b: _Blade, p: Part, *, pale: bool) -> str:
 
 
 def _spores(b: _Blade, edge: list[Point]) -> str:
-    """One row of spores, halfway between the midrib and an edge."""
-    count = max(1, int(b.length * 0.68 / max(5, b.half * 0.62)))
-    radius = max(1, min(b.half * 0.13, 2.6))
+    """One row of spores, halfway between the midrib and an edge, smaller toward the point."""
+    count = max(2, int(b.length * 0.6 / max(6.5, b.half * 0.85)))
     dots = []
     for i in range(count):
-        j = int((0.17 + 0.68 * (i + 0.5) / count) * (len(b.rib) - 1))
+        j = int((0.14 + 0.6 * (i + 0.5) / count) * (len(b.rib) - 1))
         (rx, ry), (ex, ey) = b.rib[j], edge[j]
         x, y = rx + (ex - rx) * 0.52, ry + (ey - ry) * 0.52
+        radius = max(1.2, 0.24 * math.hypot(ex - rx, ey - ry))
         dots.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{radius:.1f}"/>')
     return f'<g fill="{_mix(STAMP, BOARD, 0.72)}">{"".join(dots)}</g>'
 
@@ -341,7 +374,7 @@ def _stub(at: Point, angle: float, size: float, length: float) -> str:
     )
 
 
-def _stem(stalk: _Stalk, length: float) -> str:
+def _stem(stalk: _Stalk, length: float, pale: float) -> str:
     """The stalk itself, thinner toward the tip."""
     steps = 50
     thick = max(1.6, length * 0.0085)
@@ -353,7 +386,8 @@ def _stem(stalk: _Stalk, length: float) -> str:
         w = thick * (1 - 0.75 * t) * 0.8
         left.append((x - math.sin(a) * w, y + math.cos(a) * w))
         right.append((x + math.sin(a) * w, y - math.cos(a) * w))
-    return f'<path d="{_outline(left + right[::-1])}" fill="{STALK}"/>'
+    color = _mix(STALK, BOARD, pale + 0.12 if pale else 0)
+    return f'<path d="{_outline(left + right[::-1])}" fill="{color}"/>'
 
 
 # Words, chance and paths

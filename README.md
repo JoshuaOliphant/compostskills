@@ -164,8 +164,8 @@ checkout, run `uv run compostskills <command>`.
   original that is gone. Leaflets with words of yours carry spores: one row where you changed
   upstream's, two where all of it is yours. The color says who wrote the words, so it can
   differ from `lineage`, which says what each section is compared with: text you adopted from
-  upstream is olive at once. Everything is drawn from the skill itself, so the same remix always
-  gives the same picture. Open it in any browser; rest the pointer on a leaflet to read its name.
+  upstream is olive at once. Everything is drawn from the skill and the versions of it compostskills has
+  kept, so the picture changes only when one of those does. Open it in any browser; rest the pointer on a leaflet to read its name.
 - `compostskills status [--all] [--json]` checks every source's upstream. For each section a remix took that
   changed upstream since the version you brought in, it shows an update card: upstream's change,
   whether you edited that section, and "Adds or changes code" naming any changed file that can

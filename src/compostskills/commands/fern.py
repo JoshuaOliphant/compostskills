@@ -8,6 +8,7 @@ from compostskills.context import Context
 from compostskills.errors import OK, Refusal
 from compostskills.fern import Part
 from compostskills.files import replace_whole
+from compostskills.sections import is_file
 from compostskills.store import Store
 
 FOLDER = "ferns"
@@ -46,10 +47,9 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
 
 def say(parts: list[Part], skill: str) -> str:
     """What the fern shows, in words: how many parts, and whose words they hold."""
-    main = Counter(p.whose for p in parts if not fern.is_file(p.key))
-    files = Counter(p.whose for p in parts if fern.is_file(p.key))
-    named = any(count for whose, count in main.items() if whose == "upstream")
-    told = _tell(main, "section", skill) + _tell(files, "file", "it" if named else skill)
+    main = Counter(p.whose for p in parts if not is_file(p.key))
+    files = Counter(p.whose for p in parts if is_file(p.key))
+    told = _tell(main, "section", skill) + _tell(files, "file", "it" if main["upstream"] else skill)
     return " ".join(told) or "It has no text."
 
 

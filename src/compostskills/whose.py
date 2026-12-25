@@ -8,19 +8,23 @@ An original is a part of the skill as upstream had it, known by its name, with i
 kept version. Each original answers for one part of the remix at most.
 """
 
+import heapq
 from collections import Counter
 from dataclasses import dataclass, field
 
 from compostskills import lineage, pending, rulings, sections, snapshots
-from compostskills.fern import Part, frond_of, is_file
+from compostskills.fern import Part, frond_of
 from compostskills.manifest import Manifest
 from compostskills.remixes import Remix
-from compostskills.sections import Section, wording
+from compostskills.sections import Section, is_file, wording
 from compostskills.store import SnapshotId, Store
 
 # An original with fewer words than this is known under another name only by where it sits: any
 # text at all keeps half of a few words.
 FEW_WORDS = 8
+# How many times a word of one text may meet the same word in the other before lining them up takes
+# longer than a person would wait. Two long pages meet some hundred thousand times.
+TOO_MANY_MEETINGS = 2_000_000
 
 
 @dataclass
@@ -52,9 +56,11 @@ def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
     places = _places(versions[0])
 
     def place(key: str, original: str | None) -> int | None:
-        same_frond = original is not None and frond_of(original) == frond_of(key)
-        return places.get(original) if original is not None and same_frond else None
+        if original is None or frond_of(original) != frond_of(key):
+            return None
+        return places.get(original)
 
+    # by whether they are files, and the part each comes after
     gone: dict[tuple[bool, str | None], list[Part]] = {}
     for o in r.origins:
         if o.source_key not in found.part:
@@ -123,27 +129,60 @@ def _under_another_name(
 ) -> None:
     """Match each part that keeps at least half the words of an original under another name, the
     closest first."""
-    new = [s for s in changed if s.key not in found.original]
+    new = {s.key: _Text(s) for s in changed if s.key not in found.original}
     where = {s.key: i for i, s in enumerate(now)}
     settled = _Matches(dict(found.original), dict(found.part))
-    close: list[tuple[float, int, int, str, str]] = []
+    # Lining up two texts word by word is slow, so it waits until a pair is the closest left going
+    # by the words they share in any order, which is never less than what is kept in order.
+    close: list[tuple[float, int, int, bool, str, str, _Text]] = []
     for version in versions:
         order = [s.key for s in version]
         for i, original in enumerate(version):
             if original.key in found.part:
                 continue
-            gone = _body(original)
-            few = len(lineage.words(gone)) < FEW_WORDS
-            for s in new:
-                if is_file(s.key) != is_file(original.key):
+            gone = _Text(original)
+            for key, mine in new.items():
+                if is_file(key) != is_file(original.key):
                     continue
-                if few and not _sits_where(s.key, original.key, order, i, where, settled):
+                if gone.total < FEW_WORDS and not _sits_where(
+                    key, original.key, order, i, where, settled
+                ):
                     continue
-                if (share := _share(gone, _body(s))) >= lineage.RENAME_KEPT:
-                    close.append((-share, where[s.key], i, s.key, original.key))
-    for *_, part, original in sorted(close):
-        if part not in found.original and original not in found.part:
+                if (share := gone.share_in(mine)) >= lineage.RENAME_KEPT:
+                    close.append((-share, where[key], i, False, key, original.key, gone))
+    heapq.heapify(close)
+    while close:
+        share, at, i, in_order, part, original, gone = heapq.heappop(close)
+        if part in found.original or original in found.part or -share < lineage.RENAME_KEPT:
+            continue
+        if in_order:
             found.add(part, original)
+        else:
+            share = -gone.share_kept_by(new[part])
+            heapq.heappush(close, (share, at, i, True, part, original, gone))
+
+
+class _Text:
+    """A part's words, as it is known by them under another name: a heading's without its heading
+    line, and none for a file that isn't text."""
+
+    def __init__(self, s: Section) -> None:
+        heading = sections.is_heading(s.key)
+        self.text = lineage.body(s.text) if heading else s.text if sections.is_text(s.text) else ""
+        self.words = Counter(lineage.words(self.text))
+        self.total = self.words.total()
+
+    def share_in(self, other: "_Text") -> float:
+        """How much of its words `other` has, in any order."""
+        return (self.words & other.words).total() / self.total if self.total else 1.0
+
+    def share_kept_by(self, other: "_Text") -> float:
+        """How much of its words `other` keeps in order, or has at all when the two are too
+        long and too repetitive (a table of numbers) to line up."""
+        meetings = sum(n * other.words[word] for word, n in self.words.items())
+        if meetings > TOO_MANY_MEETINGS:
+            return self.share_in(other)
+        return lineage.share_kept(self.text, other.text)
 
 
 def _sits_where(
@@ -165,19 +204,3 @@ def _nearest(originals: list[str], found: _Matches, like: str) -> str | None:
     `like`: a file, or a part of SKILL.md."""
     here = (found.part[o] for o in originals if o in found.part)
     return next((key for key in here if is_file(key) == is_file(like)), None)
-
-
-def _body(s: Section) -> str:
-    """The text a part is known by under another name: a heading's without its heading line, and
-    nothing for a file that isn't text."""
-    if not sections.is_text(s.text):
-        return ""
-    return lineage.body(s.text) if sections.is_heading(s.key) else s.text
-
-
-def _share(gone: str, mine: str) -> float:
-    """`lineage.share_kept`, without lining up two texts that don't share enough words."""
-    was, now = Counter(lineage.words(gone)), Counter(lineage.words(mine))
-    if (was & now).total() < lineage.RENAME_KEPT * was.total():
-        return 0.0
-    return lineage.share_kept(gone, mine)

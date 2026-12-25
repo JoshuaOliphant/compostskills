@@ -12,7 +12,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from compostskills import fern, remixes, whose
+from compostskills import fern, lineage, remixes, whose
 from compostskills.errors import OK, REFUSED
 from compostskills.fern import Part
 from compostskills.manifest import Manifest
@@ -689,6 +689,43 @@ def test_a_long_original_goes_to_the_closest_part(remixed, picture: Draw) -> Non
     assert (shown["Half"], shown["Most"]) == ("violet", "half")
 
 
+def test_a_renamed_folder_of_long_edited_files_is_matched_quickly(
+    remixed, picture: Draw, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every file shares most of its words with every other, so comparing each pair word by word
+    would take minutes for a big folder. Each needs it once."""
+    lined_up = []
+    share_kept = lineage.share_kept
+
+    def counted(gone: str, mine: str) -> float:
+        lined_up.append(gone)
+        return share_kept(gone, mine)
+
+    monkeypatch.setattr("compostskills.lineage.share_kept", counted)
+    files = {
+        f"refs/{i}.md": " ".join(f"word{(i * 7 + n * n) % 97}" for n in range(200)) + f" file{i}\n"
+        for i in range(20)
+    }
+    folder = remixed(STEPS, files).parent
+    (folder / "refs").rename(folder / "docs")
+    for path in (folder / "docs").iterdir():
+        path.write_text(path.read_text() + "And a line of mine.\n")
+    shown = {m.name: m.looks for m in marks(picture()) if m.frond != "SKILL.md"}
+    assert shown == {f"docs/{i}.md": "half" for i in range(20)}
+    assert len(lined_up) <= 2 * len(files)
+
+
+def test_a_long_table_of_numbers_is_known_by_the_words_it_shares(
+    remixed, picture: Draw, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("compostskills.lineage.share_kept", None)  # lining it up takes too long
+    table = "1,2,3,4,5\n" * 1500
+    folder = remixed(STEPS, {"a.csv": table}).parent
+    (folder / "a.csv").unlink()
+    (folder / "b.csv").write_text(table + "6,7,8,9,10\n")
+    assert {m.name: m.looks for m in marks(picture())}["b.csv"] == "half"
+
+
 # The plant
 
 
@@ -796,11 +833,22 @@ def test_any_skill_fits_the_sheet(shape: list, skill: str) -> None:
     assert len(marks(svg)) == len(parts)
 
 
-def test_a_skill_with_many_folders_shows_them_all() -> None:
-    svg = draw(untouched(9, 0) + [part(f"file:folder{i}/a.md") for i in range(13)])
+@pytest.mark.parametrize("sections", [5, 9])
+@pytest.mark.parametrize("folders", [4, 6, 7, 8, 9, 13, 30])
+def test_a_skill_with_many_folders_shows_them_all(sections: int, folders: int) -> None:
+    svg = draw(untouched(sections, 0) + [part(f"file:folder{i}/a.md") for i in range(folders)])
     on_the_sheet(svg)
-    tips = {stalk(svg, f"folder{i}")[50] for i in range(13)}
-    assert len(tips) == 13
+    ends = [m.tip for m in marks(svg) if m.frond != "SKILL.md"]
+    apart = [math.dist(a, b) for i, a in enumerate(ends) for b in ends[:i]]
+    assert min(apart) > (3 if folders <= 13 else 1)
+
+
+@pytest.mark.parametrize("files", [60, 150])
+def test_one_very_full_folder_still_shows_each_file(files: int) -> None:
+    svg = draw(untouched(3, 0) + [part(f"file:a/{i}", place=i) for i in range(files)])
+    on_the_sheet(svg)
+    feet = [m.base for m in marks(svg) if m.frond == "a"][:-1]
+    assert min(math.dist(a, b) for a, b in zip(feet, feet[1:], strict=False)) > 0.7
 
 
 def test_one_new_part_is_one_new_leaflet() -> None:
@@ -818,6 +866,22 @@ def test_one_new_part_is_one_new_leaflet() -> None:
         if m.name != "Part 8":  # the tip, which has no side
             assert side(now) == side(m), m.name
         assert abs(now.length - m.length) <= 0.1 * m.length, m.name
+
+
+@pytest.mark.parametrize("prefix", ["", "file:a/"], ids=["sections", "files"])
+@pytest.mark.parametrize("count", [5, 6, 9, 12, 19, 20, 40])
+def test_the_rest_barely_move_wherever_a_part_is_added(count: int, prefix: str) -> None:
+    """No proportion jumps at any size. Only right under the tip, where a frond narrows fastest,
+    do the neighbors move more than a tenth."""
+    before = [part(f"{prefix}{i}", place=i) for i in range(count)]
+    around = untouched(9, 0) if prefix else []
+    tip = before[-1].key.removeprefix("file:")
+    old = {m.name: m.length for m in marks(draw(around + before)) if m.name != tip}
+    for at in range(count):
+        mine = part(f"{prefix}Mine", "yours", place=None)
+        new = {m.name: m.length for m in marks(draw([*around, *before[:at], mine, *before[at:]]))}
+        most = max(abs(new[name] / length - 1) for name, length in old.items())
+        assert most <= (0.1 if at <= count / 2 else 0.25), at
 
 
 def test_a_new_file_doesnt_make_two_fronds_trade_places() -> None:
