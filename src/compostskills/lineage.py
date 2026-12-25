@@ -8,6 +8,7 @@ from typing import Literal
 from compostskills import sections
 from compostskills.errors import Refusal
 from compostskills.remixes import Remix, SectionOrigin
+from compostskills.sections import Section
 from compostskills.store import Store, UnsafePath
 
 Status = Literal["unchanged", "edited", "yours", "removed", "no_longer"]
@@ -25,6 +26,22 @@ class Entry:
     replaced: bool = False
 
 
+def read(r: Remix) -> list[Section]:
+    """Every section of the remix folder as it is now; refuses a folder that can't be read."""
+    if not r.folder.is_dir():
+        raise Refusal(f"The folder of remix '{r.name}' is missing: nothing is at {r.folder}.")
+    try:
+        return sections.split(r.folder)
+    except UnsafePath as unsafe:
+        if unsafe.path == ".":
+            what, fix = f"its folder {r.folder}", "Put the folder itself back in its place"
+        else:
+            what, fix = f"{unsafe.path} in {r.folder}", "Fix or remove that file"
+        raise Refusal(
+            f"Can't read remix '{r.name}': {what} {unsafe.why}. {fix}, then try again."
+        ) from None
+
+
 def classify(r: Remix, store: Store) -> list[Entry]:
     """Every section of the remix folder as it is now, and every origin section now gone.
 
@@ -37,18 +54,7 @@ def classify(r: Remix, store: Store) -> list[Entry]:
     predecessor of its own kind (SKILL.md section or file), or first among its kind when it has
     none, so SKILL.md's sections still come before the files.
     """
-    if not r.folder.is_dir():
-        raise Refusal(f"The folder of remix '{r.name}' is missing: nothing is at {r.folder}.")
-    try:
-        current = sections.split(r.folder)
-    except UnsafePath as unsafe:
-        if unsafe.path == ".":
-            what, fix = f"its folder {r.folder}", "Put the folder itself back in its place"
-        else:
-            what, fix = f"{unsafe.path} in {r.folder}", "Fix or remove that file"
-        raise Refusal(
-            f"Can't read remix '{r.name}': {what} {unsafe.why}. {fix}, then try again."
-        ) from None
+    current = read(r)
     where = {s.key: i for i, s in enumerate(current)}
     origins = {o.key: o for o in r.origins}
     order = [o.key for o in r.origins]
@@ -78,7 +84,9 @@ def classify(r: Remix, store: Store) -> list[Entry]:
         if not candidates:
             return "removed", False
         gone = origin_text(origins[order[i]])
-        if gone is not None and any(_kept(_body(gone), _body(s.text)) for s in candidates):
+        if gone is not None and any(
+            share_kept(body(gone), body(s.text)) >= RENAME_KEPT for s in candidates
+        ):
             return "no_longer", True
         return "removed", True
 
@@ -112,16 +120,20 @@ def classify(r: Remix, store: Store) -> list[Entry]:
     return entries
 
 
-def _body(text: str) -> str:
+def body(text: str) -> str:
     """A heading section's text under its heading line."""
     return text.partition("\n")[2]
 
 
-def _kept(gone: str, mine: str) -> bool:
-    """Whether `mine` keeps at least RENAME_KEPT of `gone`'s words, in order; a `gone` with no
-    words is kept. Words, not characters: any long text holds most of a short text's letters."""
-    was, now = _WORD.findall(gone.casefold()), _WORD.findall(mine.casefold())
+def words(text: str) -> list[str]:
+    return _WORD.findall(text.casefold())
+
+
+def share_kept(gone: str, mine: str) -> float:
+    """How much of `gone`'s words `mine` keeps, in order, from 0 to 1; a `gone` with no words is
+    kept whole. Words, not characters: any long text holds most of a short text's letters."""
+    was, now = words(gone), words(mine)
     if not was:
-        return True
+        return 1.0
     blocks = SequenceMatcher(None, was, now, autojunk=False).get_matching_blocks()
-    return sum(b.size for b in blocks) >= RENAME_KEPT * len(was)
+    return sum(b.size for b in blocks) / len(was)
