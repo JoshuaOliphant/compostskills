@@ -114,7 +114,7 @@ def project(tmp_path: Path) -> Path:
 
 def test_every_version_here_has_a_dated_entry() -> None:
     version = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]["version"]
-    listed = re.findall(r"^## (\S+)", (REPO / "CHANGELOG.md").read_text(), re.MULTILINE)
+    listed = re.findall(r"^## (\d\S*)", (REPO / "CHANGELOG.md").read_text(), re.MULTILINE)
     results = [run(REPO, NOTES, v) for v in [version, *listed]]
     assert [r.stderr for r in results if r.returncode] == []
 

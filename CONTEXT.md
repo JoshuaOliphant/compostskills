@@ -13,6 +13,9 @@ People bring in agent skills from many places, make their own versions, see what
 - **Update card**: one upstream change that touches a section a remix came from.
 - **Ruling**: what the person or their agent decided about an update card: adopt, adapt or ignore. It holds until the source moves on.
 - **Pending version**: the upstream version the last status compared against; rulings and advance refer to it.
+- **Fern**: a picture of a remix as a pressed sword fern, with one leaflet per section.
+- **Leaflet**: one section on a fern, colored by whose words it holds: upstream's, upstream's changed by the person, or the person's own. A section of the original that is gone is a stub.
+- **Frond**: SKILL.md on a fern, the tallest, or one top-level folder of its other files.
 - **Install**: writing a remix into a tool's skills folder, with a NOTICE and a marker file.
 - **Tool adapter**: finds installed skills and installs remixes for one agent tool (Claude Code first).
 - **Upstream adapter**: fetches a source at a version and reports its current version (GitHub first).
