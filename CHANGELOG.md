@@ -7,6 +7,13 @@ leaflet: olive for the words that came with the skill, violet for yours, half of
 changed one. Each folder of files is a smaller frond. Draw it again after you change the skill, and
 the fern has changed with it. No other command's output is different.
 
+`fern` with no name grows all your remixes in one gully, and saves it as a page to open in your
+browser. Pick a leaflet and it says which section it is and whose words it holds. A fern keeps its
+place when you add another skill.
+
+`fern --mine <remix>` marks a skill you wrote yourself, and its fern turns violet all over.
+`--not-mine` takes the mark off.
+
 ## 0.5.1 - 2026-12-24
 
 When upstream undoes a change and later makes it again, `status` now shows it as a new update card,

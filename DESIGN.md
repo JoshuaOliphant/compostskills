@@ -93,6 +93,12 @@ slips and the sheet. Slips sit a degree or two off square.
   skill's sections. Its colors say only whose words each part holds. A leaflet with the person's
   words carries spores, one row when half is theirs and two when all of it is, so it reads without
   color. The cover, the mark and the website keep their leaflets as they are.
+- **Gully:** a person's own ferns together, on the page `compostskills fern` saves: the same plant
+  many times over, all at one scale, on three flat banks above a stream. Each keeps its place when
+  another is added, so it is somewhere to come back to. A picked fern comes forward and the rest
+  fade; the slip under the gully says what a leaflet is. No numbers on ferns, and nothing in the
+  scene but ferns, ground and water. `src/compostskills/gully/` holds its style, script and
+  typeface.
 - **Leaflet:** the key to the frond's colors, in the lineage section, on each row of lineage output,
   and beside the parts of the mounted skill that are the person's.
 - **Slip:** real or example output, never marketing copy.

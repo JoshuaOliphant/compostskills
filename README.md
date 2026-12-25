@@ -92,6 +92,14 @@ again as you work on the skill, and the fern grows with it.
 
 <img src="https://raw.githubusercontent.com/JoshuaOliphant/compostskills/main/docs/fern.svg" width="480" alt="A small sword fern on a pale sheet. Six leaflets on its tall frond are olive, one is half violet, and the one at the tip is violet. Two smaller, paler fronds grow from the same root.">
 
+`compostskills fern`, with no name, grows all your remixes together in one gully and saves it as a
+page to open in your browser. Pick a leaflet, with a tap, the mouse or the arrow keys, and it says
+which section it is and whose words it holds. Each fern keeps its place as you add more.
+
+<img src="https://raw.githubusercontent.com/JoshuaOliphant/compostskills/main/docs/gully.png" width="720" alt="A gully with a stream down the middle. Sword ferns of many heights stand on three green banks on both sides of it. Most are olive all over; a few have violet leaflets.">
+
+Did you write a skill yourself? `compostskills fern --mine <remix>` turns its fern violet all over.
+
 ## Which commands need Claude Code
 
 Most of compostskills only reads and writes its own folder, so it works with any agent:
@@ -166,6 +174,15 @@ checkout, run `uv run compostskills <command>`.
   differ from `lineage`, which says what each section is compared with: text you adopted from
   upstream is olive at once. Everything is drawn from the skill and the versions of it compostskills has
   kept, so the picture changes only when one of those does. Open it in any browser; rest the pointer on a leaflet to read its name.
+- `compostskills fern` draws every remix, growing together, and saves them as `ferns/gully.html` in
+  place of the last one, then prints where, how many there are and how many hold words of yours. A
+  remix that can't be read is left out and named on stderr, with exit code 2. The page is one file:
+  it asks the network for nothing, and runs no script but its own. It holds the names of your skills,
+  their sections and files, whose words they are and how many, and none of the text; keep that in
+  mind before you send it to somebody.
+- `compostskills fern --mine <remix>...` marks skills you wrote yourself, so their ferns are violet
+  all over, whatever they held when you brought them in. `--not-mine` takes the mark off. It changes
+  nothing but the fern: `lineage` and `status` say what they did.
 - `compostskills status [--all] [--json]` checks every source's upstream. For each section a remix took that
   changed upstream since the version you brought in, it shows an update card: upstream's change,
   whether you edited that section, and "Adds or changes code" naming any changed file that can
