@@ -43,6 +43,8 @@ jobs:
       # The same gates as ci.yml, in its order, so a release can't publish what CI would reject.
       - name: Tests with the 100% coverage gate
         run: uv run pytest
+      - name: The gully's page in Chrome
+        run: uv run pytest -m browser --no-cov
       - name: Integration tests (the parity check against compost's real upstreams)
         run: uv run pytest -m integration --no-cov
       - name: Lint, format, types

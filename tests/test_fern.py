@@ -65,8 +65,12 @@ def looks(mark: ElementTree.Element) -> str:
 
 
 def marks(svg: str) -> list[Mark]:
+    return marks_on(ElementTree.fromstring(svg))
+
+
+def marks_on(fern: ElementTree.Element) -> list[Mark]:
     found = []
-    for frond in ElementTree.fromstring(svg).findall(f"{SVG}g"):
+    for frond in fern.findall(f"{SVG}g"):
         for mark in frond.findall(f"{SVG}g"):
             name, _, said = (mark.findtext(f"{SVG}title") or "").rpartition(": ")
             paths = mark.findall(f"{SVG}path")

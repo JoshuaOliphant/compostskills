@@ -41,7 +41,8 @@ class _Matches:
 
 def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
     """Every part of `r` in the order `lineage` lists them, and each part of the version it
-    follows that is gone from it, after the one it used to follow."""
+    follows that is gone from it, after the one it used to follow. In a skill the person marked as
+    theirs, every part it has is theirs."""
     now = lineage.read(r)
     kept = _kept_versions(m, store, r)
     versions = list(kept.values())
@@ -75,8 +76,10 @@ def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
         for s in (s for s in now if is_file(s.key) == files):
             original = found.original.get(s.key)
             whose = "upstream" if s.key in theirs else "yours" if original is None else "changed"
-            size = len(wording(s.text))
-            result.append(Part(s.key, whose, size, original, place(s.key, original)))
+            if r.mine:
+                whose = "yours"
+            size, words = len(wording(s.text)), _words(s)
+            result.append(Part(s.key, whose, size, original, place(s.key, original), words))
             result += gone.get((files, s.key), [])
     return result
 
@@ -160,6 +163,13 @@ def _under_another_name(
         else:
             share = -gone.share_kept_by(new[part])
             heapq.heappush(close, (share, at, i, True, part, original, gone))
+
+
+def _words(s: Section) -> int | None:
+    """How many words a part has, a heading's without its heading line; None when it isn't text."""
+    if not sections.is_text(s.text):
+        return None
+    return len(lineage.words(lineage.body(s.text) if sections.is_heading(s.key) else s.text))
 
 
 class _Text:

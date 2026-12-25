@@ -4,7 +4,7 @@ version = "0.5.1"
 description = "Bring in agent skills from anywhere, remix them, install your versions, and see what changed upstream."
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "src/compostskills/gully/bricolage-grotesque-OFL.txt"]
 requires-python = ">=3.12"
 dependencies = ["tomlkit>=0.13"]
 authors = [{ name = "Joshua Oliphant" }]
@@ -39,7 +39,9 @@ include = ["src/compostskills", "README.md", "pyproject.toml"]
 
 [dependency-groups]
 dev = [
+    "axe-playwright-python>=0.1.4",
     "hypothesis>=6.177.3",
+    "playwright>=1.49",
     "pyright>=1.1.390",
     "pytest>=8",
     "pytest-cov>=5",
@@ -50,10 +52,11 @@ dev = [
 default-groups = ["dev"]
 
 [tool.pytest.ini_options]
-addopts = "--cov=compostskills --cov-report=term-missing -m 'not integration'"
+addopts = "--cov=compostskills --cov-report=term-missing -m 'not integration and not browser'"
 testpaths = ["tests"]
 markers = [
     "integration: needs the network; run with `uv run pytest -m integration --no-cov`",
+    "browser: needs Chrome; run with `uv run pytest -m browser --no-cov`",
 ]
 
 [tool.coverage.run]

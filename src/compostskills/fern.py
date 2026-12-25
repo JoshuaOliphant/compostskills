@@ -43,6 +43,7 @@ class Part:
     size: int  # how many characters of text it has
     original: str | None = None  # the name upstream had for it
     place: int | None = None  # its number on its frond when the skill was first brought in
+    words: int | None = 0  # how many it has under its heading, or None for a file that isn't text
 
 
 def frond_of(key: str) -> str | None:
@@ -54,8 +55,27 @@ def frond_of(key: str) -> str | None:
     return folder if slash else ""
 
 
-def draw(name: str, skill: str, said: str, parts: list[Part]) -> str:
-    """The fern of remix `name` of `skill`, with `said` as its description."""
+@dataclass(frozen=True)
+class Leaflet:
+    """A leaflet, or the stub of one, where it grows."""
+
+    part: Part
+    label: str  # its name and whose words it holds
+    marks: str  # its drawing, as SVG
+    edge: list[Point]
+
+
+@dataclass(frozen=True)
+class Frond:
+    folder: str | None  # as `frond_of` gives it
+    leaflets: list[Leaflet]  # from base to tip
+    stem: str
+    stalk: list[Point]
+
+
+def grow(skill: str, parts: list[Part]) -> list[Frond]:
+    """A fern without its sheet: its fronds from the one farthest behind to SKILL.md's in front.
+    Everything on it is placed from `ROOT`."""
     fronds: dict[str | None, list[Part]] = {None: []}
     for p in parts:
         fronds.setdefault(frond_of(p.key), []).append(p)
@@ -77,25 +97,32 @@ def draw(name: str, skill: str, said: str, parts: list[Part]) -> str:
     leans = _leans(len(grown), _count(main))
     # The two in front are nearer in tone, so a leaflet can be told from one of the frond behind.
     paleness = [0.14 if i < 2 else 0.24 for i in range(len(grown))]
-    first = 1 if _traits(skill)[0] < 0.5 else -1
-    shrub = "".join(
-        f'<g data-frond="{_text(folder or "")}">'
-        + _frond(ps, (skill, folder or ""), lean * first, SIDE_SCALE, length, pale)
-        + "</g>"
-        for (folder, ps), length, lean, pale in reversed(
-            list(zip(grown, lengths, leans, paleness, strict=True))
-        )
-    )
-    tall = _frond(main, (skill,), 0, MAIN_SCALE, height)
+    first = 1 if traits(skill)[0] < 0.5 else -1
+    side_fronds = [
+        _frond(folder, ps, (skill, folder or ""), lean * first, SIDE_SCALE, length, pale)
+        for (folder, ps), length, lean, pale in zip(grown, lengths, leans, paleness, strict=True)
+    ]
+    return [*reversed(side_fronds), _frond(None, main, (skill,), 0, MAIN_SCALE, height)]
+
+
+def draw(name: str, skill: str, said: str, parts: list[Part]) -> str:
+    """The fern of remix `name` of `skill` on its sheet, with `said` as its description."""
+    *shrub, tall = grow(skill, parts)
+    behind = "".join(f'<g data-frond="{as_text(f.folder or "")}">{_marks(f)}</g>' for f in shrub)
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" role="img">'
-        f"<title>{_text(name)}</title><desc>{_text(said)}</desc>"
+        f"<title>{as_text(name)}</title><desc>{as_text(said)}</desc>"
         '<defs><filter id="pressed" x="-10%" y="-10%" width="120%" height="120%">'
         f'<feDropShadow dx="1.5" dy="3" stdDeviation="2.4" flood-color="{INK}" '
         'flood-opacity=".26"/></filter></defs>'
         f'<rect width="{WIDTH}" height="{HEIGHT}" fill="{BOARD}"/>'
-        f'{shrub}<g data-frond="SKILL.md" filter="url(#pressed)">{tall}</g></svg>\n'
+        f'{behind}<g data-frond="SKILL.md" filter="url(#pressed)">{_marks(tall)}</g></svg>\n'
     )
+
+
+def _marks(frond: Frond) -> str:
+    leaflets = (f"<g><title>{as_text(x.label)}</title>{x.marks}</g>" for x in frond.leaflets)
+    return "".join(leaflets) + frond.stem
 
 
 def _count(parts: list[Part]) -> int:
@@ -161,20 +188,21 @@ def _bent(lean: float, length: float, bend: float) -> _Stalk:
 
 
 def _frond(
+    folder: str | None,
     parts: list[Part],
     names: tuple[str, ...],
     lean: float,
     scale: float,
     length: float,
     pale: float = 0,
-) -> str:
+) -> Frond:
     """One frond: a leaflet for each part from base to tip, the last at the tip, and a stub for
     each that is gone. A side frond, the pale kind, keeps its lower stalk bare, clear of the
     others, and its leaflets swept toward its tip.
 
     Every proportion shifts a little with each leaflet and none jumps, so a skill that gains a
     part grows into its next fern."""
-    first, bend, *_ = _traits(*names)
+    first, bend, *_ = traits(*names)
     stalk = _bent(lean, length, 0.32 * bend - 0.16)
     n = max(_count(parts), 1)
     side = pale > 0
@@ -192,7 +220,7 @@ def _frond(
     total = sum(room)
     gap = length * (1 - bare) / max(total, 1)
     tip = next((p for p in reversed(parts) if p.whose != "gone"), None)
-    drawn: list[str] = []
+    drawn: list[Leaflet] = []
     along = 0.0
     for p, hand, taken in zip(parts, _sides(parts, 1 if first < 0.5 else -1), room, strict=True):
         u = min(along / max(total - 0.62, 0.6), 1)
@@ -200,7 +228,8 @@ def _frond(
         along += taken
         at, up = stalk.at(t), stalk.heading(t)
         if p.whose == "gone":
-            mark = _stub(at, up + hand * 1.1, 5 + length * 0.012, length)
+            edge = _stub(at, up + hand * 1.1, 5 + length * 0.012)
+            marks = _twig(edge, length)
         else:
             long = reach * _taper(u, n) * _fullness(p.size)
             if p is tip:
@@ -211,9 +240,12 @@ def _frond(
                 spread = math.radians(opened - closing * u**1.6)
                 angle = _clear_of_the_ground(at, up, hand, spread, long)
                 blade = _side_blade(at, angle, long, half, hand)
-            mark = _leaflet(blade, p, pale)
-        drawn.append(f"<g><title>{_text(_label(p, names[0]))}</title>{mark}</g>")
-    return "".join(drawn) + _stem(stalk, length, pale)
+            edge = blade.upper + blade.lower[::-1]
+            marks = _leaflet(blade, p, pale)
+        drawn.append(Leaflet(p, _label(p, names[0]), marks, edge))
+    outline = _stem(stalk, length)
+    color = _mix(STALK, BOARD, pale + 0.12 if pale else 0)
+    return Frond(folder, drawn, f'<path d="{_outline(outline)}" fill="{color}"/>', outline)
 
 
 def _clear_of_the_ground(at: Point, up: float, hand: int, spread: float, long: float) -> float:
@@ -334,7 +366,7 @@ def _leaflet(b: _Blade, p: Part, pale: float) -> str:
     if p.whose == "yours":
         face, shade, rib = STAMP, STAMP_DEEP, _mix(STAMP, BOARD, 0.45)
     else:
-        toward, by, *_ = _traits(p.original or p.key)
+        toward, by, *_ = traits(p.original or p.key)
         face = _mix(FROND, DRY if toward < 0.5 else FROND_DEEP, 0.3 * by)
         shade, rib = _mix(face, FROND_DEEP, 0.5), _mix(face, BOARD, 0.42)
     solid = p.whose == "changed"
@@ -365,17 +397,20 @@ def _spores(b: _Blade, edge: list[Point]) -> str:
     return f'<g fill="{_mix(STAMP, BOARD, 0.72)}">{"".join(dots)}</g>'
 
 
-def _stub(at: Point, angle: float, size: float, length: float) -> str:
+def _stub(at: Point, angle: float, size: float) -> list[Point]:
     x, y = at
-    end = (x + math.cos(angle) * size, y + math.sin(angle) * size)
+    return [at, (x + math.cos(angle) * size, y + math.sin(angle) * size)]
+
+
+def _twig(stub: list[Point], length: float) -> str:
     return (
-        f'<path d="{_line([at, end])}" stroke="{STALK}" '
+        f'<path d="{_line(stub)}" stroke="{STALK}" '
         f'stroke-width="{max(1.4, length * 0.005):.1f}" stroke-linecap="round"/>'
     )
 
 
-def _stem(stalk: _Stalk, length: float, pale: float) -> str:
-    """The stalk itself, thinner toward the tip."""
+def _stem(stalk: _Stalk, length: float) -> list[Point]:
+    """The outline of the stalk itself, thinner toward the tip."""
     steps = 50
     thick = max(1.6, length * 0.0085)
     left: list[Point] = []
@@ -386,8 +421,7 @@ def _stem(stalk: _Stalk, length: float, pale: float) -> str:
         w = thick * (1 - 0.75 * t) * 0.8
         left.append((x - math.sin(a) * w, y + math.cos(a) * w))
         right.append((x + math.sin(a) * w, y - math.cos(a) * w))
-    color = _mix(STALK, BOARD, pale + 0.12 if pale else 0)
-    return f'<path d="{_outline(left + right[::-1])}" fill="{color}"/>'
+    return left + right[::-1]
 
 
 # Words, chance and paths
@@ -407,12 +441,12 @@ def _label(p: Part, skill: str) -> str:
 _NOT_TEXT = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
-def _text(words: str) -> str:
+def as_text(words: str) -> str:
     """A stranger's words as text in the picture, never as markup."""
     return escape(_NOT_TEXT.sub("\ufffd", words), {'"': "&quot;"})
 
 
-def _traits(*names: str) -> list[float]:
+def traits(*names: str) -> list[float]:
     """Numbers from 0 to 1 that a name always gives, in place of chance."""
     digest = hashlib.sha256("\0".join(names).encode("utf-8", "surrogatepass")).digest()
     return [int.from_bytes(digest[i : i + 4]) / 2**32 for i in range(0, 32, 4)]
