@@ -289,11 +289,11 @@ def test_a_remix_with_no_recorded_sections_is_refused(
 def test_a_git_too_old_for_the_copy_settings_is_refused_in_plain_words(
     made: Path, run: RunCli, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An option this git doesn't know, as a git older than 2.40 says of the copy settings."""
+    """An option this git doesn't know, as a git older than 2.41 says of the copy settings."""
     monkeypatch.setattr(copies, "EXACT", [*copies.EXACT, "--no-such-option"])
     result = fit(run, make_project(tmp_path))
     assert result.code == REFUSED
-    assert "this git is too old, and a fit test needs git 2.40 or newer" in result.err
+    assert "this git is too old, and a fit test needs git 2.41 or newer" in result.err
     assert "no-such-option" not in result.err
 
 
