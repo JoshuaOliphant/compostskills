@@ -166,7 +166,8 @@ def _tell(f: Planted, p: Part, on_frond: list[Part], keys: set[str]) -> _Told:
     if p.words is None:
         return _Told(what, whose, f"{where} {place}. It isn't text.")
     if p.words == 0:
-        return _Told(what, whose, f"{where} {place}. No words of its own.")
+        none = "There are none" if p.key == INTRO else "No words of its own"
+        return _Told(what, whose, f"{where} {place}. {none}.")
     count = f"about {p.words:,} word{'' if p.words == 1 else 's'}"
     return _Told(what, whose, f"{where} {place}, {count}.")
 

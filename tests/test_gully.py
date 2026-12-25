@@ -416,6 +416,15 @@ def test_a_heading_is_told_by_its_own_name(keys: list[str], what: str, under: st
     assert said[2].startswith(f"In diagnose{under}. ")
 
 
+def test_a_skill_that_opens_with_its_first_heading_says_so() -> None:
+    said = told([part("intro", words=0), part("A")])["intro"]
+    assert said == (
+        "Opening words",
+        "Came with diagnosing-bugs",
+        "In diagnose. 1 of 2 sections. There are none.",
+    )
+
+
 def test_words_are_counted_under_a_heading(garden, grown) -> None:
     garden("a", body="# A long heading\nThree words here.\n# Bare\n", files={"x.bin": b"\xff\xfe"})
     fern = ferns_on(grown())["a"]
