@@ -404,6 +404,9 @@ def test_the_slip_tells_what_a_leaflet_is() -> None:
         (["File > Save As"], "File > Save As", ""),  # one heading, not one under another
         (["A", "A > B", "A > B > C"], "C", ", under B"),
         (["# intro"], "intro", ""),
+        ([""], "A heading with no words", ""),
+        (["", " > B"], "B", ", under A heading with no words"),
+        (["\u202eA", "\u202eA > B"], "B", ", under \u2068\u202eA\u2069"),
         (["# file:a"], "file:a", ""),
     ],
 )
@@ -588,9 +591,45 @@ def test_a_wrong_name_marks_nothing(run: RunCli, garden, home: Path) -> None:
     assert tree_state(home) == before
 
 
+@pytest.mark.parametrize("damage", ["another-key", "no-lineage"])
+def test_a_record_changed_by_hand_doesnt_stop_the_others(
+    run: RunCli, garden, home: Path, damage: str
+) -> None:
+    garden("a", "b")
+    m = Manifest.load(home / "pile.toml")
+    b = remixes.get(m, home, "b")
+    if damage == "another-key":
+        origins = [replace(b.origins[0], source_key="Zed"), *b.origins[1:]]
+        why = "names 'Zed', which isn't in the version it came from"
+        changed = replace(b, origins=origins)
+    else:
+        why = "names no version of the skill it came from"
+        changed = replace(b, origins=[], source="local:elsewhere")
+    remixes.save(m, changed)
+    m.save()
+    result = run("fern")
+    assert (result.code, result.out.splitlines()[1]) == (PARTIAL, "1 fern.")
+    assert why in result.err
+    _refused(run("fern", "b"), why)
+
+
 def test_a_name_and_a_mark_dont_go_together(run: RunCli, garden) -> None:
     garden("a")
     _refused(run("fern", "a", "--mine", "a"), "not allowed with argument")
+
+
+def test_the_mark_changes_no_notice(
+    run: RunCli, garden, home: Path, compost_pile_toml: Path
+) -> None:
+    garden("a")
+    with (home / "pile.toml").open("a", encoding="utf-8") as pile:
+        pile.write("\n" + compost_pile_toml.read_text(encoding="utf-8"))
+    ok(run, "notice")
+    before = (home / "NOTICE").read_bytes()
+    ok(run, "fern", "--mine", "a")
+    ok(run, "notice", "--check")
+    ok(run, "notice")
+    assert (home / "NOTICE").read_bytes() == before
 
 
 def test_the_mark_changes_no_other_command(run: RunCli, garden, home: Path) -> None:

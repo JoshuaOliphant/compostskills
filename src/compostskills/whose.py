@@ -13,6 +13,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from compostskills import lineage, pending, rulings, sections, snapshots
+from compostskills.errors import Refusal
 from compostskills.fern import Part, frond_of
 from compostskills.manifest import Manifest
 from compostskills.remixes import Remix
@@ -46,6 +47,8 @@ def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
     now = lineage.read(r)
     kept = _kept_versions(m, store, r)
     versions = list(kept.values())
+    if not versions:
+        raise _at_odds(r, "names no version of the skill it came from")
     found = _Matches()
     theirs = _same_text(now, versions, found)
     originals = {s.key for version in versions for s in version}
@@ -66,6 +69,10 @@ def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
     for o in r.origins:
         if o.source_key not in found.part:
             order = [s.key for s in kept[o.snapshot]]
+            if o.source_key not in order:
+                raise _at_odds(
+                    r, f"names '{o.source_key}', which isn't in the version it came from"
+                )
             before = _nearest(order[: order.index(o.source_key)][::-1], found, o.source_key)
             stub = Part(o.source_key, "gone", 0, o.source_key, place(o.source_key, o.source_key))
             gone.setdefault((is_file(o.source_key), before), []).append(stub)
@@ -82,6 +89,14 @@ def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
             result.append(Part(s.key, whose, size, original, place(s.key, original), words))
             result += gone.get((files, s.key), [])
     return result
+
+
+def _at_odds(r: Remix, what: str) -> Refusal:
+    """The record was changed by hand: no command writes one like it."""
+    return Refusal(
+        f"Can't tell whose words remix '{r.name}' holds: its record in pile.toml {what}. "
+        "Put the record right, then try again."
+    )
 
 
 def _kept_versions(m: Manifest, store: Store, r: Remix) -> dict[SnapshotId, list[Section]]:

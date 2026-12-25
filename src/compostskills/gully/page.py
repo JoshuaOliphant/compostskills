@@ -7,6 +7,7 @@ itself forbids any script but its own. It reads no skills and knows no command.
 
 import base64
 import hashlib
+import unicodedata
 from dataclasses import dataclass
 from importlib import resources
 
@@ -24,6 +25,8 @@ from compostskills.sections import FILE_PREFIX, FRONTMATTER, INTRO
 
 _BANK_COLORS = ("#d6dfcb", "#c1cfb4", "#a9ba9b")
 _STREAM = "#dfe9e6"
+# what a letter or mark is that can turn the words around it from right to left
+_TURNS = frozenset(("R", "AL", "AN", "RLE", "RLO", "RLI", "LRE", "LRO", "LRI", "PDF", "PDI"))
 _FOOT = 930  # the bottom of the scene
 _SKY = 40  # above the tallest fern
 _NARROWEST = 760  # so a lone fern still stands in a gully
@@ -71,11 +74,11 @@ def page(ferns: list[Planted], missing: list[str]) -> str:
 <div>{_introduction(ferns, missing)}</div>
 </header>
 <div id="view">{_scene(ferns, grown, boxes, spots)}</div>
-<div id="slip">
+<div id="slip" data-start="Each is a section of a skill. {_key(ferns)}">
 <div id="told">
 <h2 id="what">Each leaflet is a section of a skill</h2>
 <p id="whose" hidden><i></i><span></span></p>
-<p id="where">Rest the pointer on one to read its name.</p>
+<p id="where">Rest the pointer on one to read its name. {_key(ferns)}</p>
 </div>
 <div id="walk" role="group" aria-label="Along this fern" hidden>
 <button type="button" id="down" aria-label="Next leaflet down" disabled>\N{DOWNWARDS ARROW}</button>
@@ -97,19 +100,23 @@ def page(ferns: list[Planted], missing: list[str]) -> str:
 
 
 def _introduction(ferns: list[Planted], missing: list[str]) -> str:
-    count = "One fern, for your one remix" if len(ferns) == 1 else f"{len(ferns)} ferns"
-    if len(ferns) != 1:
-        count += ", one for each of your remixes"
-    whose = {p.whose for f in ferns for p in f.parts}
-    told = f"<p>{count}. Olive leaflets came with a skill."
-    if whose & {"yours", "changed"}:
-        told += " Violet ones are your words."
-    told += "</p>"
+    count = "One fern" if len(ferns) == 1 else f"{len(ferns)} ferns"
+    if not missing:
+        count += ", for your one remix" if len(ferns) == 1 else ", one for each of your remixes"
+    told = f"<p>{count}.</p>"
     if missing:
         names = as_text(_listed(missing))
         verb = "isn't here: it" if len(missing) == 1 else "aren't here: they"
         told += f'<p id="missing">{names} {verb} couldn\'t be read.</p>'
     return told
+
+
+def _key(ferns: list[Planted]) -> str:
+    """What the colors that are on the page mean."""
+    whose = {p.whose for f in ferns for p in f.parts}
+    if whose & {"yours", "changed"}:
+        return "Olive came with it, violet is yours."
+    return "Olive means it came with the skill."
 
 
 def _listed(names: list[str]) -> str:
@@ -136,14 +143,15 @@ class _Told:
 
 
 def _tell(f: Planted, p: Part, on_frond: list[Part], keys: set[str]) -> _Told:
+    came = f"Came with {_apart(f.skill)}"
     whose = {
-        "upstream": f"Came with {f.skill}",
-        "changed": f"Came with {f.skill}, changed by you",
+        "upstream": came,
+        "changed": f"{came}, changed by you",
         "yours": "Yours",
-        "gone": f"Came with {f.skill}, now gone",
+        "gone": f"{came}, now gone",
     }[p.whose]
     what, under = _named(p.key, keys)
-    where = f"In {f.name}{under}."
+    where = f"In {_apart(f.name)}{under}."
     if p.whose == "gone":
         return _Told(what, whose, f"{where} A bare stub marks where it grew.")
     here = [q for q in on_frond if q.whose != "gone"]
@@ -151,7 +159,7 @@ def _tell(f: Planted, p: Part, on_frond: list[Part], keys: set[str]) -> _Told:
     if folder is None:
         kind = "section" if len(here) == 1 else "sections"
     elif folder:
-        kind = f"in {folder}"
+        kind = f"in {_apart(folder)}"
     else:
         kind = "loose file" if len(here) == 1 else "loose files"
     place = f"{here.index(p) + 1} of {len(here)} {kind}"
@@ -163,9 +171,17 @@ def _tell(f: Planted, p: Part, on_frond: list[Part], keys: set[str]) -> _Told:
     return _Told(what, whose, f"{where} {place}, {count}.")
 
 
+def _apart(name: str) -> str:
+    """A name in a sentence, kept from turning the words after it around when it has letters or
+    marks that run from right to left."""
+    turns = any(unicodedata.bidirectional(c) in _TURNS for c in name)
+    return f"\N{FIRST STRONG ISOLATE}{name}\N{POP DIRECTIONAL ISOLATE}" if turns else name
+
+
 def _named(key: str, keys: set[str]) -> tuple[str, str]:
     """A part's own name, and where it is under others: a heading's key is the headings it is
-    under and its own, joined, with a number when the skill has that name there already."""
+    under and its own, joined, with a number when the skill has that name there already. (So a
+    heading that reads "Step #2", in a skill with a "Step", is told as the second "Step".)"""
     if key == FRONTMATTER:
         return "Name and description", ""
     if key == INTRO:
@@ -180,12 +196,13 @@ def _named(key: str, keys: set[str]) -> tuple[str, str]:
     under = ""
     if cuts:
         parent, key = key[: cuts[-1]], key[cuts[-1] + 3 :]
-        under = f", under {_named(parent, keys)[0]}"
+        under = f", under {_apart(_named(parent, keys)[0])}"
     if nth > 1:
         under += f", the {_ordinal(nth)} of that name"
     # a heading named like one of those above keeps its mark in its key, to be told from it
     reserved = key[2:] in (FRONTMATTER, INTRO) or key[2:].startswith(FILE_PREFIX)
-    return key[2:] if key.startswith("# ") and reserved else key, under
+    name = key[2:] if key.startswith("# ") and reserved else key
+    return name or "A heading with no words", under
 
 
 def _numbered(key: str, keys: set[str]) -> tuple[str, int]:
@@ -246,8 +263,8 @@ def _bank(bank: int, half: float) -> str:
 
 def _stream() -> str:
     return (
-        "M-26 832C60 852 -90 872 -10 892S-120 920 -150 930L-190 1330L230 1330L170 930"
-        "C120 905 40 900 80 880S60 846 22 832Z"
+        "M-3 846C40 860 -90 872 -10 892S-120 920 -150 930L-190 1330L230 1330L170 930"
+        "C120 905 40 900 80 880S50 860 9 846Z"
     )
 
 

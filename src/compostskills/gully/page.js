@@ -40,9 +40,11 @@ function keepingFocus(node, move) {
   if (focused) node.focus({ preventScroll: true });
 }
 
+const focusFern = (fern) => fern.node.focus({ preventScroll: true });
+
 function choose(fern, leaflet = -1) {
-  if (chosen >= 0 && chosen !== fern) {
-    const last = ferns[chosen];
+  const last = ferns[chosen];
+  if (last && chosen !== fern) {
     last.node.classList.remove("is", "lit");
     keepingFocus(last.node, () => last.home.after(last.node));
   }
@@ -52,9 +54,10 @@ function choose(fern, leaflet = -1) {
   leaf = leaflet;
   svg.classList.toggle("chosen", fern >= 0);
   for (const b of names) b.setAttribute("aria-pressed", String(+b.dataset.fern === fern));
+  if (fern < 0 && $("walk").contains(document.activeElement)) focusFern(last);
   $("up").disabled = $("down").disabled = fern < 0;
   if (fern < 0) {
-    tell("Pick a leaflet", "Each one is a section of a skill, and it will tell you which.");
+    tell("Pick a leaflet", $("slip").dataset.start);
     return;
   }
   const { node, leaflets } = ferns[fern];
@@ -151,11 +154,11 @@ view.addEventListener("keydown", (event) => {
     const next = across[across.indexOf(fern) + side];
     if (next !== undefined) {
       quietly(() => choose(next)); // the focus moving there says its name
-      ferns[next].node.focus({ preventScroll: true });
+      focusFern(ferns[next]);
       bring(next);
     }
   } else if (along) {
-    if (chosen !== fern) quietly(() => choose(fern));
+    if (chosen !== fern) choose(fern);
     walk(along);
   } else if (event.key === "Enter" || event.key === " ") {
     choose(fern);
@@ -179,7 +182,7 @@ $("down").addEventListener("click", () => walk(-1));
 for (const button of names) {
   button.addEventListener("click", () => {
     choose(+button.dataset.fern);
-    view.scrollIntoView({ block: "nearest" });
+    scrollTo({ top: 0, behavior: still.matches ? "auto" : "smooth" });
     bring(+button.dataset.fern);
   });
 }
@@ -196,5 +199,13 @@ ferns.forEach(({ node }, i) => {
   node.tabIndex = i === middle ? 0 : -1;
 });
 choose(-1);
-view.scrollLeft = (view.scrollWidth - view.clientWidth) / 2;
+
+// Start in the middle of the gully, or of the ferns when there are only a few
+
+const boxes = ferns.map((f) => f.node.getBoundingClientRect());
+const left = Math.min(...boxes.map((box) => box.left));
+const right = Math.max(...boxes.map((box) => box.right));
+const few = right - left < 1.5 * view.clientWidth;
+const center = few ? (left + right) / 2 - view.getBoundingClientRect().left : view.scrollWidth / 2;
+view.scrollLeft = center - view.clientWidth / 2;
 }

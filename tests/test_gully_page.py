@@ -94,7 +94,7 @@ class Visit:
         self.page.mouse.click(*self.middle_of(leaflet))
 
 
-START = ["Pick a leaflet", "Each one is a section of a skill, and it will tell you which."]
+START = ["Pick a leaflet", "Each is a section of a skill. Olive came with it, violet is yours."]
 Open = Callable[..., Visit]
 
 
@@ -302,6 +302,42 @@ def test_the_two_buttons_walk_a_fern(visit: Open) -> None:
     assert seen.slip()[0] == "b.md"
 
 
+def test_letting_go_from_a_button_keeps_the_keyboards_place(visit: Open) -> None:
+    seen = visit(garden(3))
+    seen.page.locator("#find button", has_text="diagnose").click()
+    seen.page.get_by_role("button", name="Next leaflet up").press("Enter")
+    seen.page.keyboard.press("Escape")
+    assert seen.slip() == START and focused(seen) == "diagnose"
+
+
+@pytest.mark.parametrize("count", [1, 3])
+def test_a_few_ferns_are_in_the_middle_of_a_phone(visit: Open, count: int) -> None:
+    seen = visit(garden(count), PHONE)
+    boxes = seen.page.locator(".fern").evaluate_all(
+        "all => all.map(f => f.getBoundingClientRect()).map(b => [b.left, b.right])"
+    )
+    middle = (min(b[0] for b in boxes) + max(b[1] for b in boxes)) / 2
+    assert abs(middle - PHONE["width"] / 2) <= 2
+
+
+@pytest.mark.parametrize("size", [(320, 568), (390, 664), (390, 844), (430, 932)])
+def test_a_phone_shows_the_whole_gully_above_the_slip(visit: Open, size: tuple[int, int]) -> None:
+    seen = visit(garden(29), {"width": size[0], "height": size[1]})
+    slip = seen.page.locator("#slip").bounding_box()
+    gully = seen.page.locator("#view svg").bounding_box()
+    assert slip and gully
+    assert gully["y"] + gully["height"] <= slip["y"] + 1
+    assert slip["y"] + slip["height"] <= size[1] + 1
+
+
+def test_a_very_long_name_leaves_the_gully_in_sight(visit: Open) -> None:
+    seen = visit([planted(0, "long", [part("word " * 300)])], PHONE)
+    seen.page.locator("#find button").click()
+    seen.page.get_by_role("button", name="Next leaflet up").click()
+    slip = seen.page.locator("#slip").bounding_box()
+    assert slip and slip["height"] < PHONE["height"] * 0.6
+
+
 def test_a_skill_with_nothing_in_it_can_be_chosen(visit: Open) -> None:
     seen = visit([planted(0, "bare", [])])
     seen.page.locator("#find button").click()
@@ -388,8 +424,11 @@ def test_each_step_is_announced_once(visit: Open) -> None:
     seen.page.keyboard.press("ArrowUp")
     seen.page.wait_for_function(f"{live} == 'polite'")
     seen.page.keyboard.press("ArrowUp")
+    said = seen.page.locator(f"{seen.fern(first or '')} .leaflet").evaluate_all(
+        "all => all.map(one => one.dataset.what)"
+    )
     heard = seen.page.evaluate("heard")
-    assert first and len(heard) >= 1 and first not in heard
+    assert len(heard) == 2 and heard[0] != heard[1] and set(heard) <= set(said)
 
 
 def test_a_screen_reader_pressing_a_fern_gets_the_fern(visit: Open) -> None:
