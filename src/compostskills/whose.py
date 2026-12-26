@@ -11,13 +11,13 @@ kept version. Each original answers for one part of the remix at most.
 import heapq
 from collections import Counter
 from dataclasses import dataclass, field
+from typing import Literal
 
 from compostskills import lineage, pending, rulings, sections, snapshots
 from compostskills.errors import Refusal
-from compostskills.fern import Part, frond_of
 from compostskills.manifest import Manifest
 from compostskills.remixes import Remix
-from compostskills.sections import Section, is_file, wording
+from compostskills.sections import FILE_PREFIX, INTRO, Section, is_file, wording
 from compostskills.store import SnapshotId, Store
 
 # An original with fewer words than this is known under another name only by where it sits: any
@@ -26,6 +26,25 @@ FEW_WORDS = 8
 # How many times a word of one text may meet the same word in the other before lining them up takes
 # longer than a person would wait. Two long pages meet some hundred thousand times.
 TOO_MANY_MEETINGS = 2_000_000
+
+Whose = Literal["upstream", "changed", "yours", "gone"]
+
+
+@dataclass(frozen=True)
+class Part:
+    key: str  # its name as `sections` gives it
+    whose: Whose
+    original: str | None = None  # the name upstream had for it
+    words: int | None = 0  # how many it has under its heading, or None for a file that isn't text
+
+
+def stem_of(key: str) -> str | None:
+    """Which part of the skill's folder a part is in, a stem of its plant: None for SKILL.md, a
+    top-level folder's name, or "" for the files in no folder."""
+    if not is_file(key):
+        return None
+    folder, slash, _ = key.removeprefix(FILE_PREFIX).partition("/")
+    return folder if slash else ""
 
 
 @dataclass
@@ -44,9 +63,9 @@ def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
     """Every part of `r` in the order `lineage` lists them, and each part of the version it
     follows that is gone from it, after the one it used to follow. In a skill the person marked as
     theirs, every part it has is theirs."""
-    now = lineage.read(r)
+    now = [s for s in lineage.read(r) if not _blank(s)]
     kept = _kept_versions(m, store, r)
-    versions = list(kept.values())
+    versions = [[s for s in version if not _blank(s)] for version in kept.values()]
     if not versions:
         raise _at_odds(r, "names no version of the skill it came from")
     found = _Matches()
@@ -57,25 +76,20 @@ def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
             found.add(s.key, s.key)
     _under_another_name([s for s in now if s.key not in theirs], now, versions, found)
 
-    places = _places(versions[0])
-
-    def place(key: str, original: str | None) -> int | None:
-        if original is None or frond_of(original) != frond_of(key):
-            return None
-        return places.get(original)
-
     # by whether they are files, and the part each comes after
     gone: dict[tuple[bool, str | None], list[Part]] = {}
     for o in r.origins:
-        if o.source_key not in found.part:
-            order = [s.key for s in kept[o.snapshot]]
-            if o.source_key not in order:
-                raise _at_odds(
-                    r, f"names '{o.source_key}', which isn't in the version it came from"
-                )
-            before = _nearest(order[: order.index(o.source_key)][::-1], found, o.source_key)
-            stub = Part(o.source_key, "gone", 0, o.source_key, place(o.source_key, o.source_key))
-            gone.setdefault((is_file(o.source_key), before), []).append(stub)
+        if o.source_key in found.part:
+            continue
+        order = [s.key for s in kept[o.snapshot]]
+        if o.source_key not in order:
+            raise _at_odds(r, f"names '{o.source_key}', which isn't in the version it came from")
+        at = order.index(o.source_key)
+        if _blank(kept[o.snapshot][at]):
+            continue
+        before = _nearest(order[:at][::-1], found, o.source_key)
+        left_out = Part(o.source_key, "gone", o.source_key)
+        gone.setdefault((is_file(o.source_key), before), []).append(left_out)
 
     result: list[Part] = []
     for files in (False, True):
@@ -85,10 +99,15 @@ def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
             whose = "upstream" if s.key in theirs else "yours" if original is None else "changed"
             if r.mine:
                 whose = "yours"
-            size, words = len(wording(s.text)), _words(s)
-            result.append(Part(s.key, whose, size, original, place(s.key, original), words))
+            result.append(Part(s.key, whose, original, _words(s)))
             result += gone.get((files, s.key), [])
     return result
+
+
+def _blank(s: Section) -> bool:
+    """Whether a part is only the blank lines between the description and the first heading. They
+    say nothing, so nobody wrote them and nobody can leave them out."""
+    return s.key == INTRO and not s.text.strip()
 
 
 def _at_odds(r: Remix, what: str) -> Refusal:
@@ -113,16 +132,6 @@ def _kept_versions(m: Manifest, store: Store, r: Remix) -> dict[SnapshotId, list
             ids.setdefault(ruling.old_snapshot, r.skill)
             ids.setdefault(ruling.new_snapshot, r.skill)
     return {sid: sections.split(store.get(sid, skill)) for sid, skill in ids.items()}
-
-
-def _places(oldest: list[Section]) -> dict[str, int]:
-    """Each part's number on its own frond."""
-    places: dict[str, int] = {}
-    on_frond: Counter[str | None] = Counter()
-    for s in oldest:
-        places[s.key] = on_frond[frond_of(s.key)]
-        on_frond[frond_of(s.key)] += 1
-    return places
 
 
 def _same_text(now: list[Section], versions: list[list[Section]], found: _Matches) -> set[str]:
@@ -225,7 +234,7 @@ def _sits_where(
 
 
 def _nearest(originals: list[str], found: _Matches, like: str) -> str | None:
-    """The part that the first of `originals` still on the fern is now, of the same kind as
+    """The part that the first of `originals` still on the plant is now, of the same kind as
     `like`: a file, or a part of SKILL.md."""
     here = (found.part[o] for o in originals if o in found.part)
     return next((key for key in here if is_file(key) == is_file(like)), None)

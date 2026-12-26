@@ -1,0 +1,245 @@
+"use strict";
+{
+const $ = (id) => document.getElementById(id);
+const beds = $("beds");
+const slip = $("slip");
+const key = $("key");
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const REACH = 24; // pixels: how far from a part a finger may land
+
+// Each plant with its parts in the order the arrow keys take: up SKILL.md's stem, then up the
+// others, the nearest first.
+const plants = [...beds.querySelectorAll(".plant")].map((node) => ({
+  node,
+  svg: node.querySelector("svg"),
+  parts: [...node.querySelectorAll("[data-stem]")].reverse()
+    .flatMap((stem) => [...stem.querySelectorAll(".part")]),
+}));
+const numberOf = (node) => plants.findIndex((p) => p.node === node);
+const vegetableOf = (node) => node.closest(".bed").dataset.vegetable;
+
+let chosen = -1; // a plant
+let at = -1; // one of its parts
+
+function choose(plant, part = -1) {
+  beds.querySelectorAll(".is").forEach((node) => node.classList.remove("is", "lit"));
+  const last = plants[chosen];
+  chosen = plant;
+  at = part;
+  const now = plants[plant];
+  beds.classList.toggle("chosen", Boolean(now));
+  if (now) only(null);
+  const held = slip.contains(document.activeElement);
+  $("told").hidden = $("back").hidden = $("walk").hidden = !now;
+  key.hidden = Boolean(now);
+  if (!now) {
+    if (last && held) last.svg.focus({ preventScroll: true });
+    return;
+  }
+  now.node.classList.add("is");
+  for (const p of plants) p.svg.tabIndex = p === now ? 0 : -1;
+  const one = now.parts[part];
+  $("whose").hidden = !one;
+  if (one) {
+    now.node.classList.add("lit");
+    one.classList.add("is");
+    const like = `.${vegetableOf(now.node)}[data-mark="${one.dataset.owner}"]`;
+    $("whose").querySelector("svg")?.remove();
+    $("whose").prepend(key.querySelector(like).cloneNode(true));
+    $("whose").lastElementChild.textContent = one.dataset.whose;
+  }
+  $("what").textContent = one ? one.dataset.what : now.node.dataset.name;
+  $("where").textContent = one ? one.dataset.where : now.node.dataset.said;
+  $("told").scrollTop = 0;
+}
+
+function walk(step) {
+  const count = plants[chosen].parts.length;
+  if (!count) return;
+  choose(chosen, at < 0 ? (step > 0 ? 0 : count - 1) : (at + step + count) % count);
+  bring();
+}
+
+// Bring what is chosen into view above the slip: the plant's foot and name with as much of it as
+// fits, or as much of that as leaves the chosen part in view
+function bring() {
+  const { node, parts } = plants[chosen];
+  const box = node.getBoundingClientRect();
+  const room = innerHeight - slip.offsetHeight;
+  const seen = (r) => r.top >= 4 && r.bottom <= room - 4;
+  const part = parts[at]?.getBoundingClientRect();
+  if (part ? seen(part) : seen(box)) return;
+  let by = box.height < room - 8 ? (box.top + box.bottom - room) / 2 : box.bottom - room + 12;
+  if (part && part.top - by < 12) by = part.top - 12;
+  scrollBy({ top: by, behavior: still.matches ? "auto" : "smooth" });
+}
+
+function go(plant, part) {
+  quietly(() => choose(plant, part)); // the focus moving there says its name
+  plants[plant].svg.focus({ preventScroll: true });
+  bring();
+}
+
+function quietly(act) {
+  $("told").setAttribute("aria-live", "off");
+  act();
+  requestAnimationFrame(() => $("told").setAttribute("aria-live", "polite"));
+}
+
+// The part nearest a point on the screen, no farther than a finger is wide
+
+const outlines = new Map(); // of each part, points along everything drawn for it, in its plant's units
+function outline(part) {
+  if (!outlines.has(part)) {
+    const toPlant = part.ownerSVGElement.getScreenCTM().inverse();
+    outlines.set(part, [...part.querySelectorAll("path,circle,ellipse")].map((shape) => {
+      const matrix = toPlant.multiply(shape.getScreenCTM());
+      const long = shape.getTotalLength();
+      const steps = Math.max(2, Math.min(24, Math.ceil(long / 4)));
+      return Array.from({ length: steps + 1 }, (_, i) =>
+        shape.getPointAtLength((long * i) / steps).matrixTransform(matrix));
+    }));
+  }
+  return outlines.get(part);
+}
+
+function away(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+
+function nearest(x, y) {
+  let best = null;
+  let least = REACH;
+  plants.forEach(({ svg, parts }, plant) => {
+    const box = svg.getBoundingClientRect();
+    if (x < box.left - REACH || x > box.right + REACH) return;
+    if (y < box.top - REACH || y > box.bottom + REACH) return;
+    const matrix = svg.getScreenCTM();
+    const point = new DOMPoint(x, y).matrixTransform(matrix.inverse());
+    parts.forEach((part, i) => {
+      for (const points of outline(part)) {
+        for (let k = 1; k < points.length; k++) {
+          const far = away(point, points[k - 1], points[k]) * matrix.a;
+          if (far <= least) {
+            least = far;
+            best = [plant, i];
+          }
+        }
+      }
+    });
+  });
+  return best;
+}
+
+beds.addEventListener("click", (event) => {
+  const node = event.target.closest(".plant");
+  if (node && (event.detail === 0 || event.target.closest(".tag"))) {
+    choose(numberOf(node)); // its name, or a screen reader pressing the plant itself
+  } else {
+    const part = event.target.closest(".part");
+    const plant = numberOf(node);
+    if (part) choose(plant, plants[plant].parts.indexOf(part));
+    else choose(...(nearest(event.clientX, event.clientY) ?? [-1]));
+  }
+  if (chosen >= 0) bring();
+});
+
+beds.addEventListener("keydown", (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const plant = numberOf(event.target.closest(".plant"));
+  if (plant < 0) return;
+  const side = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  const along = { ArrowDown: -1, ArrowUp: 1 }[event.key];
+  if (side) {
+    if (plants[plant + side]) go(plant + side);
+  } else if (along) {
+    if (chosen !== plant) choose(plant);
+    walk(along);
+  } else if (event.key === "Enter" || event.key === " ") {
+    choose(plant);
+    bring();
+  } else {
+    return;
+  }
+  event.preventDefault();
+});
+
+// The key: pressing a mark lights only the parts of that kind
+
+const kinds = [...key.querySelectorAll(".kind")].map((plain) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "kind";
+  button.dataset.show = plain.dataset.show;
+  button.append(...plain.childNodes);
+  const [mark, means] = button.lastElementChild.childNodes;
+  button.setAttribute("aria-label", `${mark.textContent}, ${means.textContent.trim()}`);
+  plain.replaceWith(button);
+  button.addEventListener("click", () => only(beds.dataset.only === button.dataset.show ? null : button.dataset.show));
+  return button;
+});
+
+function only(kind) {
+  if (kind) beds.dataset.only = kind;
+  else delete beds.dataset.only;
+  for (const b of kinds) b.setAttribute("aria-pressed", String(b.dataset.show === kind));
+}
+
+// It wears the vegetable of the bed in the middle of the view
+
+function wear() {
+  const middle = (innerHeight - slip.offsetHeight) / 2;
+  let least = Infinity;
+  for (const bed of beds.children) {
+    const box = bed.getBoundingClientRect();
+    const far = Math.max(box.top - middle, middle - box.bottom, 0);
+    if (far < least) {
+      least = far;
+      key.dataset.wears = bed.dataset.vegetable;
+    }
+  }
+}
+addEventListener("scroll", wear, { passive: true });
+addEventListener("resize", wear);
+
+addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  choose(-1);
+  only(null);
+});
+$("back").addEventListener("click", () => choose(-1));
+$("up").addEventListener("click", () => walk(1));
+$("down").addEventListener("click", () => walk(-1));
+
+for (const link of document.querySelectorAll("#find a,#heap a")) {
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    go(+link.hash.slice("#plant-".length), link.dataset.mark && +link.dataset.mark);
+  });
+}
+$("to-heap").addEventListener("click", (event) => {
+  const list = $("heap").querySelector("details");
+  if (!list) return;
+  event.preventDefault();
+  list.open = true;
+  $("heap").scrollIntoView({ behavior: still.matches ? "auto" : "smooth" });
+  list.querySelector("summary").focus({ preventScroll: true });
+});
+
+// Wake the page: until here it is a picture, with nothing on it that asks to be pressed
+
+document.documentElement.classList.add("awake");
+$("told").setAttribute("aria-live", "polite");
+key.setAttribute("role", "group");
+key.setAttribute("aria-label", "What each mark means. Press one to light only those.");
+beds.setAttribute("role", "group");
+beds.setAttribute("aria-label", "Your plants. Left and right go from plant to plant, up and down along a plant's parts.");
+plants.forEach(({ svg }, i) => {
+  svg.setAttribute("role", "button");
+  svg.tabIndex = i ? -1 : 0;
+});
+only(null);
+wear();
+}
