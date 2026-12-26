@@ -14,7 +14,7 @@ from importlib import resources
 from compostskills.garden.beds import Bed, Planted
 from compostskills.garden.drawing import as_text, num
 from compostskills.garden.heap import heap
-from compostskills.garden.plant import Plant, Stem, alone, grow
+from compostskills.garden.plant import Mark, Plant, alone, grow
 from compostskills.garden.typeface import face, wrapped
 from compostskills.garden.vegetables import VEGETABLES, Vegetable
 from compostskills.garden.words import KEY, listed, named, parts_left_out, told
@@ -71,11 +71,11 @@ fruit are yours.</p>
 {_missing(missing)}</div>
 {_to_heap(bin_, len(left_out))}
 </header>
-<div id="beds">{_beds(beds, plants)}</div>
 <details id="find">
 <summary>Find a plant</summary>
 <ul>{_names(plants)}</ul>
 </details>
+<div id="beds">{_beds(beds, plants)}</div>
 <div id="slip">
 <div id="key" data-wears="{beds[0].vegetable}">{_key()}</div>
 <div id="told" hidden>
@@ -83,7 +83,10 @@ fruit are yours.</p>
 <p id="whose"><span></span></p>
 <p id="where"></p>
 </div>
-<button type="button" id="back" hidden>Show the key</button>
+<div id="leave" hidden>
+<button type="button" id="back">Show the key</button>
+<button type="button" id="again" hidden>Back to the heap</button>
+</div>
 <div id="walk" role="group" aria-label="Along this plant" hidden>
 <button type="button" id="up" aria-label="Next part up">\N{UPWARDS ARROW}</button>
 <button type="button" id="down" aria-label="Next part down">\N{DOWNWARDS ARROW}</button>
@@ -170,27 +173,22 @@ def _plant(i: int, p: Planted, plant: Plant) -> str:
     box = plant.box
     wide, high = math.ceil(box.width), math.ceil(box.height)
     view = f"{num(box.left)} {num(box.bottom - high)} {wide} {high}"
-    stems = "".join(_stem(p, stem, keys) for stem in plant.stems)
+
+    def data(mark: Mark, here: list[Part]) -> str:
+        t = told(p.name, p.skill, mark.parts, here, keys)
+        return (
+            f' class="part" data-owner="{mark.parts[0].whose}" data-what="{as_text(t.what)}" '
+            f'data-whose="{as_text(t.whose)}" data-where="{as_text(t.where)}">'
+            f"<title>{as_text(t.title)}</title>"
+        )
+
+    stems = "".join(stem.svg(data) for stem in plant.stems)
     return (
         f'<li class="plant" id="plant-{i}" data-name="{as_text(p.name)}" '
         f'data-said="{as_text(p.said)}"><svg viewBox="{view}" role="img" '
         f'aria-label="{as_text(f"{p.name}. {p.said}")}">{stems}</svg>'
         f'<span class="tag" aria-hidden="true">{as_text(p.name)}</span></li>'
     )
-
-
-def _stem(p: Planted, stem: Stem, keys: set[str]) -> str:
-    here = [q for mark in stem.marks for q in mark.parts]
-    marks = ""
-    for mark in stem.marks:
-        t = told(p.name, p.skill, mark.parts, here, keys)
-        marks += (
-            f'<g class="part" data-owner="{mark.parts[0].whose}" data-what="{as_text(t.what)}" '
-            f'data-whose="{as_text(t.whose)}" data-where="{as_text(t.where)}">'
-            f"<title>{as_text(t.title)}</title>{mark.svg}</g>"
-        )
-    folder = "SKILL.md" if stem.folder is None else stem.folder
-    return f'<g data-stem="{as_text(folder)}"><g class="bare">{stem.bare}</g>{marks}</g>'
 
 
 def _names(plants: list[tuple[Bed, Planted, Plant]]) -> str:

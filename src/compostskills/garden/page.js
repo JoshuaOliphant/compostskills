@@ -30,7 +30,8 @@ function choose(plant, part = -1) {
   beds.classList.toggle("chosen", Boolean(now));
   if (now) only(null);
   const held = slip.contains(document.activeElement);
-  $("told").hidden = $("back").hidden = $("walk").hidden = !now;
+  $("told").hidden = $("leave").hidden = $("walk").hidden = !now;
+  $("again").hidden = true;
   key.hidden = Boolean(now);
   if (!now) {
     if (last && held) last.svg.focus({ preventScroll: true });
@@ -51,6 +52,14 @@ function choose(plant, part = -1) {
   $("what").textContent = one ? one.dataset.what : now.node.dataset.name;
   $("where").textContent = one ? one.dataset.where : now.node.dataset.said;
   $("told").scrollTop = 0;
+  overflow();
+}
+
+// What the slip says can be longer than its box: then the keyboard can reach it, to scroll it
+function overflow() {
+  const told = $("told");
+  if (told.scrollHeight > told.clientHeight + 1) told.tabIndex = 0;
+  else told.removeAttribute("tabindex");
 }
 
 function walk(step) {
@@ -75,7 +84,8 @@ function bring() {
 }
 
 function go(plant, part) {
-  quietly(() => choose(plant, part)); // the focus moving there says its name
+  if (part === undefined) quietly(() => choose(plant)); // the focus moving there says its name
+  else choose(plant, part);
   plants[plant].svg.focus({ preventScroll: true });
   bring();
 }
@@ -143,7 +153,13 @@ beds.addEventListener("click", (event) => {
     if (part) choose(plant, plants[plant].parts.indexOf(part));
     else choose(...(nearest(event.clientX, event.clientY) ?? [-1]));
   }
-  if (chosen >= 0) bring();
+  if (chosen < 0) return;
+  plants[chosen].svg.focus({ preventScroll: true }); // so the arrow keys go on from here
+  bring();
+});
+
+document.addEventListener("click", (event) => {
+  if (chosen >= 0 && !event.target.closest("#beds,#slip,a,summary")) choose(-1);
 });
 
 beds.addEventListener("keydown", (event) => {
@@ -168,7 +184,8 @@ beds.addEventListener("keydown", (event) => {
 
 // The key: pressing a mark lights only the parts of that kind
 
-const kinds = [...key.querySelectorAll(".kind")].map((plain) => {
+const kinds = [...key.querySelectorAll(".kind")].flatMap((plain) => {
+  if (!beds.querySelector(`[data-owner=${plain.dataset.show}]`)) return []; // none to light
   const button = document.createElement("button");
   button.type = "button";
   button.className = "kind";
@@ -177,7 +194,10 @@ const kinds = [...key.querySelectorAll(".kind")].map((plain) => {
   const [mark, means] = button.lastElementChild.childNodes;
   button.setAttribute("aria-label", `${mark.textContent}, ${means.textContent.trim()}`);
   plain.replaceWith(button);
-  button.addEventListener("click", () => only(beds.dataset.only === button.dataset.show ? null : button.dataset.show));
+  button.addEventListener("click", () => {
+    only(beds.dataset.only === button.dataset.show ? null : button.dataset.show);
+    if (beds.dataset.only) show(beds.dataset.only);
+  });
   return button;
 });
 
@@ -185,6 +205,21 @@ function only(kind) {
   if (kind) beds.dataset.only = kind;
   else delete beds.dataset.only;
   for (const b of kinds) b.setAttribute("aria-pressed", String(b.dataset.show === kind));
+}
+
+// Scroll to the nearest part of a kind, when none is in view to light
+function show(kind) {
+  const room = innerHeight - slip.offsetHeight;
+  let by = 0, least = Infinity;
+  for (const part of beds.querySelectorAll(`[data-owner=${kind}]`)) {
+    const box = part.getBoundingClientRect();
+    const far = Math.max(-box.top, box.bottom - room, 0);
+    if (far < least) {
+      least = far;
+      by = (box.top + box.bottom - room) / 2;
+    }
+  }
+  if (least > 0) scrollBy({ top: by, behavior: still.matches ? "auto" : "smooth" });
 }
 
 // It wears the vegetable of the bed in the middle of the view
@@ -202,7 +237,10 @@ function wear() {
   }
 }
 addEventListener("scroll", wear, { passive: true });
-addEventListener("resize", wear);
+addEventListener("resize", () => {
+  wear();
+  if (chosen >= 0) overflow();
+});
 
 addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
@@ -213,12 +251,40 @@ $("back").addEventListener("click", () => choose(-1));
 $("up").addEventListener("click", () => walk(1));
 $("down").addEventListener("click", () => walk(-1));
 
-for (const link of document.querySelectorAll("#find a,#heap a")) {
+const plantOf = (link) => +link.hash.slice("#plant-".length);
+for (const link of document.querySelectorAll("#find a")) {
   link.addEventListener("click", (event) => {
     event.preventDefault();
-    go(+link.hash.slice("#plant-".length), link.dataset.mark && +link.dataset.mark);
+    $("find").open = false; // it stands above the garden, and would keep the plant out of view
+    go(plantOf(link));
   });
 }
+
+// From the heap, the slip is about the part that was picked, not all that its cut stem stands for
+
+let from = null; // the link that was picked
+for (const link of document.querySelectorAll("#heap a")) {
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    go(plantOf(link), +link.dataset.mark);
+    const beside = link.closest("ul").querySelectorAll(
+      `[href="${link.getAttribute("href")}"][data-mark="${link.dataset.mark}"]`).length - 1;
+    if (beside) {
+      $("what").textContent = link.firstElementChild.textContent;
+      $("where").textContent =
+        `Left out with ${beside} other${beside > 1 ? "s" : ""} beside it. They're on the compost heap.`;
+    }
+    from = link;
+    $("again").hidden = false;
+    overflow();
+    bring();
+  });
+}
+$("again").addEventListener("click", () => {
+  choose(-1);
+  from.scrollIntoView({ block: "center", behavior: still.matches ? "auto" : "smooth" });
+  from.focus({ preventScroll: true });
+});
 $("to-heap").addEventListener("click", (event) => {
   const list = $("heap").querySelector("details");
   if (!list) return;

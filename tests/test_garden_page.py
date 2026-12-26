@@ -135,15 +135,25 @@ Open = Callable[..., Visit]
 
 
 @pytest.fixture(scope="module")
-def browser() -> Iterator[Browser]:
+def chrome() -> Iterator[Callable[..., Browser]]:
+    """Starts Chrome, with settings of its own if any are given."""
     path = os.environ.get("COMPOSTSKILLS_TEST_CHROME")
     with sync_playwright() as p:
-        if path:
-            running = p.chromium.launch(executable_path=path, args=["--no-sandbox"])
-        else:
-            running = p.chromium.launch(channel="chrome")
-        yield running
-        running.close()
+
+        def start(*settings: str) -> Browser:
+            if path:
+                args = ["--no-sandbox", *settings]
+                return p.chromium.launch(executable_path=path, args=args)
+            return p.chromium.launch(channel="chrome", args=list(settings))
+
+        yield start
+
+
+@pytest.fixture(scope="module")
+def browser(chrome: Callable[..., Browser]) -> Iterator[Browser]:
+    running = chrome()
+    yield running
+    running.close()
 
 
 @pytest.fixture
@@ -262,6 +272,23 @@ def test_every_collection_makes_a_garden(
         fits = box["height"] <= slip["y"] - 10
         assert box["y"] >= 0 if fits else box["y"] + box["height"] >= slip["y"] - 20
     assert seen.wrong == []
+
+
+@pytest.mark.parametrize("size", [24, 32])
+def test_larger_text_still_fits_its_boards(chrome, tmp_path: Path, size: int) -> None:
+    """For somebody who set their browser's own text larger."""
+    file = tmp_path / "garden.html"
+    names = ["subagent-driven-development", "short", "n" * 64]
+    bed = Bed("a/b", "None", "tomato", [planted(name, DIAGNOSE) for name in names])
+    file.write_text(garden.page([bed], []), encoding="utf-8")
+    running = chrome(f"--blink-settings=defaultFontSize={size}")
+    page = running.new_page(viewport=PHONE)
+    page.goto(file.as_uri())
+    page.wait_for_function("() => document.fonts.status == 'loaded'")
+    assert page.evaluate("getComputedStyle(document.documentElement).fontSize") == f"{size}px"
+    wrong, _, _ = page.evaluate(MEASURE)
+    assert [w for w in wrong if "tag" in w[1] or "name" in w[1]] == []
+    running.close()
 
 
 @SCREEN
@@ -402,6 +429,38 @@ def test_a_finger_near_a_part_is_enough(visit: Open) -> None:
     assert seen.slip() == KEY
 
 
+def test_between_two_parts_the_nearer_one_is_chosen(visit: Open) -> None:
+    parts = [part(f"P{i}", words=600) for i in range(8)]
+    bed = Bed("a", "b", "eggplant", [planted("a", parts)])
+    seen = visit([bed], {"width": 1280, "height": 1200}, reduced_motion="reduce")
+    spots = seen.page.evaluate(
+        """() => {
+            const parts = [...document.querySelectorAll(".part")], found = [];
+            const outline = path => {
+                const all = path.getTotalLength(), m = path.getScreenCTM();
+                return Array.from({length: 200}, (_, i) =>
+                    path.getPointAtLength(all * i / 199).matrixTransform(m));
+            };
+            const edges = parts.map(p => [...p.querySelectorAll("path")].flatMap(outline));
+            const far = (edge, x, y) => Math.min(...edge.map(p => Math.hypot(p.x - x, p.y - y)));
+            const box = document.querySelector(".plant svg").getBoundingClientRect();
+            for (let i = 0; i < 1500; i++) {
+                const x = box.left + (i * 11) % box.width, y = 20 + (i * 7) % (box.bottom - 20);
+                if (document.elementFromPoint(x, y)?.closest(".part")) continue;
+                const near = parts.map((p, n) => [far(edges[n], x, y), p.dataset.what])
+                    .sort((a, b) => a[0] - b[0]);
+                if (near[1][0] < 22 && near[1][0] - near[0][0] > 4) found.push([x, y, near[0][1]]);
+            }
+            return found.filter((_, i) => i % 3 == 0).slice(0, 12);
+        }"""
+    )
+    assert len(spots) > 5
+    for x, y, what in spots:
+        seen.page.mouse.click(x, y)
+        assert seen.slip()[0] == what
+        seen.page.keyboard.press("Escape")
+
+
 def test_a_tap_on_a_part_chooses_the_one_in_front(visit: Open) -> None:
     beds = [Bed("a", "b", "pepper", [planted("huge", HUGE), planted("diagnose", DIAGNOSE)])]
     seen = visit(beds, {"width": 1280, "height": 1700}, reduced_motion="reduce")
@@ -435,7 +494,7 @@ def test_a_name_tag_chooses_its_plant(visit: Open) -> None:
     assert seen.faded(f"{seen.plant('diagnose')} svg")
 
 
-@pytest.mark.parametrize("how", ["button", "escape", "ground"])
+@pytest.mark.parametrize("how", ["button", "escape", "ground", "title"])
 def test_letting_go(visit: Open, how: str) -> None:
     seen = visit(grown(3))
     seen.click(seen.part("diagnose", "Mine: yours"))
@@ -444,6 +503,8 @@ def test_letting_go(visit: Open, how: str) -> None:
         seen.page.get_by_role("button", name="Show the key").click()
     elif how == "escape":
         seen.page.keyboard.press("Escape")
+    elif how == "title":
+        seen.page.locator("h1").click()
     else:
         box = seen.page.locator("#beds").bounding_box()
         assert box
@@ -488,6 +549,26 @@ def test_pressing_a_mark_lights_only_its_kind(visit: Open) -> None:
     assert seen.slip()[0] == "Mine" and seen.page.locator("[data-only]").count() == 0
 
 
+def test_a_mark_that_is_out_of_view_is_brought_into_it(visit: Open) -> None:
+    seen = visit(grown(3, 2, 12), PHONE, reduced_motion="reduce")
+    page = seen.page
+    page.locator("#plant-16").scroll_into_view_if_needed()
+    there = page.evaluate("scrollY")
+    page.get_by_role("button", name="Leaf, came with it").click()
+    assert page.evaluate("scrollY") == there  # there are leaves here
+    page.get_by_role("button", name="Fruit, you wrote").click()
+    slip = page.locator("#slip").bounding_box()
+    boxes = [one.bounding_box() for one in page.locator("[data-owner=yours]").all()]
+    assert slip and any(b and b["y"] >= 0 and b["y"] + b["height"] <= slip["y"] for b in boxes)
+
+
+def test_a_kind_the_garden_doesnt_have_cant_be_pressed(visit: Open) -> None:
+    seen = visit(grown(2, first=False))
+    assert seen.slip() == KEY
+    pressed = seen.page.locator("#key button").evaluate_all("all => all.map(b => b.dataset.show)")
+    assert pressed == ["upstream"]
+
+
 # Finding a plant, and the heap
 
 
@@ -513,11 +594,31 @@ def test_from_the_heap_to_the_cut_stem(visit: Open, size: dict) -> None:
     box = first.bounding_box()
     assert box and 0 <= box["y"] < size["height"]
     page.get_by_role("link", name="Post-mortem, from diagnose").click()
-    assert seen.slip()[0] == "2 parts left out" and "Post-mortem" in seen.slip()[2]
+    assert seen.slip() == [
+        "Post-mortem",
+        "In diagnosing-bugs, not in yours",
+        "Left out with 1 other beside it. They're on the compost heap.",
+    ]
     assert seen.chosen() == "diagnose"
     stem = page.locator(".part.is").bounding_box()
     slip = page.locator("#slip").bounding_box()
     assert stem and slip and stem["y"] >= 0 and stem["y"] + stem["height"] <= slip["y"]
+
+
+def test_from_the_cut_stem_back_to_the_heap(visit: Open) -> None:
+    seen = visit(grown(3, 2, 12), PHONE, reduced_motion="reduce")
+    page = seen.page
+    page.get_by_role("link", name="3 parts left out").click()
+    assert page.evaluate("document.activeElement.tagName") == "SUMMARY"
+    picked = page.get_by_role("link", name="Old, from diagnose")
+    picked.click()
+    assert seen.slip() == ["Old", "In diagnosing-bugs, not in yours", "It's on the compost heap."]
+    page.get_by_role("button", name="Back to the heap").click()
+    assert picked.evaluate("e => e == document.activeElement") and seen.chosen() is None
+    box = picked.bounding_box()
+    assert box and 0 <= box["y"] < PHONE["height"]
+    seen.find("skill-1")
+    assert page.get_by_role("button", name="Back to the heap").count() == 0
 
 
 def test_a_bare_heap_isnt_a_button(visit: Open) -> None:
@@ -541,6 +642,7 @@ def test_the_arrow_keys_walk_the_garden(visit: Open) -> None:
     seen = visit(beds, reduced_motion="reduce")
     press = seen.page.keyboard.press
     press("Tab")  # the heap
+    press("Tab")  # Find a plant
     press("Tab")
     names = [p.name for bed in beds for p in bed.plants]
     assert focused(seen) == names[0] and seen.slip() == KEY
@@ -558,17 +660,18 @@ def test_the_arrow_keys_walk_the_garden(visit: Open) -> None:
     for name in reversed(names[:-1]):
         press("ArrowLeft")
         assert focused(seen) == name
-    press("Tab")  # the garden is one stop
+    press("ArrowRight")
+    press("Tab")  # the garden is one stop, where the person left it
     assert focused(seen) is None
     press("Shift+Tab")
-    assert focused(seen) == names[0]
+    assert focused(seen) == names[1]
 
 
 def test_up_and_down_go_along_the_parts(visit: Open) -> None:
     seen = visit(grown(1))
     press = seen.page.keyboard.press
-    press("Tab")
-    press("Tab")
+    for _ in range(3):
+        press("Tab")
     walked = []
     for _ in range(9):
         press("ArrowUp")
@@ -588,6 +691,17 @@ def test_up_and_down_go_along_the_parts(visit: Open) -> None:
     assert seen.slip()[0] == "diagnose"
     press("Escape")
     assert seen.slip() == KEY and focused(seen) == "diagnose"
+
+
+def test_the_page_stays_put_while_what_is_chosen_is_in_view(visit: Open) -> None:
+    seen = visit(grown(3, 3, 3), {"width": 1280, "height": 900}, reduced_motion="reduce")
+    seen.page.evaluate("scrollTo(0, 60)")
+    seen.page.locator(f"{seen.plant('diagnose')} .tag").click()
+    assert focused(seen) == "diagnose"  # a click brings the arrow keys along
+    for _ in range(9):
+        seen.page.keyboard.press("ArrowUp")
+    seen.page.wait_for_timeout(200)
+    assert seen.slip()[0] == "b.md" and seen.page.evaluate("scrollY") == 60
 
 
 def test_the_two_buttons_walk_a_plant(visit: Open) -> None:
@@ -678,6 +792,22 @@ def test_an_accessibility_checker_finds_nothing(visit: Open, size: dict) -> None
         for p in bed.plants:
             button = seen.page.get_by_role("button", name=f"{p.name}. {p.said}", exact=True)
             assert button.count() == 1
+
+
+def test_a_long_slip_can_be_scrolled_from_the_keyboard(visit: Open) -> None:
+    left_out = [part(f"A heading with several words, number {i}", "gone") for i in range(22)]
+    bed = Bed("a", "b", "tomato", [planted("a", [part("One"), *left_out])])
+    seen = visit([bed], {"width": 320, "height": 568}, reduced_motion="reduce")
+    told = seen.page.locator("#told")
+    seen.find("a")
+    assert told.get_attribute("tabindex") is None
+    seen.page.get_by_role("button", name="Next part down").click()
+    assert seen.slip()[0] == "22 parts left out" and told.get_attribute("tabindex") == "0"
+    found = Axe().run(seen.page)
+    assert found.violations_count == 0, found.generate_report()
+    told.evaluate("e => e.scrollTop = 99")
+    seen.page.get_by_role("button", name="Next part down").click()
+    assert seen.slip()[0] == "One" and told.evaluate("e => e.scrollTop") == 0
 
 
 def test_less_motion_means_none(visit: Open) -> None:

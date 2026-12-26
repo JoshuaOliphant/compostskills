@@ -498,9 +498,12 @@ def as_lineage_says(run: RunCli, name: str) -> dict[str, str]:
     return {s["section"].removeprefix("file:"): kinds.get(s["status"], "cut") for s in listed}
 
 
+@pytest.mark.parametrize("bed", range(4), ids=VEGETABLES)
 def test_the_marks_agree_with_the_record_and_with_each_other(
-    run: RunCli, remixed, home: Path, picture: Draw, grown
+    run: RunCli, remixed, home: Path, picture: Draw, grown, from_source, bed: int
 ) -> None:
+    for i in range(bed):
+        from_source(f"s{i}", f"before{i}")
     files = {"refs/a.md": "A.\n", "refs/b.md": "B b.\n", "refs/c.md": "C.\n", "run.sh": "ls\n"}
     remixed(BODY, files, "worked", "own")
     folder = home / "remixes" / "worked"
@@ -511,7 +514,11 @@ def test_the_marks_agree_with_the_record_and_with_each_other(
     (folder / "own.md").write_text("Mine too.\n")
     ok(run, "garden", "--mine", "own")
     page = read(grown())
-    assert sorted(p.name for p in page.plants) == ["mine", "own", "worked"]
+    assert [name for names in page.names()[:-1] for name in names] == [
+        f"before{i}" for i in range(bed)
+    ]
+    assert page.names()[-1] == ["mine", "worked", "own"]
+    assert page.beds[-1][0] == VEGETABLES[bed]
     for plant in page.plants:
         assert drawn(plant) == drawn(marks(picture(plant.name)))
         assert plant.said == run("garden", plant.name).out.splitlines()[1]
@@ -643,7 +650,10 @@ def test_opening_words_are_told_as_such() -> None:
         (["# intro"], "intro", ""),
         ([""], "A heading with no words", ""),
         (["", " > B"], "B", ", under A heading with no words"),
-        (["\u202eA", "\u202eA > B"], "B", ", under \u2068\u202eA\u2069"),
+        (["\u202eA", "\u202eA > B"], "B", ", under \u2068A\u2069"),
+        (["\u05e9\u2069\u202e", "\u05e9\u2069\u202e > B"], "B", ", under \u2068\u05e9\u2069"),
+        (["Rule", "Rule #1"], "Rule #1", ""),  # a number that is never given to a repeat
+        (["Rule", "Rule #" + "9" * 4400], "Rule #" + "9" * 4400, ""),
         (["# file:a"], "file:a", ""),
     ],
 )
@@ -713,6 +723,12 @@ def test_the_words_count_whose_parts_they_are(tmp_path: Path, run: RunCli, home:
 def test_the_words_leave_out_a_count_of_none(run: RunCli, remixed, change, said: str) -> None:
     change(remixed(BODY, {"a.md": "A.\n"}))
     assert run("garden", "mine").out.splitlines()[1] == said
+
+
+def test_a_name_that_runs_from_right_to_left_leaves_the_sentence_in_order() -> None:
+    parts = [part("A"), part("B", "yours")]
+    said = "2 sections: 1 came with \u2068\u05e9\u05dc\u05d5\u05dd\u2069, 1 is yours."
+    assert garden.sentence(parts, "\u05e9\u05dc\u05d5\u05dd") == said
 
 
 def test_an_empty_skill_still_has_a_plant(
@@ -788,6 +804,24 @@ def test_the_heap_holds_what_was_left_out(remixed, home: Path, grown) -> None:
     assert [(a["href"], a["data-mark"]) for a in links] == [
         *(("#plant-0", "2"), ("#plant-1", "3"), ("#plant-1", "3"), ("#plant-1", "4"))
     ]
+
+
+def test_a_full_heap_holds_only_so_many_leaves() -> None:
+    def leaves(count: int) -> int:
+        parts = [part(f"P{i}", "gone") for i in range(count)]
+        page = garden.page([Bed("s", "u", "tomato", [Planted("a", "x", "said", parts)])], [])
+        [first, _] = [e for e in _Tree(page).root.iter(f"{SVG}svg") if e.get("class") == "bin"]
+        return len(first.findall(f"{SVG}g"))
+
+    assert [leaves(n) for n in (0, 3, 40, 300)] == [0, 3, 40, 40]
+
+
+def test_a_bed_of_more_than_six_takes_the_whole_width() -> None:
+    def full(count: int) -> bool:
+        plants = [Planted(f"r{i}", "x", "said", []) for i in range(count)]
+        return 'class="bed full"' in garden.page([Bed("s", "u", "tomato", plants)], [])
+
+    assert [full(n) for n in (1, 6, 7, 23)] == [False, False, True, True]
 
 
 def test_a_bare_heap_leads_nowhere(remixed, grown) -> None:

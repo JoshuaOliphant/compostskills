@@ -3,10 +3,11 @@ marks it has. The picture carries its typeface, so its words fit the same on eve
 
 from compostskills.garden.beds import Planted
 from compostskills.garden.drawing import as_text, num
-from compostskills.garden.plant import Stem, alone, grow
+from compostskills.garden.plant import Mark, alone, grow
 from compostskills.garden.typeface import face, width, wrapped
 from compostskills.garden.vegetables import Vegetable
 from compostskills.garden.words import KEY, told
+from compostskills.whose import Part
 
 INK = "#1d261d"
 _SKY, _GRASS, _PAPER = "#e2ebee", "#dfe6cd", "#fbfbf7"
@@ -25,7 +26,11 @@ def picture(p: Planted, vegetable: Vegetable) -> str:
     inside = wide - 2 * _EDGE
     ground = _EDGE - plant.box.top
     keys = {q.key for q in p.parts}
-    stems = "".join(_stem(p, stem, keys) for stem in plant.stems)
+
+    def title(mark: Mark, here: list[Part]) -> str:
+        return f"><title>{as_text(told(p.name, p.skill, mark.parts, here, keys).title)}</title>"
+
+    stems = "".join(stem.svg(title) for stem in plant.stems)
 
     name = wrapped(p.name, _SIZE, inside - 48)
     board = 24 + _ROW * len(name)
@@ -70,17 +75,6 @@ def _lines(rows: list[str], x: float, y: float, look: str = "") -> str:
     )
 
 
-def _stem(p: Planted, stem: Stem, keys: set[str]) -> str:
-    here = [q for mark in stem.marks for q in mark.parts]
-    marks = "".join(
-        f"<g><title>{as_text(told(p.name, p.skill, mark.parts, here, keys).title)}</title>"
-        f"{mark.svg}</g>"
-        for mark in stem.marks
-    )
-    folder = "SKILL.md" if stem.folder is None else stem.folder
-    return f'<g data-stem="{as_text(folder)}"><g class="bare">{stem.bare}</g>{marks}</g>'
-
-
 def _key(vegetable: Vegetable, has: set[str], inside: float, top: float) -> tuple[str, float]:
     """What the marks this plant has mean, two to a line, and how far down the picture that goes."""
     shown = [one for one in KEY if one.whose in has]
@@ -97,4 +91,4 @@ def _key(vegetable: Vegetable, has: set[str], inside: float, top: float) -> tupl
             + _lines([one.means], x + 58, y + 37)
         )
     rows = (len(shown) + 1) // 2
-    return f'<g data-key="">{drawn}</g>', top + 58 * rows + (_EDGE - 14)
+    return drawn, top + 58 * rows + (_EDGE - 14)

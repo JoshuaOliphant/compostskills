@@ -339,21 +339,21 @@ def _curl(c: Greens) -> Shape:
 
 def cut_stem(count: int, c: Greens) -> Shape:
     """A side stem with its end cut off. More ends where more parts were left out side by side."""
-    arms = [(25, -11, -22)]
+    arms = [(26, -10, -20)]
     if count > 1:
-        arms.append((17, -21, -58))
+        arms.append((17, -25, -56))
     if count > 3:
-        arms.append((20, 3, 12))
+        arms.append((23, 6, 14))
     branches = "".join(
-        f'<path d="M0 0Q8 -4 {x} {y}" stroke="{c.shade}" stroke-width="5.4" fill="none"/>'
+        f'<path d="M0 0Q8 -4 {x} {y}" stroke="{c.stem}" stroke-width="5.6" fill="none"/>'
         for x, y, _ in arms
     )
     faces = "".join(
-        f'<ellipse transform="translate({x} {y}) rotate({turn})" rx="2.4" ry="4.4" '
+        f'<ellipse transform="translate({x} {y}) rotate({turn})" rx="3" ry="4.8" '
         'fill="#f0dcaa" stroke="#7a5a30" stroke-width="1.1"/>'
         for x, y, turn in arms
     )
-    hull = ((0, 3), (-2, -3), (11, -24), (22, -25), (29, -16), (29, -6), (24, 8), (17, 8))
+    hull = ((0, 3), (-2, -3), (10, -29), (23, -30), (31, -16), (31, -4), (28, 12), (18, 12))
     return Shape(branches + faces, hull)
 
 

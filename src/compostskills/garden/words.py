@@ -4,6 +4,7 @@ A name can be a stranger's, so where one stands inside a sentence it is kept fro
 after it around.
 """
 
+import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
@@ -12,7 +13,8 @@ from compostskills.sections import FILE_PREFIX, FRONTMATTER, INTRO, is_file
 from compostskills.whose import Part, Whose, stem_of
 
 # what a letter or mark is that can turn the words around it from right to left
-_TURNS = frozenset(("R", "AL", "AN", "RLE", "RLO", "RLI", "LRE", "LRO", "LRI", "PDF", "PDI"))
+_MARKS = frozenset(("RLE", "RLO", "RLI", "LRE", "LRO", "LRI", "FSI", "PDF", "PDI"))
+_TURNS = _MARKS | {"R", "AL", "AN"}
 
 
 @dataclass(frozen=True)
@@ -61,7 +63,7 @@ def _count(count: Counter[str], noun: str, skill: str, mine: bool) -> list[str]:
         told.append(f"1 {noun}, yours." if here == 1 else f"{here} {noun}s, all yours.")
     elif here:
         each = [
-            f"{came} came with {skill}" if came else "",
+            f"{came} came with {_apart(skill)}" if came else "",
             f"{edited} you edited" if edited else "",
             f"{own} {'is' if own == 1 else 'are'} yours" if own else "",
         ]
@@ -127,9 +129,11 @@ def _kind(p: Part, count: int) -> str:
 
 def _apart(name: str) -> str:
     """A name in a sentence, kept from turning the words after it around when it has letters or
-    marks that run from right to left."""
-    turns = any(unicodedata.bidirectional(c) in _TURNS for c in name)
-    return f"\N{FIRST STRONG ISOLATE}{name}\N{POP DIRECTIONAL ISOLATE}" if turns else name
+    marks that run from right to left. Marks of its own that could end that go."""
+    if not any(unicodedata.bidirectional(c) in _TURNS for c in name):
+        return name
+    plain = "".join(c for c in name if unicodedata.bidirectional(c) not in _MARKS)
+    return f"\N{FIRST STRONG ISOLATE}{plain}\N{POP DIRECTIONAL ISOLATE}"
 
 
 def named(key: str, keys: set[str]) -> tuple[str, str]:
@@ -159,10 +163,13 @@ def named(key: str, keys: set[str]) -> tuple[str, str]:
     return name or "A heading with no words", under
 
 
+# As `sections` numbers a name that repeats: from #2, so any other number is the author's own
+_REPEAT = re.compile(r"(.*) #([2-9]|[1-9][0-9]{1,5})", re.DOTALL)
+
+
 def _numbered(key: str, keys: set[str]) -> tuple[str, int]:
-    base, mark, number = key.rpartition(" #")
-    repeats = bool(mark) and base in keys and number.isascii() and number.isdigit()
-    return (base, int(number)) if repeats else (key, 1)
+    found = _REPEAT.fullmatch(key)
+    return (found[1], int(found[2])) if found and found[1] in keys else (key, 1)
 
 
 def _ordinal(n: int) -> str:

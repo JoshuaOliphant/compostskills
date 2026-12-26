@@ -6,9 +6,21 @@ This module reads no files and knows no command.
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from compostskills.garden.drawing import Box, Point, Shape, around, line, mix, num, placed, traits
+from compostskills.garden.drawing import (
+    Box,
+    Point,
+    Shape,
+    around,
+    as_text,
+    line,
+    mix,
+    num,
+    placed,
+    traits,
+)
 from compostskills.garden.vegetables import KITS, Greens, Vegetable, cut_stem
 from compostskills.whose import Part, stem_of
 
@@ -35,10 +47,17 @@ class Stem:
     bare: str  # the stem itself, as SVG
     marks: list[Mark]  # from the ground up
 
+    def svg(self, told: Callable[[Mark, list[Part]], str]) -> str:
+        """The stem as a group, each mark in a group of its own. `told` gives what goes on the
+        group of a mark and inside it before the drawing, from it and every part on the stem."""
+        here = [p for mark in self.marks for p in mark.parts]
+        marks = "".join(f"<g{told(mark, here)}{mark.svg}</g>" for mark in self.marks)
+        name = as_text("SKILL.md" if self.folder is None else self.folder)
+        return f'<g data-stem="{name}"><g class="bare">{self.bare}</g>{marks}</g>'
+
 
 @dataclass(frozen=True)
 class Plant:
-    vegetable: Vegetable
     stems: list[Stem]  # from the one farthest behind to SKILL.md's in front
     box: Box
 
@@ -71,15 +90,15 @@ def grow(vegetable: Vegetable, skill: str, parts: list[Part]) -> Plant:
     drawn: list[tuple[Stem, list[Point]]] = []
     for i, ((folder, runs), height) in enumerate(zip(folders, heights, strict=True)):
         side, rank = first * (1 if i % 2 else -1), i // 2 + 1
-        foot = rank * min(23, 100 / ranks)
-        lean = 0.22 + min(0.05 * rank, 0.22 * rank / ranks)
+        foot = rank * min(26, 104 / ranks)
+        lean = 0.25 + min(0.05 * rank, 0.22 * rank / ranks)
         lean = min(lean, (WIDEST / 2 - 56 - foot) / height)
         shape = _Line(side * foot, side * lean, height, traits(skill, folder or ""), _SIDE_SCALE)
         drawn.append(_stem(vegetable, folder, runs, shape, side))
     upright = _Line(0, 0, tall, traits(skill, ""), 1)
     drawn = [*reversed(drawn), _stem(vegetable, None, main, upright, first)]
     points = [point for _, hull in drawn for point in hull]
-    return Plant(vegetable, [stem for stem, _ in drawn], around(points, 3))
+    return Plant([stem for stem, _ in drawn], around(points, 3))
 
 
 def alone(vegetable: Vegetable, whose: str) -> tuple[str, Box]:

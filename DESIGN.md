@@ -120,8 +120,8 @@ typeface, the ink and the slip. `src/compostskills/garden/` holds its drawings, 
 
 - **Shape says it, color says it again.** A leaf came with the skill. A flower on its leaf is a part
   the person edited. A fruit is one they wrote. A cut stem, with a pale end, is one their skill
-  leaves out. Each reads in gray. Leaves and stems are green on every plant; olive and violet carry
-  no meaning here, and violet is only for the focus ring.
+  leaves out. Each reads in gray. Leaves and stems are green on every plant. The sheet's olive and
+  violet mean nothing here: a purple fruit is only the color of a pea pod or an eggplant.
 - **Nothing else may look like one of the four.** A stem ends in a small closed bud, or on a pea in
   tendrils, never in leaves. When a first-time reader gets a mark wrong, change the drawing, not the
   length of the key.
@@ -131,8 +131,8 @@ typeface, the ink and the slip. `src/compostskills/garden/` holds its drawings, 
   its license. Every plant on a screen is drawn at one scale, and stands in its soil.
 - **Key:** always at the bottom while the garden is in view, drawn as the vegetable in view. The slip
   takes its place while a part is chosen.
-- **Compost heap:** a bin with a dry leaf for each part left out. Say "left out", never "deleted" or
+- **Compost heap:** a bin with a dry leaf for each part left out, up to forty. Say "left out", never "deleted" or
   "lost", and never call it waste.
 - **No game and no dashboard:** no watering, wilting, streaks or praise for more fruit. A plant that
-  is all leaves is a healthy plant. The only numbers are how many skills and how many parts on the
-  heap.
+  is all leaves is a healthy plant. The page itself counts only skills and parts on the heap; other
+  counts wait on the slip until a plant or a part is picked.

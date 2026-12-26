@@ -1,4 +1,5 @@
-"""The compost heap: soil in a wooden bin, with a dry leaf on it for each part that was left out."""
+"""The compost heap: soil in a wooden bin, with a dry leaf on it for each part that was left out,
+as many as fit."""
 
 from dataclasses import astuple
 
