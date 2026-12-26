@@ -292,7 +292,8 @@ def check_source(ctx: Context, m: Manifest, store: Store, source: Source) -> Sou
 
     Records the pending version as a side effect when the upstream has moved, and clears it when
     the upstream is back at the recorded version. Anything that stops the check, from the
-    upstream or from the manifest and store, is reported as the source's one line.
+    upstream or from the manifest and store, is reported as the source's one line. A git too old
+    to write a new version out raises instead.
     """
     adapter = upstream.adapter_for(source, ctx)
     if adapter is None or source.repo is None or source.version is None:
@@ -305,6 +306,8 @@ def check_source(ctx: Context, m: Manifest, store: Store, source: Source) -> Sou
         old_tree = adapter.fetch(source.repo, source.version)
         new_tree = adapter.fetch(source.repo, version)
         return _compare(ctx, m, store, source, (source.repo, version), old_tree, new_tree)
+    except upstream.GitTooOld:
+        raise
     except Refusal as stopped:
         return SourceReport(source.name, "unreachable", [], [], stopped.message, source.version)
 

@@ -16,7 +16,7 @@ from compostskills.snapshots import for_source
 from compostskills.store import Store, snapshot_id
 from compostskills.upstream import UpstreamUnreachable, github
 from compostskills.upstream.github import GitHubAdapter
-from tests.conftest import FILE_UPSTREAMS, RunCli, make_skill, tree_state
+from tests.conftest import FILE_UPSTREAMS, OldGit, RunCli, make_skill, tree_state
 from tests.fixtures.repos import MIT, commit, git, make_repo
 
 SKILL = "---\nname: x\ndescription: x skill\n---\n# Steps\n"
@@ -469,8 +469,37 @@ def test_git_that_hangs_or_cannot_start_is_reported(
     assert caught.value.reason == reason
 
 
+@pytest.mark.parametrize("linked", [False, True], ids=["repo", "from"])
+def test_a_git_too_old_to_bring_a_skill_in_is_named(
+    run: RunCli, home: Path, upstreams: Path, tmp_path: Path, old_git: OldGit, linked: bool
+) -> None:  # OLI-467 AC-1, AC-2
+    make_repo(upstreams, "acme/skills", {"LICENSE": MIT, "x/SKILL.md": SKILL})
+    mine = make_skill(tmp_path / "mine", "x")
+    argv = ["--path", str(mine), "--from", "acme/skills/x"] if linked else ["acme/skills"]
+
+    result = run("add", *argv, env=old_git.env)
+
+    assert (result.code, result.out) == (REFUSED, "")
+    assert result.err == (
+        "This computer's git is version 2.34.1, and reading skills from GitHub needs git 2.41 or "
+        "newer. Update git, then try again. Nothing was changed.\n"
+    )
+    assert old_git.times_asked() == 1
+    assert [p.name for p in home.iterdir()] == ["cache"]  # nothing recorded, nothing kept
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        pytest.param("boom", id="any-failure"),
+        pytest.param(
+            "error: unable to create file unknown option: File name too long",
+            id="a-file-named-like-an-old-gits-complaint",
+        ),
+    ],
+)
 def test_a_version_that_cannot_be_written_out_is_reported(
-    tmp_path: Path, upstreams: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, upstreams: Path, monkeypatch: pytest.MonkeyPatch, said: str
 ) -> None:
     repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
     version = git(repo, "rev-parse", "HEAD")
@@ -479,7 +508,7 @@ def test_a_version_that_cannot_be_written_out_is_reported(
 
     def no_checkout(repo: str, *args: str, **kwargs: object) -> str:
         if "read-tree" in args:
-            raise github._GitFailed("boom")
+            raise github._GitFailed(said)
         return real(repo, *args, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.setattr(reader, "_git", no_checkout)

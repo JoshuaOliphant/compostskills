@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from compostskills.upstream.github import GitHubAdapter
 
 DEFAULT_GITHUB_BASE = "https://github.com"
+OLDEST_GIT = "2.41"  # the first git with --attr-source, which writes files out exactly
 _REPO = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$")
 
 
@@ -22,6 +23,17 @@ class UpstreamUnreachable(Refusal):
         super().__init__(f"Could not read {repo}: {reason}.")
         self.repo = repo
         self.reason = reason
+
+
+class GitTooOld(Refusal):
+    """This computer's git can't write a new version out, whichever source it is from, so it stops
+    the whole command, unlike an upstream that can't be reached."""
+
+    def __init__(self, found: str) -> None:
+        super().__init__(
+            f"This computer's git is version {found}, and reading skills from GitHub needs git "
+            f"{OLDEST_GIT} or newer. Update git, then try again. Nothing was changed."
+        )
 
 
 class UpstreamAdapter(Protocol):

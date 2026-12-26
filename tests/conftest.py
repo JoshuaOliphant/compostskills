@@ -107,6 +107,38 @@ def run(run_cli: RunCli, home: Path, upstreams: Path) -> RunCli:
     return run_in_home
 
 
+@dataclass(frozen=True)
+class OldGit:
+    """A stand-in for a git from before 2.41: put `env` in a command's environment to use it."""
+
+    env: dict[str, str]
+    asked: Path  # one line for each time it was asked its version
+
+    def times_asked(self) -> int:
+        return len(self.asked.read_text().splitlines()) if self.asked.exists() else 0
+
+
+@pytest.fixture
+def old_git(tmp_path: Path) -> OldGit:
+    """Ubuntu 22.04's git, 2.34.1: it turns down `--attr-source` with that git's own words and
+    exit code, and hands everything else to the real git."""
+    folder, asked = tmp_path / "old-git", tmp_path / "old-git-asked"
+    folder.mkdir()
+    script = folder / "git"
+    script.write_text(
+        "#!/bin/sh\n"
+        'for arg in "$@"; do\n'
+        '  case "$arg" in\n'
+        f"    --version) echo asked >> '{asked}'; echo 'git version 2.34.1'; exit 0 ;;\n"
+        '    --attr-source=*) echo "unknown option: $arg" >&2; exit 129 ;;\n'
+        "  esac\n"
+        "done\n"
+        f"exec '{shutil.which('git')}' \"$@\"\n"
+    )
+    script.chmod(0o755)
+    return OldGit({"PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"}, asked)
+
+
 def make_skill(root: Path, name: str, body: str = "") -> Path:
     """A skill folder `root/name` with a SKILL.md carrying frontmatter and `body`."""
     folder = root / name
