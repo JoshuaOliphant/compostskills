@@ -62,7 +62,8 @@ components:
 A pressed plant is mounted on a sheet with its collection label, and later botanists add slips
 beside it without touching the plant. That is what compostskills does with a skill, so the website
 and the repo cover are drawn as one herbarium sheet. `website/styles.css` holds the tokens,
-`scripts/cover.py` draws the cover's plant, and `src/compostskills/fern.py` draws a skill's own.
+and `scripts/cover.py` draws the cover's plant. What `compostskills garden` draws is something else,
+with a section of its own at the end.
 
 ## Colors
 
@@ -89,10 +90,6 @@ slips and the sheet. Slips sit a degree or two off square.
 - **Frond:** the mark at small sizes, always with one violet leaflet. The specimen at large sizes,
   a sword fern. On the cover it has three violet leaflets; on the website it has one half violet
   and one violet, to match the skill mounted beside it. Never recolor the leaflets for decoration.
-- **A skill's own fern:** the same plant, a sword fern, drawn by `compostskills fern` from that
-  skill's sections. Its colors say only whose words each part holds. A leaflet with the person's
-  words carries spores, one row when half is theirs and two when all of it is, so it reads without
-  color. The cover, the mark and the website keep their leaflets as they are.
 - **Leaflet:** the key to the frond's colors, in the lineage section, on each row of lineage output,
   and beside the parts of the mounted skill that are the person's.
 - **Slip:** real or example output, never marketing copy.
@@ -111,4 +108,31 @@ slips and the sheet. Slips sit a degree or two off square.
 - Do keep the cover's words the same as the page's headline.
 - Do write a sentence with the words from `CONTEXT.md`, and no git words. "Why not fork it?" is the one
   exception: it answers a question the reader asks in git's words.
-- Don't add a second plant, a photo, or an icon set. The fern is the only picture, a skill's own included.
+- Don't add a second plant, a photo, or an icon set to the website, the cover or the small mark. The
+  pressed fern is their only picture. The garden below is a page of its own: neither goes in the
+  other's place until that is decided.
+
+## The garden
+
+`compostskills garden` draws a person's remixes as vegetables in raised beds. It isn't the sheet: it
+is out of doors, under a pale sky that turns to grass, with dark soil and boards. It shares the
+typeface, the ink and the slip. `src/compostskills/garden/` holds its drawings, style and script.
+
+- **Shape says it, color says it again.** A leaf came with the skill. A flower on its leaf is a part
+  the person edited. A fruit is one they wrote. A cut stem, with a pale end, is one their skill
+  leaves out. Each reads in gray. Leaves and stems are green on every plant. The sheet's olive and
+  violet mean nothing here: a purple fruit is only the color of a pea pod or an eggplant.
+- **Nothing else may look like one of the four.** A stem ends in a small closed bud, or on a pea in
+  tendrils, never in leaves. When a first-time reader gets a mark wrong, change the drawing, not the
+  length of the key.
+- **Four vegetables:** tomato (yellow, red), pea (pink, purple), pepper (white, orange), eggplant
+  (lilac, purple). One to a bed, always in that order.
+- **Bed:** soil and one board to a row, name tags on the board, and a sign above with the source and
+  its license. Every plant on a screen is drawn at one scale, and stands in its soil.
+- **Key:** always at the bottom while the garden is in view, drawn as the vegetable in view. The slip
+  takes its place while a part is chosen.
+- **Compost heap:** a bin with a dry leaf for each part left out, up to forty. Say "left out", never "deleted" or
+  "lost", and never call it waste.
+- **No game and no dashboard:** no watering, wilting, streaks or praise for more fruit. A plant that
+  is all leaves is a healthy plant. The page itself counts only skills and parts on the heap; other
+  counts wait on the slip until a plant or a part is picked.

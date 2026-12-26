@@ -167,3 +167,34 @@ def tree_state(folder: Path) -> list[tuple[str, bytes]]:
     return sorted(
         (str(p.relative_to(folder)), p.read_bytes()) for p in folder.rglob("*") if p.is_file()
     )
+
+
+@pytest.fixture
+def picture(run: RunCli, home: Path) -> Callable[..., str]:
+    """Draws a remix as a plant through the command and returns the picture's text."""
+
+    def drawn(remix: str = "mine") -> str:
+        result = run("garden", remix)
+        assert result.code == 0, result.err
+        return (home / "garden" / f"{remix}.svg").read_text(encoding="utf-8")
+
+    return drawn
+
+
+@pytest.fixture
+def remixed(tmp_path: Path, run: RunCli, home: Path) -> Callable[..., Path]:
+    """Brings in skill `x` with a body and files, remixes it as `mine` and as any other name given,
+    and returns `mine`'s SKILL.md."""
+
+    def made(body: str, files: dict[str, str | bytes] | None = None, *others: str) -> Path:
+        folder = make_skill(tmp_path / "pack", "x", body)
+        for rel, text in (files or {}).items():
+            path = folder / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text if isinstance(text, bytes) else text.encode())
+        assert run("add", "--path", str(folder.parent)).code == 0
+        for name in ("mine", *others):
+            assert run("remix", "x", "--as", name).code == 0
+        return home / "remixes" / "mine" / "SKILL.md"
+
+    return made

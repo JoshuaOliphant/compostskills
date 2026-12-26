@@ -42,6 +42,12 @@ plain `uv run` has pytest, hypothesis, ruff and pyright.
   both in `tests/fixtures/compost/versions.toml`, so the answer doesn't move with upstream. The
   comparison itself reads only the local mirrors, with this computer's git settings kept out. The
   mirrors are whole bare clones: a blobless mirror can't serve the blobless clone `pile.py` makes.
+- The garden's page is tested in a real browser, in `tests/test_garden_page.py`, with Playwright and
+  the Chrome on this computer (`COMPOSTSKILLS_TEST_CHROME` names another). Those tests are marked
+  `browser` and left out of a plain `uv run pytest`, so its script isn't counted in the coverage: a
+  change to `garden/page.js`, `garden/page.css` or a plant's size needs that run.
+  `tests/test_garden.py` reads the same page with a parser (`tests/garden.py`), which tells a leaf
+  from a fruit by what is drawn.
 - BDD feature files: no.
 
 ## Gates
@@ -52,6 +58,7 @@ plain `uv run` has pytest, hypothesis, ruff and pyright.
 | Gate | Command |
 |---|---|
 | Tests and coverage | `uv run pytest` (coverage options and `fail_under = 100` are in `pyproject.toml`) |
+| The garden's page in Chrome | `uv run pytest -m browser --no-cov` |
 | Lint | `uv run ruff check .` |
 | Format | `uv run ruff format --check .` |
 | Types | `uv run pyright` |
@@ -62,8 +69,8 @@ plain `uv run` has pytest, hypothesis, ruff and pyright.
 Smoke command: `scripts/smoke`. It runs `compostskills scan` against a throwaway home holding one
 skill, then `compostskills add --path` on that skills folder, then `compostskills add acme/skills` against a
 local repo standing in for GitHub, then `compostskills remix` and `compostskills lineage` on the
-local skill, then `compostskills fern` on that remix, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, then `compostskills rule` on its card, refused over an edit and then with `--replace`, and `compostskills advance`, then `compostskills install` of the remix into Claude Code, then `compostskills status --paths`, `diff` and `notice` on a compost-style `pile.toml`, then `add --path --from` on two copies of the skill's first version (one joining the recorded source, one with `--at`) and a `status` that shows a card for each, and exits non-zero when a skill isn't listed, no snapshot is kept, lineage doesn't
-show an unchanged and an added section, fern doesn't count them or draw the added one, status shows no card for the changed section, rule replaces an edit without `--replace` or keeps no snapshot with it, rule doesn't adopt it or advance doesn't leave the source up to date, the local source isn't shown as having no upstream to watch, the installed remix or its NOTICE is missing, `status --paths` doesn't map the change to its target, `diff` doesn't show it, or `notice` doesn't credit the source. It ends with `compostskills fit --yes` on a project of its own holding one task, run through the fake `claude` in `tests/fixtures/fit/fake_claude`, and exits non-zero when the preview doesn't show the remix's arm and its runs, or the report doesn't give upstream its verdict or weigh the remix against upstream, or `lineage` doesn't end with the last fit test. Later slices extend it as commands land.
+local skill, then `compostskills garden` on that remix and `compostskills garden` for all of them, then `compostskills add --path --from` on an edited copy of the repo's skill, then `compostskills status` after a change upstream, then `compostskills rule` on its card, refused over an edit and then with `--replace`, and `compostskills advance`, then `compostskills install` of the remix into Claude Code, then `compostskills status --paths`, `diff` and `notice` on a compost-style `pile.toml`, then `add --path --from` on two copies of the skill's first version (one joining the recorded source, one with `--at`) and a `status` that shows a card for each, and exits non-zero when a skill isn't listed, no snapshot is kept, lineage doesn't
+show an unchanged and an added section, garden doesn't count them or draw the added one, its page doesn't hold it, status shows no card for the changed section, rule replaces an edit without `--replace` or keeps no snapshot with it, rule doesn't adopt it or advance doesn't leave the source up to date, the local source isn't shown as having no upstream to watch, the installed remix or its NOTICE is missing, `status --paths` doesn't map the change to its target, `diff` doesn't show it, or `notice` doesn't credit the source. It ends with `compostskills fit --yes` on a project of its own holding one task, run through the fake `claude` in `tests/fixtures/fit/fake_claude`, and exits non-zero when the preview doesn't show the remix's arm and its runs, or the report doesn't give upstream its verdict or weigh the remix against upstream, or `lineage` doesn't end with the last fit test. Later slices extend it as commands land.
 
 | Feature | How to reach it | Expected result |
 |---|---|---|
@@ -88,7 +95,9 @@ show an unchanged and an added section, fern doesn't count them or draw the adde
 | advance | `COMPOSTSKILLS_HOME=<tmp> ... uv run compostskills advance <source>` | with cards unruled: the waiting cards on stderr, exit 1, nothing changed; with all ruled: "<source> is now at version <v>." and the next status shows it up to date |
 | install | `HOME=<tmp> COMPOSTSKILLS_HOME=<tmp> uv run compostskills install <remix> --tool claude-code [--project <folder>] [--replace]` | the remix's files in `<home or project>/.claude/skills/<remix>` with a NOTICE naming each source and its license and a `.compostskills.json` marker; a folder compostskills didn't install, or one changed since, refused unless `--replace`, which keeps it as a snapshot first |
 | remix and lineage | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills remix <skill> --as <name>`, edit `<tmp>/remixes/<name>/SKILL.md`, then `uv run compostskills lineage <name>` | each section listed as unchanged, edited, yours, removed from your remix, or no longer in your remix |
-| fern | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills fern <remix>` | the path of `<tmp>/ferns/<remix>.svg`, then how many sections and files came with the skill, were edited, are the person's or are gone; the picture opens in a browser with a leaflet for each part. Look at it after changing `fern.py`: the tests check where things are, not whether it is a good fern |
+| garden | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills garden` | the path of `<tmp>/garden/garden.html`, then how many plants there are and how many hold words of the person's; a remix that can't be read is named on stderr, with exit 2. Open it at phone and desktop widths after changing `garden/`: the tests check where things are, not whether they are good to look at |
+| garden, one plant | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills garden <remix>` | the path of `<tmp>/garden/<remix>.svg`, then how many sections and files came with the skill, were edited, are the person's or are left out; the picture opens in a browser with a mark for each part and a key to them |
+| garden --mine | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills garden --mine <remix>` | "<remix> is marked as yours."; every part of its plant is a fruit from then on, and `--not-mine` undoes it |
 | fit | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills fit <remix> --project <folder with .compostskills/tasks.toml>` | the preview (arms, tasks kept and left out, code in the skill, run count, ceiling), a question (`--yes` skips it), then one progress line per run on stderr and the fit report: passes per task, cost and time per arm, each verdict against no skill, the remix against upstream, with `--sections` each section taken out against the whole skill, the skill files the agent opened, and where the full report is kept (`fits/` under the compostskills folder; `lineage <remix>` then ends with the last fit test). A real run spends money: point `PATH` at `tests/fixtures/fit/fake_claude` (with `FAKE_FIT_PLAN` and `FAKE_FIT_LOG`) to drive it for free |
 
 ## Fuzzing
