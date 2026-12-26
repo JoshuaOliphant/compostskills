@@ -7,7 +7,7 @@ Run with `uv run pytest -m browser --no-cov`. It uses the Chrome on this compute
 import os
 import re
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import get_args
 
@@ -28,8 +28,10 @@ SCREENS = [(320, 568), (390, 844), (768, 1024), (1280, 720), (1920, 1080)]
 KEY = ["Leaf came with it", "Flower you edited", "Fruit you wrote", "Cut stem left out"]
 
 
-def part(key: str, whose: Whose = "upstream", words: int = 120) -> Part:
-    return Part(key, whose, None if whose == "yours" else key, words)
+def part(key: str, whose: Whose = "upstream", words: int | None = 120) -> Part:
+    """A part that says its own name and little else, however many words it is said to have."""
+    was = f"{key} said this.\n" if whose == "changed" else None
+    return Part(key, whose, None if whose == "yours" else key, words, f"{key} says this.\n", was)
 
 
 def planted(name: str, parts: list[Part], skill: str = "x") -> Planted:
@@ -76,11 +78,19 @@ class Visit:
     wrong: list[str] = field(default_factory=list)  # everything the browser complained of
 
     def slip(self) -> list[str]:
-        """What stands at the bottom: the key's four marks, or what was chosen."""
+        """What stands at the bottom: the key's four marks, or what was chosen, but its words."""
         if self.page.locator("#key").is_visible():
             return self.page.locator("#key .kind > span").all_text_contents()
-        said = self.page.locator("#told").inner_text()
+        said = self.page.locator("#about").inner_text()
         return [line.strip() for line in said.splitlines() if line.strip()]
+
+    def says(self, where: str = "#says") -> list[str]:
+        """The words shown of what was chosen, each block and what is said beside it."""
+        return self.page.locator(f"{where} :is(.words, .note, h3):visible").all_inner_texts()
+
+    def marked(self, where: str = "#says") -> list[str]:
+        """The words marked as the person's own."""
+        return self.page.locator(f"{where} mark:visible").all_inner_texts()
 
     def plant(self, name: str) -> str:
         return f'.plant[data-name="{name}"]'
@@ -641,9 +651,8 @@ def test_the_arrow_keys_walk_the_garden(visit: Open) -> None:
     beds = grown(2, 1, 3)
     seen = visit(beds, reduced_motion="reduce")
     press = seen.page.keyboard.press
-    press("Tab")  # the heap
-    press("Tab")  # Find a plant
-    press("Tab")
+    for _ in range(5):  # past the heap, the two views and Find a plant
+        press("Tab")
     names = [p.name for bed in beds for p in bed.plants]
     assert focused(seen) == names[0] and seen.slip() == KEY
     ring = seen.page.locator(f"{seen.plant(names[0])} svg")
@@ -670,7 +679,7 @@ def test_the_arrow_keys_walk_the_garden(visit: Open) -> None:
 def test_up_and_down_go_along_the_parts(visit: Open) -> None:
     seen = visit(grown(1))
     press = seen.page.keyboard.press
-    for _ in range(3):
+    for _ in range(5):
         press("Tab")
     walked = []
     for _ in range(9):
@@ -743,11 +752,11 @@ def test_each_step_is_announced_once(visit: Open) -> None:
     """The slip is read out when it changes, but for a plant the keyboard moves to: moving there
     already says its name."""
     seen = visit(grown(5))
-    live = "document.getElementById('told').ariaLive"
+    live = "document.getElementById('about').ariaLive"
     assert seen.page.evaluate(live) == "polite"
     seen.page.evaluate(
         """() => {
-            const told = document.getElementById("told"), h2 = document.getElementById("what");
+            const told = document.getElementById("about"), h2 = document.getElementById("what");
             window.heard = [];
             new MutationObserver(() => told.ariaLive == "polite" && heard.push(h2.textContent))
                 .observe(h2, {childList: true});
@@ -847,7 +856,13 @@ def test_a_strangers_names_are_shown_and_never_run(visit: Open) -> None:
     assert page.locator("#heap a").text_content() == f"{names[0]} cut from {skill.name}"
     page.locator("#heap a").click()
     assert page.locator(".sign h2").text_content() == bad
-    assert page.locator("img, script").count() == 1
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="List").click()
+    page.locator(".skill summary").first.click()
+    assert page.locator(".one > summary > span").all_text_contents()[1:3] == [names[1], names[2]]
+    page.locator(".one > summary").nth(1).click()
+    assert seen.says(".one") == [f"{names[1]} says this."]
+    assert page.locator("img, script").count() == 2
     assert seen.wrong == []
 
 
@@ -892,3 +907,281 @@ def test_without_its_script_it_is_still_a_picture(visit: Open) -> None:
     assert page.locator("#read .mark:visible").count() == 16
     page.locator("#heap summary").click()
     assert page.locator("#heap a").first.is_visible()
+
+
+# What a part says
+
+
+def test_choosing_a_part_shows_its_words(visit: Open) -> None:
+    code = replace(part("Code"), text="Run it:\n```\nls -l\n  # two\n```\n")
+    odd = replace(part("file:logo.png", words=None), text=None)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [part("Came"), code, odd])])])
+    seen.find("a")
+    assert seen.says() == []
+    up = seen.page.get_by_role("button", name="Next part up")
+    up.click()
+    assert seen.says() == ["Came says this."] and seen.marked() == []
+    up.click()
+    assert seen.says() == ["Run it:", "```\nls -l\n  # two\n```"]
+    assert seen.page.locator("#says pre").count() == 1
+    up.click()
+    assert seen.slip()[-1] == "In a. 1 of 1 loose file. It isn't text." and seen.says() == []
+
+
+def test_an_edited_part_shows_whose_words_are_whose(visit: Open) -> None:
+    seen = visit(grown(1))
+    seen.find("diagnose")
+    for _ in range(3):
+        seen.page.get_by_role("button", name="Next part up").click()
+    ours, theirs = (
+        seen.page.get_by_role("button", name=n, exact=True) for n in ("Yours", "As it came")
+    )
+    assert seen.says() == ["Steps > Reproduce it says this."] and seen.marked() == ["says"]
+    assert ours.get_attribute("aria-pressed") == "true"
+    theirs.click()
+    assert seen.says() == ["Steps > Reproduce it said this."] and seen.marked() == []
+    assert [b.get_attribute("aria-pressed") for b in (ours, theirs)] == ["false", "true"]
+    ours.click()
+    assert seen.marked() == ["says"]
+
+
+def test_an_edit_that_only_took_words_out_says_so(visit: Open) -> None:
+    less = replace(part("Less", "changed"), text="One two.", before="One and two.")
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [less])])])
+    seen.click(".part")
+    assert seen.says() == ["You only took words out. They're under “As it came”.", "One two."]
+
+
+def test_a_part_written_nearly_anew_is_not_marked_all_over(visit: Open) -> None:
+    text = "Water twice a week, never at noon, and not in the rain.\n\nThe end.\n"
+    anew = replace(part("Anew", "changed"), text=text, before="Keep it dry.\n\nThe end.\n")
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [anew])])])
+    seen.click(".part")
+    assert seen.says() == ["You wrote nearly all of this anew.", text.strip()]
+    assert seen.marked() == []
+
+
+def _changed(key: str, original: str, text: str | None, before: str) -> Part:
+    return Part(key, "changed", original, 3, text, before)
+
+
+@pytest.mark.parametrize(
+    ("changed", "said"),
+    [
+        (
+            _changed("A > New", "A > Old", "Same.", "Same."),
+            ["You changed only its heading. It was “Old”.", "Same."],
+        ),
+        (_changed("New", "New", "Same.", "Same."), ["You changed only its heading.", "Same."]),
+        (
+            _changed("New", "New", "One.\n\nTwo.", "One.\nTwo."),
+            ["You changed only its spacing.", "One.\n\nTwo."],
+        ),
+        (
+            _changed("file:b.md", "file:a.md", "Same it is.", "Same it was."),
+            ["Its name was “a.md”.", "Same it is."],
+        ),
+        (_changed("file:a.md", "file:a.md", None, "It was text."), []),
+    ],
+)
+def test_what_else_an_edit_was(visit: Open, changed: Part, said: list[str]) -> None:
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [changed])])])
+    seen.click(".part")
+    assert seen.says() == said and seen.wrong == []
+
+
+def test_what_was_left_out_can_be_read(visit: Open) -> None:
+    bare = replace(part("Bare", "gone"), text="")
+    parts = [part("Came"), part("Old", "gone"), bare]
+    seen = visit([Bed("a", "b", "tomato", [planted("a", parts)])], reduced_motion="reduce")
+    seen.click(".part[data-owner=gone]")
+    both = ["Old", "Old says this.", "Bare", "It has no words of its own."]
+    assert seen.slip()[0] == "2 parts left out" and seen.says() == both
+    seen.page.locator("#heap summary").click()
+    seen.page.get_by_role("link", name="Old, from a").click()
+    assert seen.slip()[0] == "Old" and seen.says() == ["Old says this."]
+
+
+def test_a_part_too_long_for_the_page_says_where_the_rest_is(visit: Open) -> None:
+    long = replace(part("file:docs/long.md"), text="A line.\n\n" * 9000)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [long])])])
+    seen.click(".part")
+    assert seen.says()[-1] == (
+        "This is only the start of it. The rest is in docs/long.md, in the skill's folder."
+    )
+
+
+# The same skills as a list
+
+
+def views(seen: Visit) -> str:
+    [pressed] = seen.page.locator("#views [aria-pressed=true]").all_text_contents()
+    return pressed
+
+
+@SCREEN
+def test_the_list_has_every_skill_and_every_part(visit: Open, screen: tuple[int, int]) -> None:
+    beds = grown(2, 3)
+    seen = visit(beds, {"width": screen[0], "height": screen[1]}, reduced_motion="reduce")
+    page = seen.page
+    assert views(seen) == "Garden" and not page.locator("#list").is_visible()
+    page.get_by_role("button", name="List").click()
+    assert views(seen) == "List" and page.title() == "Your skills"
+    for gone in ("#beds", "#slip", "#heap", "#read", "#find", "#to-heap"):
+        assert not page.locator(gone).is_visible()
+    assert page.locator("h1").inner_text() == "Your skills"
+    assert page.locator(".source h2").all_text_contents() == [bed.title for bed in beds]
+    for source, bed in zip(page.locator(".source").all(), beds, strict=True):
+        assert source.locator(".skill > summary b").all_text_contents() == [
+            p.name for p in bed.plants
+        ]
+    page.locator(".skill > summary").first.click()
+    rows = page.locator(".skill").first.locator(".one > summary")
+    assert [" ".join(row.split()) for row in rows.all_text_contents()] == [
+        "Name and description 120 words Came with it",
+        "Steps 120 words Came with it",
+        "Reproduce it 120 words You edited",
+        "Old Left out",
+        "Mine 120 words You wrote",
+        "After 120 words Came with it",
+        "Minimise Left out",
+        "Post-mortem Left out",
+        "references/a.md 120 words Came with it",
+        "references/b.md 120 words You wrote",
+    ]
+    for button in page.locator("#list > .choice button, #views button").all():
+        spot = button.bounding_box()
+        assert spot and button.evaluate(
+            "(b, [x, y]) => b.contains(document.elementFromPoint(x, y))",
+            [spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2],
+        )
+    rows.nth(2).click()
+    assert seen.says(".one") == ["Steps > Reproduce it says this."]
+    assert seen.marked(".one") == ["says"]
+    rows.nth(3).click()
+    assert seen.says(".one")[1:] == ["Steps > Old says this."]
+    assert page.evaluate("document.documentElement.scrollWidth") <= screen[0]
+    found = Axe().run(page)
+    assert found.violations_count == 0, found.generate_report()
+    assert seen.wrong == []
+
+
+def test_the_list_can_show_only_one_kind(visit: Open) -> None:
+    seen = visit(grown(2, 1))
+    page = seen.page
+    page.get_by_role("button", name="List").click()
+    kinds = page.locator("#list > .choice button")
+    assert kinds.all_text_contents()[2:] == ["You edited (1)", "You wrote (2)", "Left out (3)"]
+    page.get_by_role("button", name="Left out (3)").click()
+    page.wait_for_function("() => document.querySelector('.one')")
+    assert page.locator(".skill:visible").count() == 1
+    shown = page.locator(".one:visible > summary > span").all_text_contents()
+    assert shown == ["Old", "Minimise", "Post-mortem"]
+    page.get_by_role("button", name="All parts").click()
+    assert page.locator(".skill:visible").count() == 3
+    assert page.locator(".one:visible").count() == 0
+
+
+def switch(seen: Visit, name: str) -> None:
+    seen.page.get_by_role("button", name=name, exact=True).click()
+
+
+def reading(seen: Visit) -> list[str]:
+    return seen.page.locator(".one[open] > summary > span").all_text_contents()
+
+
+def test_the_other_view_opens_on_what_was_being_read(visit: Open) -> None:
+    seen = visit(grown(3, 2, 12), PHONE, reduced_motion="reduce")
+    page = seen.page
+    seen.click(seen.part("diagnose", "Mine: yours"))
+    page.get_by_role("button", name="See in list").click()
+    assert reading(seen) == ["Mine"]
+    row = page.locator(".one[open]")
+    assert row.evaluate("e => e.contains(document.activeElement)")
+    box, head = row.bounding_box(), page.locator(".skill[open] > summary").bounding_box()
+    assert box and head and head["y"] + head["height"] <= box["y"] < PHONE["height"] / 2
+    page.locator(".skill[open] .one > summary").nth(7).click()  # Post-mortem, left out
+    switch(seen, "Garden")
+    assert seen.chosen() == "diagnose" and seen.slip()[0] == "2 parts left out"
+    for _ in range(2):  # there and back changes nothing
+        switch_in_garden(seen)
+        assert reading(seen) == ["Mine", "Post-mortem"]
+        switch(seen, "Garden")
+        assert seen.slip()[0] == "2 parts left out"
+    page.keyboard.press("Escape")
+    switch_in_garden(seen)
+    switch(seen, "Garden")
+    assert seen.chosen() is None and seen.wrong == []
+
+
+def switch_in_garden(seen: Visit) -> None:
+    seen.page.evaluate("scrollTo(0, 0)")
+    switch(seen, "List")
+
+
+def test_a_part_opened_among_one_kind_is_the_one_the_garden_shows(visit: Open) -> None:
+    seen = visit(grown(2, 1), reduced_motion="reduce")
+    page = seen.page
+    switch(seen, "List")
+    page.get_by_role("button", name="You wrote (2)").click()
+    page.locator(".one:visible > summary").first.click()
+    switch(seen, "Garden")
+    assert seen.slip()[0] == "Mine"
+    switch_in_garden(seen)
+    assert page.locator(".one:visible").count() == 2  # still only those
+    switch(seen, "Garden")
+    seen.click(seen.part("skill-1", "Part 1: came with x"))
+    switch_in_garden(seen)  # it isn't one of that kind, so all are listed again
+    assert reading(seen) == ["Mine", "Part 1"]
+
+
+def test_a_whole_skill_can_be_opened_and_closed(visit: Open) -> None:
+    seen = visit([Bed("a", "b", "tomato", [planted("huge", HUGE), planted("next", DIAGNOSE)])])
+    page = seen.page
+    switch(seen, "List")
+    page.locator(".skill > summary").first.click()
+    page.get_by_role("button", name="Open every part").click()
+    assert len(reading(seen)) == len(HUGE)
+    assert "Section 50 says this." in seen.says(".one")
+    page.locator(".one").nth(60).scroll_into_view_if_needed()
+    head = page.locator(".skill > summary").first
+    box = head.bounding_box()
+    assert box and 0 <= box["y"] < 80  # it stays at the top while its parts go by
+    head.click()
+    box = head.bounding_box()
+    assert box and 0 <= box["y"] < LAPTOP["height"] and not reading_visible(page)
+    head.click()
+    page.get_by_role("button", name="Close every part").click()
+    assert reading(seen) == []
+
+
+def reading_visible(page: Page) -> int:
+    return page.locator(".one:visible").count()
+
+
+def test_the_view_is_remembered(visit: Open) -> None:
+    seen = visit(grown(2))
+    seen.page.get_by_role("button", name="List").click()
+    seen.page.reload()
+    assert views(seen) == "List" and seen.page.locator("#list").is_visible()
+    seen.page.get_by_role("button", name="Garden", exact=True).click()
+    seen.page.reload()
+    assert views(seen) == "Garden" and seen.page.locator("#beds").is_visible()
+
+
+def test_a_browser_that_keeps_nothing_still_has_both_views(visit: Open, tmp_path: Path) -> None:
+    seen = visit(grown(1))
+    seen.page.add_init_script(
+        "Object.defineProperty(window, 'localStorage', {get() { throw new Error('no') }})"
+    )
+    seen.page.reload()
+    assert views(seen) == "Garden"
+    seen.page.get_by_role("button", name="List").click()
+    assert views(seen) == "List" and seen.wrong == []
+
+
+def test_a_skill_with_nothing_in_it_is_on_the_list(visit: Open) -> None:
+    seen = visit([Bed("a", "b", "pea", [planted("bare", [])])])
+    seen.page.get_by_role("button", name="List").click()
+    seen.page.locator(".skill summary").click()
+    assert seen.says(".parts") == ["It has no text."]

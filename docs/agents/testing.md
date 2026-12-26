@@ -45,7 +45,7 @@ plain `uv run` has pytest, hypothesis, ruff and pyright.
 - The garden's page is tested in a real browser, in `tests/test_garden_page.py`, with Playwright and
   the Chrome on this computer (`COMPOSTSKILLS_TEST_CHROME` names another). Those tests are marked
   `browser` and left out of a plain `uv run pytest`, so its script isn't counted in the coverage: a
-  change to `garden/page.js`, `garden/page.css` or a plant's size needs that run.
+  change to a script or the style in `garden/` or a plant's size needs that run.
   `tests/test_garden.py` reads the same page with a parser (`tests/garden.py`), which tells a leaf
   from a fruit by what is drawn.
 - BDD feature files: no.

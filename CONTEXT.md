@@ -20,7 +20,8 @@ People bring in agent skills from many places, make their own versions, see what
 - **Flower**: on its leaf, a part that came with the skill and that the person edited.
 - **Fruit**: a part the person wrote. In a skill the person marked as theirs, every part is one.
 - **Cut stem**: a part of the original that the remix leaves out, or several that stood side by side. Say "left out", not "deleted": the person may never have had it.
-- **Compost heap**: the list of every part left out of the garden's remixes, by name.
+- **Compost heap**: the list of every part left out of the garden's remixes. Picking one shows what it said.
+- **List**: the garden's skills as plain rows, one to a part, with no plants. Not another command: the same page.
 - **Install**: writing a remix into a tool's skills folder, with a NOTICE and a marker file.
 - **Tool adapter**: finds installed skills and installs remixes for one agent tool (Claude Code first).
 - **Upstream adapter**: fetches a source at a version and reports its current version (GitHub first).

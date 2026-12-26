@@ -1,6 +1,3 @@
-"use strict";
-{
-const $ = (id) => document.getElementById(id);
 const beds = $("beds");
 const slip = $("slip");
 const key = $("key");
@@ -51,6 +48,8 @@ function choose(plant, part = -1) {
   }
   $("what").textContent = one ? one.dataset.what : now.node.dataset.name;
   $("where").textContent = one ? one.dataset.where : now.node.dataset.said;
+  $("says").replaceChildren(...(one ? wordsOf(plant, one.dataset.parts.split(" ")) : []));
+  $("says").hidden = !one || (one.dataset.owner !== "gone" && !$("says").querySelector(".words")); // it's said above
   $("told").scrollTop = 0;
   overflow();
 }
@@ -91,9 +90,9 @@ function go(plant, part) {
 }
 
 function quietly(act) {
-  $("told").setAttribute("aria-live", "off");
+  $("about").setAttribute("aria-live", "off");
   act();
-  requestAnimationFrame(() => $("told").setAttribute("aria-live", "polite"));
+  requestAnimationFrame(() => $("about").setAttribute("aria-live", "polite"));
 }
 
 // The part nearest a point on the screen, no farther than a finger is wide
@@ -159,7 +158,7 @@ beds.addEventListener("click", (event) => {
 });
 
 document.addEventListener("click", (event) => {
-  if (chosen >= 0 && !event.target.closest("#beds,#slip,a,summary")) choose(-1);
+  if (chosen >= 0 && !event.target.closest("#beds,#slip,#views,a,summary")) choose(-1);
 });
 
 beds.addEventListener("keydown", (event) => {
@@ -225,6 +224,7 @@ function show(kind) {
 // It wears the vegetable of the bed in the middle of the view
 
 function wear() {
+  if (beds.hidden) return;
   const middle = (innerHeight - slip.offsetHeight) / 2;
   let least = Infinity;
   for (const bed of beds.children) {
@@ -243,7 +243,7 @@ addEventListener("resize", () => {
 });
 
 addEventListener("keydown", (event) => {
-  if (event.key !== "Escape") return;
+  if (event.key !== "Escape" || beds.hidden) return;
   choose(-1);
   only(null);
 });
@@ -273,6 +273,7 @@ for (const link of document.querySelectorAll("#heap a")) {
       $("what").textContent = link.firstElementChild.textContent;
       $("where").textContent =
         `Left out with ${beside} other${beside > 1 ? "s" : ""} beside it. They're on the compost heap.`;
+      $("says").replaceChildren(...wordsOf(plantOf(link), [link.dataset.part]));
     }
     from = link;
     $("again").hidden = false;
@@ -297,7 +298,7 @@ $("to-heap").addEventListener("click", (event) => {
 // Wake the page: until here it is a picture, with nothing on it that asks to be pressed
 
 document.documentElement.classList.add("awake");
-$("told").setAttribute("aria-live", "polite");
+$("about").setAttribute("aria-live", "polite");
 key.setAttribute("role", "group");
 key.setAttribute("aria-label", "What each mark means. Press one to light only those.");
 beds.setAttribute("role", "group");
@@ -308,4 +309,3 @@ plants.forEach(({ svg }, i) => {
 });
 only(null);
 wear();
-}

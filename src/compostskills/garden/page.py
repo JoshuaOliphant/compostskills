@@ -1,25 +1,32 @@
 """The garden's page: beds of plants in, one HTML text out.
 
-The page carries its own style, script and typeface and asks for nothing else. Every name on it was
-written by somebody, often a stranger, so names go in as text and never as markup, and the page
-itself forbids any script but its own. It reads no skills and knows no command.
+The page carries its own style, script and typeface and asks for nothing else. Every name and text
+on it was written by somebody, often a stranger, so they go in as text and never as markup, and the
+page itself forbids any script but its own. It reads no skills and knows no command.
+
+The same skills can be read as a plain list. Its script makes that from the garden and from the
+words of every part, which the page carries as data.
 """
 
 import base64
 import hashlib
+import json
 import math
 from dataclasses import dataclass
 from importlib import resources
 
 from compostskills.garden.beds import Bed, Planted
-from compostskills.garden.drawing import as_text, num
+from compostskills.garden.drawing import as_text, num, shown
 from compostskills.garden.heap import heap
 from compostskills.garden.plant import Mark, Plant, alone, grow
+from compostskills.garden.reading import Reading, reading
 from compostskills.garden.typeface import face, wrapped
 from compostskills.garden.vegetables import VEGETABLES, Vegetable
-from compostskills.garden.words import KEY, listed, named, parts_left_out, told
-from compostskills.whose import Part
+from compostskills.garden.words import KEY, depth, listed, named, parts_left_out, told
+from compostskills.sections import FILE_PREFIX
+from compostskills.whose import Part, stem_of
 
+_SCRIPTS = ("read.js", "page.js", "list.js")  # one script: each uses what the ones before it name
 _FULL = 6  # plants: a bed with more takes the whole width
 _TAG = (16, 128)  # the size of the words on a name tag, and the room for them
 
@@ -47,7 +54,7 @@ def page(beds: list[Bed], missing: list[str]) -> str:
     ]
     bin_ = heap([(one.planted.name, one.vegetable, one.part) for one in left_out])
     style = face() + _file("page.css") + _sizes(beds, [plant for _, _, plant in plants])
-    script = _file("page.js")
+    script = f'"use strict";\n{{\n{"".join(map(_file, _SCRIPTS))}}}\n'
     policy = (
         f"default-src 'none'; style-src '{_hash(style)}'; script-src '{_hash(script)}'; "
         "font-src data:; base-uri 'none'; form-action 'none'"
@@ -65,27 +72,38 @@ def page(beds: list[Bed], missing: list[str]) -> str:
 <main>
 <header>
 <div>
-<h1>Your garden</h1>
-<p>{len(plants)} skill{"" if len(plants) == 1 else "s"}. Leaves came with a skill, and flowers and \
-fruit are yours.</p>
+<h1><span class="in-garden">Your garden</span><span class="in-list">Your skills</span></h1>
+<p>{len(plants)} skill{"" if len(plants) == 1 else "s"}.<span class="in-garden"> Leaves came with \
+a skill, and flowers and fruit are yours.</span></p>
 {_missing(missing)}</div>
 {_to_heap(bin_, len(left_out))}
 </header>
+<div id="bar">
+<div id="views" role="group" aria-label="How to see your skills" hidden>
+<button type="button" data-view="garden">Garden</button>
+<button type="button" data-view="list">List</button>
+</div>
 <details id="find">
 <summary>Find a plant</summary>
 <ul>{_names(plants)}</ul>
 </details>
+</div>
+<section id="list" aria-label="Your skills" hidden></section>
 <div id="beds">{_beds(beds, plants)}</div>
 <div id="slip">
 <div id="key" data-wears="{beds[0].vegetable}">{_key()}</div>
 <div id="told" hidden>
+<div id="about">
 <h2 id="what"></h2>
 <p id="whose"><span></span></p>
 <p id="where"></p>
 </div>
+<div id="says"></div>
+</div>
 <div id="leave" hidden>
 <button type="button" id="back">Show the key</button>
 <button type="button" id="again" hidden>Back to the heap</button>
+<button type="button" id="to-list">See in list</button>
 </div>
 <div id="walk" role="group" aria-label="Along this plant" hidden>
 <button type="button" id="up" aria-label="Next part up">\N{UPWARDS ARROW}</button>
@@ -109,6 +127,7 @@ fruit are yours.</p>
 </div>
 </section>
 </main>
+<script type="application/json" id="words">{_words([p for _, p, _ in plants])}</script>
 <script>{script}</script>
 </body>
 </html>
@@ -170,14 +189,17 @@ def _beds(beds: list[Bed], plants: list[tuple[Bed, Planted, Plant]]) -> str:
 
 def _plant(i: int, p: Planted, plant: Plant) -> str:
     keys = {q.key for q in p.parts}
+    numbers = {id(q): n for n, q in enumerate(p.parts)}
     box = plant.box
     wide, high = math.ceil(box.width), math.ceil(box.height)
     view = f"{num(box.left)} {num(box.bottom - high)} {wide} {high}"
 
     def data(mark: Mark, here: list[Part]) -> str:
         t = told(p.name, p.skill, mark.parts, here, keys)
+        parts = " ".join(str(numbers[id(q)]) for q in mark.parts)
         return (
-            f' class="part" data-owner="{mark.parts[0].whose}" data-what="{as_text(t.what)}" '
+            f' class="part" data-owner="{mark.parts[0].whose}" data-parts="{parts}" '
+            f'data-what="{as_text(t.what)}" '
             f'data-whose="{as_text(t.whose)}" data-where="{as_text(t.where)}">'
             f"<title>{as_text(t.title)}</title>"
         )
@@ -263,16 +285,59 @@ def _heap(left_out: list[_LeftOut]) -> str:
     def item(one: _LeftOut) -> str:
         what = as_text(named(one.part.key, {q.key for q in one.planted.parts})[0])
         of = f"from {as_text(one.planted.name)}"
+        number = next(n for n, q in enumerate(one.planted.parts) if q is one.part)
         return (
-            f'<li><a href="#plant-{one.plant}" data-mark="{one.mark}" aria-label="{what}, {of}">'
+            f'<li><a href="#plant-{one.plant}" data-mark="{one.mark}" data-part="{number}" '
+            f'aria-label="{what}, {of}">'
             f"<span>{what}</span> <small>{of}</small></a></li>"
         )
 
     return (
-        "<p>These parts came with a skill, and yours leaves them out. Pick one to see where it "
-        f"grew.</p>\n<details><summary>{parts_left_out(len(left_out))}</summary>"
+        "<p>These parts came with a skill, and yours leaves them out. Pick one to see what it "
+        f"said and where it grew.</p>\n<details><summary>{parts_left_out(len(left_out))}</summary>"
         f"<ul>{''.join(map(item, left_out))}</ul></details>"
     )
+
+
+# What every part says
+
+
+def _words(plants: list[Planted]) -> str:
+    """Each plant's parts in the order they are read, as data for the page's script. Nothing in it
+    can end the element it stands in."""
+    told = json.dumps([_parts(p) for p in plants], ensure_ascii=False, separators=(",", ":"))
+    return told.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+
+
+def _parts(p: Planted) -> list[dict]:
+    keys = {q.key for q in p.parts}
+    told = []
+    for q in p.parts:
+        one: dict = {"what": shown(named(q.key, keys)[0]), "whose": q.whose}
+        if stem_of(q.key) is not None:
+            one["file"] = shown(q.key.removeprefix(FILE_PREFIX))
+        elif deep := depth(q.key, keys):
+            one["deep"] = deep
+        if q.text is not None:
+            one["says"] = _said(reading(q.key, q.text, q.before))
+            if q.whose != "gone":
+                one["words"] = q.words
+        if q.before is not None and q.text is not None:
+            one["before"] = _said(reading(q.original or q.key, q.before))
+            if q.original != q.key:
+                one["was"] = shown(named(q.original or "", keys | _above(q.original or ""))[0])
+        told.append(one)
+    return told
+
+
+def _above(key: str) -> set[str]:
+    """The names of the headings that a heading gone from the skill may have been under."""
+    return {key[:i] for i in range(len(key)) if key.startswith(" > ", i)}
+
+
+def _said(r: Reading) -> dict:
+    blocks = [[int(block.code), *map(shown, block.runs)] for block in r.blocks]
+    return {"blocks": blocks, "cut": True} if r.cut else {"blocks": blocks}
 
 
 # What the page carries

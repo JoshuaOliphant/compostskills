@@ -9,7 +9,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 
-from compostskills.sections import FILE_PREFIX, FRONTMATTER, INTRO, is_file
+from compostskills.sections import FILE_PREFIX, FRONTMATTER, INTRO, is_file, is_heading
 from compostskills.whose import Part, Whose, stem_of
 
 # what a letter or mark is that can turn the words around it from right to left
@@ -149,8 +149,7 @@ def named(key: str, keys: set[str]) -> tuple[str, str]:
         folder = stem_of(key)
         return (path.removeprefix(f"{folder}/") if folder else path), ""
     key, nth = _numbered(key, keys)
-    # the longest part of the key that is a heading here itself is the one it is under
-    cuts = [i for i in range(len(key)) if key.startswith(" > ", i) and key[:i] in keys]
+    cuts = _cuts(key, keys)
     under = ""
     if cuts:
         parent, key = key[: cuts[-1]], key[cuts[-1] + 3 :]
@@ -161,6 +160,16 @@ def named(key: str, keys: set[str]) -> tuple[str, str]:
     reserved = key[2:] in (FRONTMATTER, INTRO) or key[2:].startswith(FILE_PREFIX)
     name = key[2:] if key.startswith("# ") and reserved else key
     return name or "A heading with no words", under
+
+
+def depth(key: str, keys: set[str]) -> int:
+    """How many headings of the skill a heading is under."""
+    return len(_cuts(key, keys)) if is_heading(key) else 0
+
+
+def _cuts(key: str, keys: set[str]) -> list[int]:
+    """Where the name of each heading that `key` is under ends in it; the last is the nearest."""
+    return [i for i in range(len(key)) if key.startswith(" > ", i) and key[:i] in keys]
 
 
 # As `sections` numbers a name that repeats: from #2, so any other number is the author's own

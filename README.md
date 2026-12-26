@@ -92,12 +92,19 @@ browser. Skills from the same source share a bed, planted with one vegetable.
 - A **leaf** is a part that came with the skill.
 - A **flower** on its leaf is a part you edited.
 - A **fruit** is a part you wrote.
-- A **cut stem** is a part of the original that yours leaves out. Its name goes on the compost heap.
+- A **cut stem** is a part of the original that yours leaves out. It goes on the compost heap.
 
 <img src="https://raw.githubusercontent.com/JoshuaOliphant/compostskills/main/docs/garden.png" width="720" alt="A page called Your garden. In one raised bed stand three tomato plants with yellow flowers, two of them with red tomatoes and cut stems too. In the next, two tall pea plants are all leaves. Each bed has a wooden sign with its source and license, and each plant a name tag. A key along the bottom says what a leaf, a flower, a fruit and a cut stem mean.">
 
-Pick any of them, with a tap, the mouse or the arrow keys, and the page says which section or file it
-is. Each plant keeps its place as you add more.
+Pick any of them, with a tap, the mouse or the arrow keys, and the page shows what it says. In a part
+you edited, your words are marked, and one press shows how it came. Each plant keeps its place as you
+add more.
+
+Would you rather read a list? Press **List** at the top. It has the same skills and parts, and can
+show only what you edited, wrote or left out. The page remembers which view you used last.
+
+The page is one file and needs no network. It holds what your skills say, so whoever you send it to
+can read them.
 
 `compostskills garden tdd` draws one plant as a picture:
 

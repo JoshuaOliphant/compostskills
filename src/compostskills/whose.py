@@ -36,6 +36,10 @@ class Part:
     whose: Whose
     original: str | None = None  # the name upstream had for it
     words: int | None = 0  # how many it has under its heading, or None for a file that isn't text
+    # What it says under its heading, or said when it is gone; None for a file that isn't text
+    text: str | None = field(default="", repr=False, compare=False)
+    # and for one that was changed, what its original said
+    before: str | None = field(default=None, repr=False, compare=False)
 
 
 def stem_of(key: str) -> str | None:
@@ -88,9 +92,13 @@ def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
         if _blank(kept[o.snapshot][at]):
             continue
         before = _nearest(order[:at][::-1], found, o.source_key)
-        left_out = Part(o.source_key, "gone", o.source_key)
+        left_out = Part(o.source_key, "gone", o.source_key, text=_says(kept[o.snapshot][at]))
         gone.setdefault((is_file(o.source_key), before), []).append(left_out)
 
+    before = {s.key: s for version in kept.values() for s in version}
+    before |= {
+        o.source_key: s for o in r.origins for s in kept[o.snapshot] if s.key == o.source_key
+    }
     result: list[Part] = []
     for files in (False, True):
         result += gone.get((files, None), [])
@@ -99,7 +107,8 @@ def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
             whose = "upstream" if s.key in theirs else "yours" if original is None else "changed"
             if r.mine:
                 whose = "yours"
-            result.append(Part(s.key, whose, original, _words(s)))
+            was = _says(before[original]) if whose == "changed" and original else None
+            result.append(Part(s.key, whose, original, _words(s), _says(s), was))
             result += gone.get((files, s.key), [])
     return result
 
@@ -189,11 +198,17 @@ def _under_another_name(
             heapq.heappush(close, (share, at, i, True, part, original, gone))
 
 
-def _words(s: Section) -> int | None:
-    """How many words a part has, a heading's without its heading line; None when it isn't text."""
+def _says(s: Section) -> str | None:
+    """What a part says, a heading's without its heading line; None when it isn't text."""
     if not sections.is_text(s.text):
         return None
-    return len(lineage.words(lineage.body(s.text) if sections.is_heading(s.key) else s.text))
+    return lineage.body(s.text) if sections.is_heading(s.key) else s.text
+
+
+def _words(s: Section) -> int | None:
+    """How many words a part has, a heading's without its heading line; None when it isn't text."""
+    said = _says(s)
+    return None if said is None else len(lineage.words(said))
 
 
 class _Text:

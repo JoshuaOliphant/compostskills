@@ -5,8 +5,13 @@
 `garden` grows all your remixes as vegetables on one page, and saves it to open in your browser. The
 skills from each source share a bed: tomatoes, peas, peppers or eggplants. A leaf is a part that
 came with the skill, a flower on its leaf is one you edited, and a fruit is one you wrote. A cut
-stem is a part of the original that yours leaves out, and its name goes on the compost heap. Pick
-any of them and the page says which section or file it is. A new skill never moves the others.
+stem is a part of the original that yours leaves out, and it goes on the compost heap. Pick any
+of them and the page shows what it says, with your words marked in a part you edited. A new skill
+never moves the others.
+
+**List**, at the top of that page, shows the same skills as a plain list instead, with every part to
+open and read, or only the ones you edited, wrote or left out. The page holds your skills' text, so
+whoever you send it to can read them.
 
 `garden <remix>` draws one plant and saves it as a picture.
 

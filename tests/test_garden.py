@@ -315,7 +315,7 @@ def test_a_hundred_and_twenty_skills_are_quick_and_light(
     page = grown()
     assert time.monotonic() - began < 10
     assert len(read(page).plants) == 120
-    assert len(page.encode()) < 6_000_000
+    assert len(page.encode()) < 9_000_000
 
 
 # What a plant shows
@@ -326,6 +326,20 @@ def part(key: str, whose: Whose = "upstream", words: int | None = 120) -> Part:
 
 
 ALL_FOUR = [part("Came"), part("Edited", "changed"), part("Own", "yours"), part("Old", "gone", 0)]
+
+
+def said_on(page: str) -> dict[str, dict[str, tuple[list[str] | None, list[str] | None]]]:
+    """What the page's data has every part of every remix say, now and when it came: the words it
+    came with and the person's by turns."""
+
+    def runs(said: dict | None) -> list[str] | None:
+        return [run for _, *block in said["blocks"] for run in block] if said else None
+
+    [data] = re.findall(r'<script type="application/json" id="words">(.*?)</script>', page)
+    return {
+        plant.name: {p["what"]: (runs(p.get("says")), runs(p.get("before"))) for p in parts}
+        for plant, parts in zip(read(page).plants, json.loads(data), strict=True)
+    }
 
 
 def picture_of(parts: list[Part], vegetable: Vegetable = "tomato", name: str = "mine") -> str:
@@ -996,7 +1010,8 @@ def test_a_strangers_names_stay_text(
         "c.md",
     }
     tags = _Tree(text).tags
-    assert [tag for tag, _ in tags].count("script") == 1
+    scripts = [attrs.get("type") for tag, attrs in tags if tag == "script"]
+    assert scripts == ["application/json", None]  # what the parts say is data, which never runs
     assert not {"img", "i", "u", "link", "iframe", "image", "use"} & {tag for tag, _ in tags}
     names = [name for _, attrs in tags for name in attrs]
     assert not [n for n in names if n.startswith("on") or n in ("src", "style")]
@@ -1013,15 +1028,33 @@ def test_a_strangers_names_stay_text(
     assert not re.search(r"https?:|href|url\((?!#air\))| on\w+=", markup)
 
 
-def test_the_page_holds_names_and_no_text(run: RunCli, remixed, home: Path, grown) -> None:
-    mine = remixed(BODY, {"references/a.md": "A secret garden.\n"})
+def test_the_page_holds_what_every_part_says(run: RunCli, remixed, home: Path, grown) -> None:
+    mine = remixed(BODY, {"references/a.md": "A secret garden.\n", "a.bin": b"\xff\x00"})
     edit(mine, FERNS, "")
     edit(mine, "third pot", "blue pot")
     page = grown()
-    assert "references" in page and "Ferns" in page
-    for said in ("secret garden", "blue pot", "third pot", "Read me first", "afternoon sun"):
-        assert said not in page
+    steps = "Walk to the end of the garden, then look under the "
+    assert said_on(page)["mine"] == {
+        "Name and description": (["name: x\ndescription: x skill"], None),
+        "Opening words": (["Read me first."], None),
+        "Steps": ([steps, "blue", " pot for it."], [steps + "third pot for it."]),
+        "Ferns": (["Keep them damp, out of the wind and away from the afternoon sun."], None),
+        "Moss": (["Leave it alone; it does well enough on the north side of anything."], None),
+        "a.bin": (None, None),
+        "a.md": (["A secret garden."], None),
+    }
     assert str(home) not in page and str(home.parent) not in page
+
+
+def test_an_edited_part_is_told_from_the_version_the_remix_follows(
+    run: RunCli, upstreams: Path, tmp_path: Path, home: Path, grown
+) -> None:
+    """Upstream has moved on since, and what the part said when it came is still what is shown."""
+    repo = acme(upstreams, run, tmp_path)
+    edit(home / "remixes" / "myx" / "SKILL.md", "Do it.", "Do it with care.")
+    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice, slowly.")})
+    ok(run, "status")
+    assert said_on(grown())["myx"]["Steps"] == (["", "Do it with care."], ["Do it."])
 
 
 # Predictable

@@ -130,9 +130,13 @@ typeface, the ink and the slip. `src/compostskills/garden/` holds its drawings, 
 - **Bed:** soil and one board to a row, name tags on the board, and a sign above with the source and
   its license. Every plant on a screen is drawn at one scale, and stands in its soil.
 - **Key:** always at the bottom while the garden is in view, drawn as the vegetable in view. The slip
-  takes its place while a part is chosen.
-- **Compost heap:** a bin with a dry leaf for each part left out, up to forty. Say "left out", never "deleted" or
-  "lost", and never call it waste.
+  takes its place while a part is chosen, with the part's own words under its name, in prose or in a
+  code block. In an edited part the person's words have the flower's yellow behind them.
+- **List:** the same skills with no drawing, for whoever wants to read or look something up. Plain
+  rows on the slip's color, one to a part, each with whose it is in words. The switch is in the same
+  corner in both views, and changing over keeps what was being read.
+- **Compost heap:** a bin with a dry leaf for each part left out, up to forty. Say "left out",
+  never "deleted" or "lost", and never call it waste.
 - **No game and no dashboard:** no watering, wilting, streaks or praise for more fruit. A plant that
   is all leaves is a healthy plant. The page itself counts only skills and parts on the heap; other
   counts wait on the slip until a plant or a part is picked.

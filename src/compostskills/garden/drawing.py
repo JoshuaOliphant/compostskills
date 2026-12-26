@@ -83,7 +83,12 @@ _NOT_TEXT = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 def as_text(words: str) -> str:
     """A stranger's words as text in the drawing or the page, never as markup."""
-    return escape(_NOT_TEXT.sub("\ufffd", words), {'"': "&quot;"})
+    return escape(shown(words), {'"': "&quot;"})
+
+
+def shown(words: str) -> str:
+    """The words with a mark for each character that a page can't hold."""
+    return _NOT_TEXT.sub("\ufffd", words)
 
 
 def traits(*names: str) -> list[float]:
