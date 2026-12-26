@@ -18,7 +18,7 @@ from pathlib import Path
 
 from compostskills.errors import Refusal
 from compostskills.files import INCOMING
-from compostskills.upstream import UpstreamUnreachable, is_repo
+from compostskills.upstream import GitTooOld, UpstreamUnreachable, is_repo
 
 TIMEOUT_SECONDS = 300
 _EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -311,7 +311,10 @@ class GitHubAdapter:
                 # One read-tree -u asks the upstream for every missing file at once; checkout-index
                 # would ask once per file.
                 self._git(repo, *EXACT, *where, "read-tree", "-u", "--reset", version, env=env)
-            except _GitFailed:
+            except _GitFailed as failed:
+                if failed.said.startswith("unknown option: --attr-source"):
+                    found = self._git(repo, "--version").removeprefix("git version ").strip()
+                    raise GitTooOld(found) from None
                 raise UpstreamUnreachable(
                     repo, f"version {version[:12]} could not be read"
                 ) from None

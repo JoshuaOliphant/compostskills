@@ -20,6 +20,7 @@ from pathlib import Path
 
 from compostskills.errors import Refusal
 from compostskills.fit.tasks import CHECKS, FILE, Task, TasksFile
+from compostskills.upstream import OLDEST_GIT
 from compostskills.upstream.github import EXACT, REPO_ENV
 
 GIT_SECONDS = 120
@@ -63,7 +64,7 @@ def _why(said: str) -> str:
     """What git's complaint means for the person, in plain words; git's own text can hold words
     and versions they shouldn't have to read."""
     if "unknown option" in said:
-        return "this git is too old, and a fit test needs git 2.40 or newer"
+        return f"this git is too old, and a fit test needs git {OLDEST_GIT} or newer"
     if "dubious ownership" in said:
         return (
             "another user owns the folder, so git won't read it until git's safe.directory "

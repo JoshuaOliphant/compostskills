@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 
 from compostskills import drift, pending, snapshots, sources
-from compostskills.errors import OK, PARTIAL, Refusal
+from compostskills.errors import OK, PARTIAL, REFUSED, Refusal
 from compostskills.manifest import Manifest
 from compostskills.store import SnapshotId, Store
-from tests.conftest import RunCli, make_skill
+from tests.conftest import OldGit, RunCli, make_skill
 from tests.fixtures.acme import DIFF_HEAD, SKILL_X, SKILL_Y, acme, moved, ok, status, v
 from tests.fixtures.repos import MIT, commit, git, make_repo
 
@@ -300,6 +300,25 @@ def test_an_unreachable_upstream_takes_one_line_and_the_rest_still_show(
     ]
     [line] = result.err.splitlines()
     assert line.startswith("acme/other: Could not read acme/other: ")
+
+
+def test_a_git_too_old_to_read_a_new_version_is_named_once(
+    run: RunCli, repo: Path, upstreams: Path, home: Path, old_git: OldGit
+) -> None:  # OLI-467 AC-1, AC-2
+    other = make_repo(upstreams, "acme/other", {"LICENSE": MIT, "z/SKILL.md": SKILL_Y})
+    ok(run, "add", "acme/other")
+    assert run("status", env=old_git.env).code == OK  # nothing new to read: any git will do
+    for moving, path in ((repo, "skills/x/SKILL.md"), (other, "z/SKILL.md")):
+        commit(moving, {path: SKILL_X + "More.\n"})
+    before = (home / "pile.toml").read_bytes()
+
+    result = run("status", env=old_git.env)
+
+    assert (result.code, result.out) == (REFUSED, "")
+    assert "git is version 2.34.1, and reading skills from GitHub needs git 2.41" in result.err
+    assert len(result.err.splitlines()) == 1
+    assert old_git.times_asked() == 1  # two sources need it, and git is asked once
+    assert (home / "pile.toml").read_bytes() == before
 
 
 def test_every_source_up_to_date(run: RunCli, repo: Path, home: Path) -> None:  # AC-23
