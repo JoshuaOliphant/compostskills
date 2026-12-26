@@ -1046,6 +1046,15 @@ def test_the_page_holds_what_every_part_says(run: RunCli, remixed, home: Path, g
     assert str(home) not in page and str(home.parent) not in page
 
 
+def test_a_part_renamed_is_told_by_the_name_it_came_with(remixed, grown) -> None:
+    mine = remixed("# Top\n## Under\nWalk to the very end of the garden path.\n")
+    edit(mine, "## Under\nWalk", "## Below\nStroll")
+    [data] = re.findall(r'id="words">(.*?)</script>', grown())
+    [part] = [p for p in json.loads(data)[0] if p["what"] == "Below"]
+    assert (part["whose"], part["was"], part["deep"]) == ("changed", "Under", 1)
+    assert part["says"]["blocks"] == [[0, "", "Stroll", " to the very end of the garden path."]]
+
+
 def test_an_edited_part_is_told_from_the_version_the_remix_follows(
     run: RunCli, upstreams: Path, tmp_path: Path, home: Path, grown
 ) -> None:
