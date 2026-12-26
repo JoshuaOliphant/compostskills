@@ -252,7 +252,7 @@ def test_every_collection_makes_a_garden(
     names = [p.name for bed in beds for p in bed.plants]
     for i in sorted({*range(0, len(names), max(1, len(names) // 5)), len(names) - 1}):
         page.locator("#find").evaluate("e => e.open = true")
-        page.locator("#find a[href='#plant-%d']" % i).click()
+        page.locator(f"#find a[href='#plant-{i}']").click()
         assert page.locator(".plant.is").get_attribute("id") == f"plant-{i}"
         box = page.locator(f"#plant-{i}").bounding_box()
         slip = page.locator("#slip").bounding_box()
@@ -552,7 +552,7 @@ def test_the_arrow_keys_walk_the_garden(visit: Open) -> None:
         assert (focused(seen), seen.chosen(), seen.slip()[0]) == (name, name, name)
         foot = seen.page.locator(f"{seen.plant(name)} .tag").bounding_box()
         slip = seen.page.locator("#slip").bounding_box()
-        assert foot and slip and 0 <= foot["y"] and foot["y"] + foot["height"] <= slip["y"]
+        assert foot and slip and foot["y"] >= 0 and foot["y"] + foot["height"] <= slip["y"]
     press("ArrowRight")  # the last one: there is nowhere farther
     assert focused(seen) == names[-1]
     for name in reversed(names[:-1]):
