@@ -15,7 +15,7 @@ jobs:
         uses: astral-sh/setup-uv@v4
       - name: Tests with the 100% coverage gate
         run: uv run pytest
-      - name: The gully's page in Chrome
+      - name: The garden's page in Chrome
         run: uv run pytest -m browser --no-cov
       - name: Integration tests (the parity check against compost's real upstreams)
         run: uv run pytest -m integration --no-cov

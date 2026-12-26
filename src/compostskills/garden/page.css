@@ -59,7 +59,7 @@ a#to-heap .tag{text-decoration:underline;text-underline-offset:3px;text-decorati
 #find .mark{width:34px;height:26px}
 
 /* The key, or in its place what was chosen: always at the bottom while the garden is in view */
-#slip{position:sticky;bottom:0;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;padding:12px 20px 14px;background:var(--slip);border-top:1px solid var(--hair);box-shadow:0 -6px 18px #1d261d1f;line-height:1.35}
+#slip{position:sticky;bottom:-1px;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;padding:12px 20px 15px;background:var(--slip);border-top:1px solid var(--hair);box-shadow:0 -6px 18px #1d261d1f;line-height:1.35}
 .mark{flex:none;width:50px;height:36px;overflow:visible}
 #key{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,auto);justify-content:center;gap:8px}
 .kind{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 6px;text-align:left;line-height:1.15;font:inherit;line-height:1.15;color:inherit;background:none;border:1px solid transparent;border-radius:6px;min-height:44px}
@@ -94,7 +94,7 @@ button.kind[aria-pressed=true]{background:#e3e8db;border-color:var(--ink);box-sh
 #read>div{display:grid;gap:10px;margin-top:24px;padding-top:18px;border-top:1px solid var(--hair)}
 
 @media(max-width:640px){
-#slip{padding:9px 10px 11px}
+#slip{padding:9px 10px 12px}
 #told,#back{margin-left:10px}
 #key{grid-template-columns:repeat(4,1fr);gap:6px}
 .kind{flex-direction:column;gap:3px;padding:6px 1px 7px;text-align:center;font-size:.92rem;letter-spacing:-.015em}

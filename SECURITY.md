@@ -44,7 +44,7 @@ What would hurt most, worst first:
 - **It keeps a skill's files inside the skill's folder.** A skill holding a link that leads outside
   it, a link to a folder, or anything that isn't a plain file is refused, and nothing is added.
   Anything named `.git` or `.DS_Store` is left out.
-- **Its page of ferns is only a picture.** `fern` puts names from skills on a page you open in your
+- **Its garden is only a picture.** `garden` puts names from skills on a page you open in your
   browser. They go in as text, and the page forbids any script but its own and any network.
 - **It checks its snapshots.** Each is checked when it's opened, and one that no longer matches what
   was stored isn't used.

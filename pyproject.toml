@@ -4,7 +4,7 @@ version = "0.5.1"
 description = "Bring in agent skills from anywhere, remix them, install your versions, and see what changed upstream."
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE", "src/compostskills/gully/bricolage-grotesque-OFL.txt"]
+license-files = ["LICENSE", "src/compostskills/garden/bricolage-grotesque-OFL.txt"]
 requires-python = ">=3.12"
 dependencies = ["tomlkit>=0.13"]
 authors = [{ name = "Joshua Oliphant" }]

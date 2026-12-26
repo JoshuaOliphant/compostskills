@@ -39,7 +39,7 @@ class Remix:
     source: str
     folder: Path
     origins: list[SectionOrigin]
-    mine: bool = False  # whether the person says they wrote the skill, for its fern
+    mine: bool = False  # whether the person says they wrote the skill, for its plant
 
 
 def folder_for(home: Path, name: str) -> Path:

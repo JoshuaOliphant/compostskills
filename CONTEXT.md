@@ -13,10 +13,14 @@ People bring in agent skills from many places, make their own versions, see what
 - **Update card**: one upstream change that touches a section a remix came from.
 - **Ruling**: what the person or their agent decided about an update card: adopt, adapt or ignore. It holds until the source moves on.
 - **Pending version**: the upstream version the last status compared against; rulings and advance refer to it.
-- **Fern**: a picture of a remix as a pressed sword fern, with one leaflet per section.
-- **Leaflet**: one section on a fern, colored by whose words it holds: upstream's, upstream's changed by the person, or the person's own. In a skill the person marked as theirs, all of them are the person's. A section of the original that is gone is a stub.
-- **Frond**: SKILL.md on a fern, the tallest, or one top-level folder of its other files; files in no folder share one.
-- **Gully**: every remix's fern on one page, each keeping its place.
+- **Garden**: every remix as a plant, on one page.
+- **Plant**: a picture of a remix as a vegetable. SKILL.md is its tallest stem, with its sections in order from the ground up. Each top-level folder of other files is a smaller stem, and files in no folder share one.
+- **Bed**: the plants of the remixes made from one source, all the same vegetable, under a sign with the source's name and license.
+- **Leaf**: a part of a remix that holds the words it came with.
+- **Flower**: on its leaf, a part that came with the skill and that the person edited.
+- **Fruit**: a part the person wrote. In a skill the person marked as theirs, every part is one.
+- **Cut stem**: a part of the original that the remix leaves out, or several that stood side by side. Say "left out", not "deleted": the person may never have had it.
+- **Compost heap**: the list of every part left out of the garden's remixes, by name.
 - **Install**: writing a remix into a tool's skills folder, with a NOTICE and a marker file.
 - **Tool adapter**: finds installed skills and installs remixes for one agent tool (Claude Code first).
 - **Upstream adapter**: fetches a source at a version and reports its current version (GitHub first).

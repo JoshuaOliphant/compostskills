@@ -43,7 +43,7 @@ class Kit:
 
 
 def _oval(x: float, y: float, long: float, wide: float, turn: float, c: Greens) -> str:
-    """One simple leaf, or a leaflet of a larger one."""
+    """One simple leaf, or one of the small ones that make up a larger."""
     a, b, w = num(long * 0.18), num(long * 0.66), wide
     top = f"C{a} {num(-w * 0.78)} {b} {num(-w * 0.72)} {num(long)} 0"
     low = f"C{b} {num(w * 0.72)} {a} {num(w * 0.78)} 0 0Z"
@@ -60,7 +60,7 @@ _LOBES_END = ((0.82, 0.52), (1, 0))
 
 
 def _lobed(x: float, y: float, long: float, turn: float, c: Greens) -> str:
-    """A leaflet with a tomato's ragged edge."""
+    """One of the small leaves that make up a tomato's, with its ragged edge."""
     half = [(p * long, q * long * 0.34) for p, q in _LOBES + _LOBES_END]
     ring = [(px, -py) for px, py in half] + half[-2:0:-1]
 

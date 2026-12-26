@@ -762,6 +762,11 @@ def test_a_picture_breaks_its_own_lines(words: str, room: float, lines: list[str
     assert wrapped(words, 10, room) == lines
 
 
+def test_a_bed_makes_room_for_its_longest_name(remixed, grown) -> None:
+    remixed(BODY, None, "a-name-that-takes-three-lines")
+    assert "#bed-0{--rows:3}" in grown()
+
+
 # The heap
 
 
