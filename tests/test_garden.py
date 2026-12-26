@@ -1221,3 +1221,15 @@ def test_the_key_draws_what_the_plants_have(vegetable: Vegetable) -> None:
         shown = "".join(re.findall(r'fill="#\w+"', svg))
         assert (FLOWERS[vegetable] in shown) == (whose == "changed")
         assert (FRUITS[vegetable] in shown) == (whose == "yours")
+
+
+def test_a_name_too_long_for_a_picture_is_refused_and_still_grows(
+    run: RunCli, remixed, home: Path
+) -> None:
+    name = "n" * 245
+    remixed("---\nname: x\n---\n# One\n\nwords\n", None, name)
+    result = run("garden", name)
+    assert result.code == 1
+    assert result.err.startswith("Can't save the picture: the name 'nnn")
+    assert "Traceback" not in result.err and not list((home / "garden").glob("*.svg"))
+    assert run("garden").code == 0

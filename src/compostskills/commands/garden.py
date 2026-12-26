@@ -1,6 +1,7 @@
 """`compostskills garden`: grow every remix as a vegetable in one garden, or draw one plant."""
 
 import argparse
+import errno
 from dataclasses import replace
 from pathlib import Path
 
@@ -44,7 +45,16 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     planted = _planted(m, ctx, remix)
     vegetable = garden.vegetables(r.source for r in remixes.all(m, ctx.home))[remix.source]
     picture = _place(ctx, f"{remix.name}.svg", "picture")
-    replace_whole(picture, garden.picture(planted, vegetable).encode("utf-8"))
+    drawn = garden.picture(planted, vegetable).encode("utf-8")
+    try:
+        replace_whole(picture, drawn)
+    except OSError as error:
+        if error.errno != errno.ENAMETOOLONG:
+            raise
+        raise Refusal(
+            f"Can't save the picture: the name '{remix.name}' is too long for a file. It still "
+            "grows in the garden: run 'compostskills garden' with no name."
+        ) from error
     print(picture, file=ctx.out)
     print(planted.said, file=ctx.out)
     return OK
