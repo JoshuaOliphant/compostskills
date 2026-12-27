@@ -186,8 +186,8 @@ checkout, run `uv run compostskills <command>`.
   smaller stem, and files in no folder share one. Parts left out side by side share one cut stem. A
   remix that can't be read is left out and named on stderr, with exit code 2. The page is one file:
   it asks the network for nothing, and runs no script but its own. It holds the names of your
-  sources, your skills, their sections and files, whose words they are and how many, and none of the
-  text; keep that in mind before you send it to somebody.
+  sources and skills and what each part says, with the parts you left out and the original of the
+  ones you edited; keep that in mind before you send it to somebody.
 - `compostskills garden <remix>` draws one plant with a key to its marks, saves it as
   `garden/<remix>.svg` in place of the last one, and prints where, then how many sections and files
   are whose. A plant shows who wrote the words, so it can differ from `lineage`, which says what each

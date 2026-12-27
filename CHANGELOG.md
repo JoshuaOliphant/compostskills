@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.6.0 - 2026-12-27
 
 `garden` grows all your remixes as vegetables on one page, and saves it to open in your browser. The
 skills from each source share a bed: tomatoes, peas, peppers or eggplants. A leaf is a part that
@@ -16,7 +16,10 @@ whoever you send it to can read them.
 `garden <remix>` draws one plant and saves it as a picture.
 
 `garden --mine <remix>` marks a skill you wrote yourself, and every part of its plant is a fruit.
-`--not-mine` takes the mark off. No other command's output is different.
+`--not-mine` takes the mark off. No other command's output is different, apart from the message below.
+
+On a git older than 2.41, `add` and `status` now say which git you have and which one reading skills
+from GitHub needs. Before, they said only that the skills could not be read.
 
 ## 0.5.1 - 2026-12-24
 
