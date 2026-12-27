@@ -39,6 +39,7 @@ class Remix:
     source: str
     folder: Path
     origins: list[SectionOrigin]
+    mine: bool = False  # whether the person says they wrote the skill, for its plant
 
 
 def folder_for(home: Path, name: str) -> Path:
@@ -70,6 +71,7 @@ def _from(m: Manifest, home: Path, item: dict) -> Remix:
         source=field(m, TABLE, item, "source"),
         folder=folder_for(home, name),
         origins=[_origin(m, o) for o in origins],
+        mine=item.get("mine") is True,
     )
 
 
@@ -78,6 +80,7 @@ def _record(r: Remix) -> dict:
         "name": r.name,
         "skill": r.skill,
         "source": r.source,
+        **({"mine": True} if r.mine else {}),
         "lineage": [asdict(o) for o in r.origins],
     }
 

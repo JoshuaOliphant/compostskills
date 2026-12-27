@@ -2,10 +2,21 @@
 
 ## Not released yet
 
-`fern <remix>` draws your remix as a pressed fern and saves it as a picture. Each section is a
-leaflet: olive for the words that came with the skill, violet for yours, half of each where you
-changed one. Each folder of files is a smaller frond. Draw it again after you change the skill, and
-the fern has changed with it. No other command's output is different.
+`garden` grows all your remixes as vegetables on one page, and saves it to open in your browser. The
+skills from each source share a bed: tomatoes, peas, peppers or eggplants. A leaf is a part that
+came with the skill, a flower on its leaf is one you edited, and a fruit is one you wrote. A cut
+stem is a part of the original that yours leaves out, and it goes on the compost heap. Pick any
+of them and the page shows what it says, with your words marked in a part you edited. A new skill
+never moves the others.
+
+**List**, at the top of that page, shows the same skills as a plain list instead, with every part to
+open and read, or only the ones you edited, wrote or left out. The page holds your skills' text, so
+whoever you send it to can read them.
+
+`garden <remix>` draws one plant and saves it as a picture.
+
+`garden --mine <remix>` marks a skill you wrote yourself, and every part of its plant is a fruit.
+`--not-mine` takes the mark off. No other command's output is different.
 
 ## 0.5.1 - 2026-12-24
 
