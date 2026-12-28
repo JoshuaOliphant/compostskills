@@ -2,16 +2,20 @@
 
 It lives at `<project>/.compostskills/tasks.toml`:
 
-    setup = "uv sync"    # optional: runs in each copy before anything else
+    setup = "uv sync"    # optional: runs in each copy before anything else, with your network
 
     [[task]]
     name = "week-dates"
     prompt = "Make parse_date accept ISO week dates such as 2026-W51-5."
-    check = "uv run pytest tests/test_week_dates.py"
+    check = "uv run --no-sync pytest tests/test_week_dates.py"
     start = "4f2a9c1e07b3"    # optional: the version the copy starts at; the newest if left out
 
 Files only the check should see go under `.compostskills/checks/<task name>/`, laid out as they
 go into the copy. The agent never sees them or the tasks file.
+
+A check runs after the agent, on files the agent may have changed, so it runs in a sandbox: no
+network, and writes only in the copy and a temp folder. What it needs to download goes in `setup`,
+and `--no-sync` keeps uv from trying to fetch more.
 """
 
 import hashlib
@@ -28,15 +32,17 @@ CHECKS = f"{FOLDER}/checks"
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 EXAMPLE = """\
+setup = "uv sync"
+
 [[task]]
 name = "week-dates"
 prompt = "Make parse_date accept ISO week dates such as 2026-W51-5."
-check = "uv run pytest tests/test_week_dates.py"
+check = "uv run --no-sync pytest tests/test_week_dates.py"
 
 [[task]]
 name = "retry-uploads"
 prompt = "Retry a failed upload three times before giving up."
-check = "uv run pytest tests/test_upload.py -k retry"
+check = "uv run --no-sync pytest tests/test_upload.py -k retry"
 """
 
 

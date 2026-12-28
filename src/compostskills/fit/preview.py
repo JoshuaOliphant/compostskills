@@ -14,13 +14,20 @@ from compostskills import drift, manifest, remixes, snapshots
 from compostskills.context import Context
 from compostskills.errors import Refusal
 from compostskills.fit import arms as fit_arms
-from compostskills.fit import copies
+from compostskills.fit import copies, sandbox
 from compostskills.fit.tasks import Task, TasksFile
 from compostskills.store import SnapshotId, Store
 from compostskills.store import files as store_files
 
 REPEATS = 2
 CEILING_USD = 5.0
+CHECKS_RUN = (
+    "Checks run in a sandbox: no network, no databases or servers running outside it, and writes "
+    "only in the copy and a temp folder."
+)
+NO_SETUP = (
+    "The tasks file has no setup, so a check that downloads anything (as uv run may) always fails."
+)
 ALREADY_PASSES = "already passes before any agent runs, so it can't show a difference"
 
 
@@ -45,6 +52,7 @@ class Plan:
     ceiling_usd: float
     code_files: list[str]
     tasks_id: str = ""  # the content id of the tasks file the plan was made from
+    has_setup: bool = True
     skill: str = ""  # the upstream skill's name, which every arm's skill goes by in a run
 
     @property
@@ -144,14 +152,14 @@ def _passes_already(
     ctx: Context, tasks_file: TasksFile, task: Task, version: str, project: Path
 ) -> bool:
     with copies.fresh_copy(ctx.env, project, version) as copy:
-        if tasks_file.setup and not copies.run_command(ctx.env, copy, tasks_file.setup):
+        if not copies.set_up(ctx.env, copy, tasks_file):
             raise Refusal(
                 f"The setup command in the tasks file failed in a clean copy of {project} at "
                 f"version {version[:12]}, so every run would fail. Fix it and try again. "
                 "No agent ran."
             )
         copies.put_checks(copy, tasks_file, task)
-        return copies.run_command(ctx.env, copy, task.check)
+        return copies.run_check(ctx.env, copy, task.check, sandbox.private(ctx))
 
 
 def plan(
@@ -169,6 +177,7 @@ def plan(
     if sections:
         arms += section_arms(arms[-1])
     versions = _versions(ctx.env, project, tasks_file.tasks)
+    sandbox.ready(ctx.env)
     kept, dropped = [], []
     for task in tasks_file.tasks:
         if _passes_already(ctx, tasks_file, task, versions[task.name], project):
@@ -189,6 +198,7 @@ def plan(
         ceiling_usd=ceiling_usd,
         code_files=_code_files(arms),
         skill=skill,
+        has_setup=tasks_file.setup is not None,
         tasks_id=tasks_file.content_id,
     )
 
@@ -206,5 +216,8 @@ def text(p: Plan) -> str:
     if p.code_files:
         lines.append("This skill holds code the agent may run:")
         lines += [f"  {rel}" for rel in p.code_files]
-    lines += ["", f"{p.runs} runs in all. Spending stops at ${p.ceiling_usd:.2f}."]
+    lines += ["", CHECKS_RUN]
+    if not p.has_setup:
+        lines.append(NO_SETUP)
+    lines += [f"{p.runs} runs in all. Spending stops at ${p.ceiling_usd:.2f}."]
     return "\n".join(lines)

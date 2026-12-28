@@ -33,7 +33,7 @@ What would hurt most, worst first:
 |---|---|---|
 | Skills and the repos they come from: text, scripts, file names, licenses, every later change | Their authors, or whoever takes over their account | No |
 | `~/.compostskills`, and any `pile.toml` you name | You | Yes. Read someone else's `pile.toml` before you use it |
-| A project you name with `fit --project`, and its tasks file | You | Yes, so name only a project whose code you'd run yourself. Its setup and check commands run on your computer as you, the first time before the preview asks |
+| A project you name with `fit --project`, and its tasks file | You | Yes, so name only a project whose code you'd run yourself. Its setup command runs on your computer as you, the first time before the preview asks |
 | Your `git`, your `claude`, their settings and sign-ins, and your environment | You | Yes |
 
 ## What compostskills does
@@ -67,8 +67,9 @@ What would hurt most, worst first:
 - **A change with no warning on it.** "Adds or changes code" on an update card is a hint, worked out
   from file names and whether a file can run. A card without it isn't a safe card.
 - **A skill you try with `fit`.** Treat `fit` as running the skill on your computer, as you. Its
-  limits (a throwaway copy, a fresh settings folder, a sandboxed shell for the agent) keep the test
-  fair and catch accidents. They aren't a security boundary, and Claude Code's docs say
+  limits (a throwaway copy, a fresh settings folder, a sandbox with no network for the agent's shell
+  and for each check) keep the test fair and make harm less likely. They aren't a security
+  boundary, and Claude Code's docs say
   [its sandbox isn't one](https://code.claude.com/docs/en/sandboxing) either. Don't use `fit` to
   find out whether a skill is safe.
 - **Someone already on your computer.** Another account on a shared one may be able to read your
@@ -97,6 +98,8 @@ Keep these boundaries. A change that weakens one needs the maintainer's yes:
   installed (`fit` checks once, when it plans). Code that writes into a remix refuses links on the
   way, and an install never replaces one.
 - Nothing tells a person that a skill is safe.
+- Once an agent has worked in a copy, nothing from it runs outside the sandbox. `run_check` in
+  `fit/copies.py` is the only way to run a check, and `fit` refuses to start without a sandbox.
 - Only `install` writes to a tool's skills folder, and only `fit` hands a skill to an agent.
 
 These aren't boundaries, so don't add defenses for them: there is no login, rate limit or encryption

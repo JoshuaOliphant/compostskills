@@ -1,6 +1,21 @@
 # Changelog
 
-## Not released yet
+## 0.7.0 - 2026-12-29
+
+`fit` now runs each task's check in a sandbox. The check has no network, writes only in its copy of
+your project and a temp folder, and can't read the places sign-in secrets are usually kept. Before,
+a check ran with your own access, on files the agent may have changed. Update before your next fit
+test, above all of a skill you didn't write.
+
+Some tasks files need a change:
+
+- Put anything a check downloads in `setup`, which runs before the agent and has the network.
+- With uv, use `setup = "uv sync"` and start checks with `uv run --no-sync`.
+- A check can't reach a database or server running outside the sandbox, use a Unix socket, or write
+  to a fixed path under `/tmp`. On a Mac it can't start a local server either.
+
+On Linux, `fit` needs bubblewrap (`apt-get install bubblewrap`), as Claude Code's own sandbox does.
+Where the sandbox is missing or doesn't hold, `fit` says so and stops before it runs anything.
 
 The garden page shows your edits both ways. In a part you edited, **As it came** now has the words
 you took out struck through, and a line tells you when words are gone. Only a real change is marked,

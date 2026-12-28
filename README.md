@@ -289,7 +289,13 @@ checkout, run `uv run compostskills <command>`.
   is copied in for the run and removed after), no personal skills, plugins, settings or tool
   servers, reads and writes kept to the copy, and its shell sandboxed with no network and no
   reading of your Claude settings, compostskills' own folder, your project or the usual places
-  sign-in secrets are kept, or not started at all where Claude Code has no sandbox. The task's check command decides each run; a
+  sign-in secrets are kept, or not started at all where Claude Code has no sandbox. The task's check
+  command decides each run. It runs files the agent may have changed, so it runs in a sandbox too
+  (macOS's own, or bubblewrap on Linux): no network, writes only in the copy and a temp folder, and
+  no reading of those sign-in secrets. It can't reach a database or server running outside the
+  sandbox, or use a Unix socket, and on a Mac it can't start a local server either. Anything a
+  check downloads goes in `setup`, which runs before the agent, as you. Without a working sandbox
+  `fit` refuses to start. A
   run that ends on a model service error is run once more, and a run that still ends on an error
   counts as neither a pass nor a fail. Runs go round by round and stop as
   soon as no remaining run could change a verdict, so a clear answer costs fewer runs. The

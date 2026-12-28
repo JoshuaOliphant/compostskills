@@ -40,4 +40,4 @@ Avoid in anything a user reads: commit, branch, merge, rebase, SHA, HEAD, clone,
 
 - A snapshot never changes once stored. Err on refusing a damaged one.
 - No upstream change that touches a section a remix came from is ever silently dropped. Err on showing too much.
-- compostskills never runs a file it fetched. The one exception, settled in OLI-533 (Q3): a fit test the person confirmed after its preview may hand a fetched skill to their own agent, in a throwaway copy, with its shell sandboxed and no network.
+- compostskills never runs a file it fetched. The one exception, settled in OLI-533 (Q3): a fit test the person confirmed after its preview may hand a fetched skill to their own agent, in a throwaway copy, with its shell sandboxed and no network. The task's check, which runs files that agent may have changed, runs in a sandbox too.
