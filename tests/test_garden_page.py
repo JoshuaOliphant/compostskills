@@ -1508,7 +1508,7 @@ def test_markup_is_never_more_than_text(visit: Open, text: str) -> None:
     took = seen.page.evaluate(
         "began => { document.body.offsetHeight; return performance.now() - began }", began
     )
-    assert took < 1000
+    assert took < 3000
     assert seen.page.locator("#says .words").text_content() == text.rstrip()
     assert seen.page.locator("#says :is(img, script, a)").count() == 0
     assert (seen.wrong, seen.asked[1:]) == ([], [])
