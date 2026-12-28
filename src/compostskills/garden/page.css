@@ -56,11 +56,15 @@ a#to-heap .tag{text-decoration:underline;text-underline-offset:3px;text-decorati
 .chosen .plant svg{opacity:.35}
 .chosen .plant.is svg{opacity:1}
 .lit :is(.part,.bare){opacity:.28}
-.lit .part.is,.rim+.part{opacity:1}
+.lit .part.is,#beds .rim+.part{opacity:1}
 .chosen .plant:not(.is) svg:has(.rim){opacity:.7}
 #beds[data-only] .bare{opacity:.3}
 #beds[data-only] .part{opacity:.1}
 #beds[data-only=upstream] [data-owner=upstream],#beds[data-only=changed] [data-owner=changed],#beds[data-only=yours] [data-owner=yours],#beds[data-only=gone] [data-owner=gone]{opacity:1}
+/* With a kind lit, what is chosen stands out from the others of its kind */
+#beds[data-only].chosen .plant:not(.is) svg{opacity:.6}
+#beds[data-only] .lit .part:not(.is){opacity:.1}
+#beds[data-only=upstream] .lit [data-owner=upstream]:not(.is),#beds[data-only=changed] .lit [data-owner=changed]:not(.is),#beds[data-only=yours] .lit [data-owner=yours]:not(.is),#beds[data-only=gone] .lit [data-owner=gone]:not(.is){opacity:.5}
 
 /* Finding a plant and the switch stay at hand at the top, over whatever is behind them */
 #bar{position:relative;z-index:3;display:flex;justify-content:space-between;align-items:flex-start;gap:6px 10px;height:56px;margin-bottom:6px;padding:6px 20px;pointer-events:none}
@@ -118,8 +122,13 @@ main[data-view=list] #bar{position:sticky;top:0;background:var(--slip)}
 .one[data-deep="3"]>summary span{padding-left:3.3rem}
 .one[data-deep="4"]>summary span{padding-left:4.4rem}
 .says{padding:4px 0 22px}
-#list[data-only] h3{display:none}
-#list[data-only=upstream] .one:not([data-owner=upstream]),#list[data-only=changed] .one:not([data-owner=changed]),#list[data-only=yours] .one:not([data-owner=yours]),#list[data-only=gone] .one:not([data-owner=gone]){display:none}
+.some h3{display:none}
+.search{display:grid;gap:4px;max-width:420px;margin-bottom:12px}
+.search label{font-weight:600}
+.search input{font:inherit;color:var(--ink);background:#fff;border:1px solid #7f8a75;border-radius:6px;min-height:44px;padding:0 12px;caret-color:var(--focus)}
+.found{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;margin-top:12px;min-height:44px;overflow-wrap:anywhere}
+.found button{font:inherit;min-height:44px;padding:0;border:0;background:none;color:var(--ink-soft);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+::highlight(found){text-decoration:underline 2px #5b3f87;background:#e6def2}
 
 /* A part's own words */
 .words,.note{max-width:68ch}

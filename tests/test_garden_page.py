@@ -704,6 +704,79 @@ def test_pressing_a_mark_lights_only_its_kind(visit: Open) -> None:
     assert seen.slip()[0] == "Mine" and seen.page.locator("[data-only]").count() == 0
 
 
+def _lit(seen: Visit) -> str | None:
+    return seen.page.locator("#beds").get_attribute("data-only")
+
+
+def test_a_lit_kind_stays_lit_while_its_parts_are_read(visit: Open) -> None:
+    seen = visit(grown(3, 2), reduced_motion="reduce")
+    page = seen.page
+    edited = seen.part("diagnose", "Steps > Reproduce it: came with diagnosing-bugs, you edited it")
+    flower = page.get_by_role("button", name="Flower, you edited")
+    flower.click()
+    seen.click(edited)
+    assert (seen.slip()[0], _lit(seen)) == ("Reproduce it", "changed")
+    page.get_by_role("button", name="Show the key").click()
+    assert flower.get_attribute("aria-pressed") == "true" and not seen.faded(edited)
+    seen.click(edited)
+    page.locator("h1").click()
+    assert (seen.slip(), _lit(seen)) == (KEY, "changed")
+    page.locator(f"{seen.plant('diagnose')} svg").focus()
+    page.keyboard.press("ArrowRight")
+    page.locator(f"{seen.plant('skill-2')} .tag").click()
+    seen.find("diagnose")
+    assert (seen.slip()[0], _lit(seen)) == ("diagnose", "changed")
+    seen.click(edited)
+    page.keyboard.press("Escape")
+    assert (seen.slip(), _lit(seen)) == (KEY, None)
+    flower.click()
+    seen.click(seen.part("diagnose", "Mine: you wrote it"))
+    assert (seen.slip()[0], _lit(seen)) == ("Mine", None)
+
+
+def test_up_and_down_go_through_one_kind(visit: Open) -> None:
+    def edits(name: str, *flowers: str) -> Planted:
+        kinds = [
+            part(f"{name}{k}", "changed" if str(k) in flowers else "upstream") for k in range(9)
+        ]
+        return planted(name, kinds)
+
+    beds = [
+        Bed("a", "b", "tomato", [edits("a", "1", "6"), edits("b")]),
+        Bed("c", "d", "pea", [edits("c", "0")]),
+    ]
+    seen = visit(beds, PHONE, reduced_motion="reduce")
+    page, press = seen.page, seen.page.keyboard.press
+    page.get_by_role("button", name="Flower, you edited").click()
+
+    def met(step: Callable[[], None]) -> str:
+        step()
+        slip, box = (page.locator(s).bounding_box() for s in ("#slip", ".part.is"))
+        assert slip and box and box["y"] >= 52 and box["y"] + box["height"] <= slip["y"]
+        assert _lit(seen) == "changed"
+        return seen.slip()[0]
+
+    def key(name: str) -> Callable[[], None]:
+        return lambda: press(name)
+
+    seen.click('.part[data-what="a1"]')
+    up = page.get_by_role("button", name="Next flower up")
+    down = page.get_by_role("button", name="Next flower down")
+    assert [met(up.click) for _ in range(3)] == ["a6", "c0", "a1"]
+    assert [met(down.click) for _ in range(3)] == ["c0", "a6", "a1"]
+    page.locator(f"{seen.plant('a')} svg").focus()
+    assert [met(key("ArrowUp")) for _ in range(2)] == ["a6", "c0"] and focused(seen) == "c"
+    press("ArrowLeft")
+    assert (seen.slip()[0], met(key("ArrowUp"))) == ("b", "c0")
+    press("ArrowLeft")
+    assert met(key("ArrowDown")) == "a6"
+    press("Escape")
+    assert focused(seen) == "a"
+    press("ArrowUp")
+    assert seen.slip()[0] == "a0"
+    assert page.get_by_role("button", name="Next part up").count() == 1
+
+
 def test_a_mark_that_is_out_of_view_is_brought_into_it(visit: Open) -> None:
     seen = visit(grown(3, 2, 12), PHONE, reduced_motion="reduce")
     page = seen.page
@@ -1102,8 +1175,13 @@ def test_an_accessibility_checker_finds_nothing(visit: Open, size: dict) -> None
     seen.page.get_by_role("link", name="3 parts left out").click()
     check()
     seen.find("diagnose")
-    seen.page.get_by_role("button", name="Next part up").click()
+    seen.page.get_by_role("button", name="Next leaf up").click()
     check()
+    seen.page.get_by_role("button", name="See in list").click()
+    for words in ("says", "lichen"):
+        seen.page.get_by_label("Search every part").fill(words)
+        check()
+    switch(seen, "Garden")
     for bed in beds:
         assert seen.page.get_by_role("region", name=bed.title, exact=True).count() == 1
         for p in bed.plants:
@@ -1518,6 +1596,114 @@ def test_the_list_can_show_only_one_kind(visit: Open) -> None:
     page.get_by_role("button", name="All parts").click()
     assert page.locator(".skill:visible").count() == 3
     assert page.locator(".one:visible").count() == 0
+
+
+def _sought() -> list[Bed]:
+    first = "Write the test\nfirst, always. Then write the TEST first again.\n"
+    odd = "Use `.*` or <b>.\n"
+    return [
+        Bed(
+            "a",
+            "b",
+            "tomato",
+            [
+                planted("tdd", [replace(part("Red"), text=first), replace(part("Odd"), text=odd)]),
+                planted(
+                    "own",
+                    [
+                        replace(part("Rule", "yours"), text="I write the test first."),
+                        replace(part("Edited", "changed"), text="Now.", before="Only then."),
+                        replace(part("Gone", "gone"), text="It said lichen."),
+                    ],
+                ),
+            ],
+        ),
+        Bed("c", "d", "pea", [planted("other", [part("Write the test first")])]),
+    ]
+
+
+def _listed(seen: Visit) -> list[str]:
+    return seen.page.locator(".one:visible > summary > span").all_text_contents()
+
+
+def test_the_list_can_be_searched(visit: Open) -> None:
+    seen = visit(_sought())
+    page = seen.page
+    switch(seen, "List")
+    page.locator(".skill > summary").nth(1).click()
+    page.locator(".one > summary", has_text="Edited").click()
+    before = (_listed(seen), reading(seen))
+    field, said = page.get_by_label("Search every part"), page.locator("#list [role=status]")
+    field.fill("write the test first")
+    assert _listed(seen) == ["Red", "Rule", "Write the test first"]
+    assert page.locator(".source:visible").count() == 2
+    assert said.inner_text() == "3 parts in 3 skills hold “write the test first”."
+    page.locator(".one > summary", has_text="Red").click()
+    page.wait_for_function("() => CSS.highlights.get('found')?.size == 2")
+    found = page.evaluate("[...CSS.highlights.get('found')].map(String)")
+    assert found == ["Write the test first", "write the TEST first"]
+    page.get_by_role("button", name="You wrote (1)").click()
+    assert _listed(seen) == ["Rule"]
+    assert said.inner_text() == "1 part in 1 skill holds “write the test first”."
+    page.get_by_role("button", name="All parts").click()
+    field.fill("")
+    assert (_listed(seen), reading(seen)) == before
+    assert page.evaluate("CSS.highlights.get('found').size") == 0
+    assert seen.wrong == []
+
+
+@pytest.mark.parametrize(
+    ("text", "listed"),
+    [
+        pytest.param(".*", ["Odd"], id="a-pattern"),
+        pytest.param("<b>", ["Odd"], id="a-tag"),
+        pytest.param("lichen", ["Gone"], id="left-out"),
+        pytest.param("Only then", [], id="only-in-the-original"),
+        pytest.param("n[o", [], id="an-open-bracket"),
+    ],
+)
+def test_a_search_reads_what_was_typed(visit: Open, text: str, listed: list[str]) -> None:
+    seen = visit(_sought())
+    page = seen.page
+    switch(seen, "List")
+    field = page.get_by_label("Search every part")
+    field.fill(text)
+    assert _listed(seen) == listed
+    if not listed:
+        nothing = page.locator("#list [role=status]")
+        assert nothing.inner_text() == f"Nothing holds “{text}”."
+        page.get_by_role("button", name="You wrote (1)").click()
+        assert nothing.inner_text() == f"Nothing under “You wrote” holds “{text}”."
+        page.get_by_role("button", name="All parts").click()
+        page.get_by_role("button", name="Clear the search").click()
+        assert field.input_value() == "" and field.evaluate("e => e === document.activeElement")
+    field.fill("   ")
+    assert page.locator(".skill:visible").count() == 3 and _listed(seen) == []
+    assert not page.locator("#list [role=status]").is_visible()
+
+
+def test_a_kind_pressed_during_a_search_outlives_it(visit: Open) -> None:
+    seen = visit(_sought())
+    page = seen.page
+    switch(seen, "List")
+    field = page.get_by_label("Search every part")
+    field.fill("test")
+    page.get_by_role("button", name="You wrote (1)").click()
+    field.fill("")
+    assert _listed(seen) == ["Rule"]
+    page.get_by_role("button", name="All parts").click()
+    assert _listed(seen) == [] and page.locator(".skill:visible").count() == 3
+
+
+def test_going_to_a_part_the_search_hides_ends_the_search(visit: Open) -> None:
+    seen = visit(_sought(), reduced_motion="reduce")
+    switch(seen, "List")
+    field = seen.page.get_by_label("Search every part")
+    field.fill("lichen")
+    switch(seen, "Garden")
+    seen.click('.part[data-what="Red"]')
+    seen.page.get_by_role("button", name="See in list").click()
+    assert reading(seen) == ["Red"] and field.input_value() == ""
 
 
 def switch(seen: Visit, name: str) -> None:

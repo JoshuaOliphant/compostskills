@@ -38,7 +38,9 @@ function fill(plant) {
       inFiles = true;
       parts.append(make("h3", "Files"));
     }
-    parts.append(entry(plant, p, n));
+    const row = entry(plant, p, n);
+    row.hidden = !shows(plant, n);
+    parts.append(row);
   });
   if (said[plant].length > 1) parts.prepend(everyPart(plant));
   row.append(parts);
@@ -50,8 +52,9 @@ function everyPart(plant) {
   button.type = "button";
   button.addEventListener("click", () => {
     const all = [...rows[plant].querySelectorAll(".one")];
-    const open = !all.every((row) => row.open);
+    const open = !all.every((row) => row.open || row.hidden);
     all.forEach((row, n) => {
+      if (row.hidden) return;
       if (open) tell(row, plant, n);
       row.open = open;
     });
@@ -93,7 +96,19 @@ for (const bed of beds.children) {
   list.append(source);
 }
 
-// Only the parts of one kind
+// Only the parts of one kind, or that hold some words, or both
+
+let kind = "";
+let sought = null; // a pattern for the words
+let openBefore = { search: [], kind: [] }; // what was open when each of the two was first asked for
+let kindBefore = ""; // the kind that was pressed when the search began
+
+const textOf = (p) => (p.says ? p.says.blocks.map(([, ...runs]) => runs.join("")).join("\n") : "");
+const holds = (p) => [p.file ?? p.what, textOf(p)].some((text) => text.search(sought) >= 0);
+function shows(plant, n) {
+  const p = said[plant][n];
+  return Boolean(p) && (!kind || p.whose === kind) && (!sought || holds(p));
+}
 
 const counts = Object.keys(WHOSE).map((whose) => [whose, said.flat().filter((p) => p.whose === whose).length]);
 const sorts = make("div", "", "choice");
@@ -104,25 +119,101 @@ const sortings = [["", "All parts"], ...counts.filter(([, n]) => n).map(([w, n])
     const button = make("button", name);
     button.type = "button";
     button.dataset.whose = whose;
-    button.addEventListener("click", () => sort(whose));
+    button.addEventListener("click", () => narrow(whose, field.value));
     return button;
   });
 sorts.append(...sortings);
-list.prepend(sorts);
 
-function sort(whose) {
-  if (whose) list.dataset.only = whose;
-  else delete list.dataset.only;
-  for (const b of sortings) b.setAttribute("aria-pressed", String(b.dataset.whose === whose));
+const search = make("div", "", "search");
+const label = make("label", "Search every part");
+const field = make("input");
+field.type = "search";
+field.id = label.htmlFor = "words-sought";
+field.autocomplete = "off";
+field.addEventListener("input", () => narrow(kind, field.value));
+const found = make("p");
+found.setAttribute("role", "status");
+const clear = make("button", "Clear the search");
+clear.type = "button";
+clear.addEventListener("click", () => {
+  narrow(kind, "");
+  field.focus();
+});
+search.append(label, field);
+const result = make("div", "", "found");
+result.append(found, clear);
+list.prepend(search, sorts, result);
+
+function narrow(whose, words) {
+  const was = { kind, sought };
+  const open = () => [...list.querySelectorAll("details[open]")];
+  words = words.trim();
+  if (words && !was.sought) {
+    openBefore.search = open();
+    kindBefore = was.kind;
+  }
+  if (whose && !was.kind) openBefore.kind = was.sought ? openBefore.search : open();
+  kind = whose;
+  sought = words ? new RegExp(words.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&").replace(/\s+/g, "\\s+"), "giu") : null;
+  if (!words && was.sought) field.value = "";
+
+  for (const b of sortings) b.setAttribute("aria-pressed", String(b.dataset.whose === kind));
+  const some = Boolean(kind || sought);
+  list.classList.toggle("some", some);
+  let parts = 0, skills = 0;
   rows.forEach((row, plant) => {
-    row.hidden = Boolean(whose) && !said[plant].some((p) => p.whose === whose);
-    row.open = Boolean(whose) && !row.hidden;
+    const shown = said[plant].map((_, n) => shows(plant, n));
+    const count = shown.filter(Boolean).length;
+    row.hidden = some && !count;
+    row.open = some && Boolean(count);
     if (row.open) fill(plant);
+    row.querySelectorAll(".one").forEach((one, n) => (one.hidden = !shown[n]));
+    parts += count;
+    skills += Boolean(count);
   });
   for (const source of list.querySelectorAll(".source")) {
     source.hidden = !source.querySelector(".skill:not([hidden])");
   }
+  if (was.sought && !sought && kind === kindBefore) {
+    const before = new Set(openBefore.search);
+    for (const row of list.querySelectorAll("details")) row.open = before.has(row);
+  } else if (!some) {
+    for (const row of rows) row.open = openBefore.kind.includes(row);
+  }
+
+  result.hidden = !sought;
+  clear.hidden = parts > 0;
+  const many = (n, what) => `${n.toLocaleString("en")} ${what}${n === 1 ? "" : "s"}`;
+  const among = kind ? `Nothing under “${WHOSE[kind]}”` : "Nothing";
+  found.textContent = !sought ? ""
+    : parts ? `${many(parts, "part")} in ${many(skills, "skill")} ${parts === 1 ? "holds" : "hold"} “${words}”.`
+      : `${among} holds “${words}”.`;
+  underline();
 }
+
+// Every match in the parts that are open, underlined without a change to what is there
+function underline() {
+  if (!globalThis.CSS?.highlights) return;
+  const ranges = [];
+  for (const text of sought ? list.querySelectorAll(".one[open]:not([hidden]) :is(.words, summary > span)") : []) {
+    if (text.closest("[hidden]")) continue;
+    const nodes = [], walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+    for (let at = 0; walker.nextNode(); at += walker.currentNode.length) nodes.push([at, walker.currentNode]);
+    let i = 0;
+    const place = (at) => {
+      while (nodes[i + 1]?.[0] < at) i++;
+      return [nodes[i][1], at - nodes[i][0]];
+    };
+    for (const match of text.textContent.matchAll(sought)) {
+      const range = new Range();
+      range.setStart(...place(match.index));
+      range.setEnd(...place(match.index + match[0].length));
+      ranges.push(range);
+    }
+  }
+  CSS.highlights.set("found", new Highlight(...ranges));
+}
+list.addEventListener("toggle", underline, true);
 
 // Going from one view to the other keeps what the person was looking at
 
@@ -159,8 +250,7 @@ function toList() {
   const same = read && read[0] === chosen && markOf(read) === at;
   if (!same) read = [chosen, at < 0 ? -1 : +plants[chosen].parts[at].dataset.parts.split(" ")[0]];
   const [plant, number] = read;
-  const only = list.dataset.only;
-  if (only && said[plant][number]?.whose !== only) sort("");
+  if ((kind || sought) && !shows(plant, number)) narrow("", "");
   const row = rows[plant];
   fill(plant);
   row.open = true;
@@ -184,7 +274,7 @@ function toGarden() {
 for (const b of $("views").children) b.addEventListener("click", () => view(b.dataset.view));
 $("to-list").addEventListener("click", () => view("list"));
 $("views").hidden = false;
-sort("");
+narrow("", "");
 let before = null;
 try {
   before = localStorage.getItem(VIEW);

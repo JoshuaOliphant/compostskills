@@ -26,7 +26,6 @@ function choose(plant, part = -1) {
   at = part;
   const now = plants[plant];
   beds.classList.toggle("chosen", Boolean(now));
-  if (now) only(null);
   const held = slip.contains(document.activeElement);
   $("told").hidden = $("leave").hidden = $("walk").hidden = !now;
   $("again").hidden = true;
@@ -41,6 +40,7 @@ function choose(plant, part = -1) {
   slip.classList.add("telling");
   tall = slip.offsetHeight;
   const one = now.parts[part];
+  if (one && one.dataset.owner !== beds.dataset.only) only(null);
   slip.classList.toggle("telling", Boolean(one));
   $("whose").hidden = !one;
   if (one) {
@@ -74,10 +74,21 @@ const sized = new ResizeObserver(() => {
 });
 for (const node of [slip, $("told"), $("says")]) sized.observe(node);
 
+// Go to the next part along the plant or, with a kind lit, to the next of that kind in the garden
 function walk(step) {
-  const count = plants[chosen].parts.length;
+  const lit = beds.dataset.only;
+  const stops = plants.flatMap(({ parts }, plant) => parts.map((part, i) => ({ plant, i, part })))
+    .filter(({ plant, part }) => (lit ? part.dataset.owner === lit : plant === chosen));
+  const count = stops.length;
   if (!count) return;
-  choose(chosen, at < 0 ? (step > 0 ? 0 : count - 1) : (at + step + count) % count);
+  let next;
+  if (at >= 0) next = (stops.findIndex((s) => s.plant === chosen && s.i === at) + step + count) % count;
+  else if (step > 0) next = Math.max(stops.findIndex((s) => s.plant >= chosen), 0);
+  else next = (stops.findLastIndex((s) => s.plant <= chosen) + count) % count;
+  const { plant, i } = stops[next];
+  const along = beds.contains(document.activeElement);
+  choose(plant, i);
+  if (along) plants[plant].svg.focus({ preventScroll: true });
   bring();
 }
 
@@ -251,6 +262,9 @@ function only(kind) {
   if (kind) beds.dataset.only = kind;
   else delete beds.dataset.only;
   for (const b of kinds) b.setAttribute("aria-pressed", String(b.dataset.show === kind));
+  const what = kind ? key.querySelector(`[data-show=${kind}] b`).textContent.toLowerCase() : "part";
+  $("up").setAttribute("aria-label", `Next ${what} up`);
+  $("down").setAttribute("aria-label", `Next ${what} down`);
 }
 
 // Scroll to the nearest part of a kind, when none is in view to light
