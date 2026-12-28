@@ -47,7 +47,7 @@ function wordsOf(plant, numbers) {
   const choice = make("div", "", "choice");
   choice.setAttribute("role", "group");
   choice.setAttribute("aria-label", "Which words to show");
-  const buttons = [["Yours", now], ["As it came", before]].map(([name, shown]) => {
+  const buttons = [["Your version", now], ["As it came", before]].map(([name, shown]) => {
     const button = make("button", name);
     button.type = "button";
     button.setAttribute("aria-pressed", String(shown === now));

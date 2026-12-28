@@ -392,9 +392,9 @@ def test_how_a_plant_is_built(remixed, picture: Draw, home: Path) -> None:
     assert [(m.name, m.looks, m.said) for m in found if m.stem == "SKILL.md"] == [
         ("frontmatter", "leaf", "came with x"),
         ("intro", "leaf", "came with x"),
-        ("Steps", "flower", "came with x, changed by you"),
-        ("Ferns, Moss", "cut", "in x, not in yours"),
-        ("Slugs", "fruit", "yours"),
+        ("Steps", "flower", "came with x, you edited it"),
+        ("Ferns, Moss", "cut", "from x, left out of yours"),
+        ("Slugs", "fruit", "you wrote it"),
     ]
     assert [(m.name, m.looks) for m in found if m.stem == ""] == [
         ("notes.txt", "leaf"),
@@ -612,20 +612,20 @@ def test_the_slip_tells_what_a_mark_is() -> None:
     came, on, gone = (
         "Came with diagnosing-bugs",
         "of 6 sections",
-        "In diagnosing-bugs, not in yours",
+        "From diagnosing-bugs, left out of yours",
     )
     assert told(parts) == {
         "frontmatter": ("Name and description", came, f"In diagnose. 1 {on}, about 30 words."),
         "Steps": ("Steps", came, f"In diagnose. 2 {on}. No words of its own."),
         "Steps > Reproduce it": (
             "Reproduce it",
-            f"{came}, changed by you",
+            f"{came}, you edited it",
             f"In diagnose, under Steps. 3 {on}, about 1,200 words.",
         ),
         "Steps > Example": ("Example", came, f"In diagnose, under Steps. 4 {on}, about 120 words."),
         "Steps > Example #2": (
             "Example",
-            "Yours",
+            "You wrote it",
             f"In diagnose, under Steps, the second of that name. 5 {on}, about 1 word.",
         ),
         "Steps > Old": ("Old", gone, "It's on the compost heap."),
@@ -648,7 +648,7 @@ def test_the_slip_tells_what_a_mark_is() -> None:
 def test_opening_words_are_told_as_such() -> None:
     assert told([part("intro", "yours", 9)])["intro"] == (
         "Opening words",
-        "Yours",
+        "You wrote it",
         "In diagnose. 1 of 1 section, about 9 words.",
     )
 
@@ -702,8 +702,8 @@ def test_the_words_count_whose_parts_they_are(tmp_path: Path, run: RunCli, home:
     mine.write_text(mine.read_text() + "# Mine\nAll my own.\n# Also mine\nThis as well.\n")
     (mine.parent / "c.md").write_text("Another of my own.\n")
     said = (
-        "9 sections: 6 came with review, 1 you edited, 2 are yours. 1 more is left out. "
-        "3 files: 2 came with it, 1 is yours."
+        "9 sections: 6 came with review, 1 you edited, 2 you wrote. 1 more is left out. "
+        "3 files: 2 came with it, 1 you wrote."
     )
     result = run("garden", "review")
     picture = home / "garden" / "review.svg"
@@ -719,17 +719,17 @@ def test_the_words_count_whose_parts_they_are(tmp_path: Path, run: RunCli, home:
     [
         pytest.param(
             lambda mine: mine.write_text("# Mine\n"),
-            "1 section: 1 is yours. 5 more are left out. 1 file: 1 came with x.",
+            "1 section, yours. 5 more are left out. 1 file, from x.",
             id="one-of-each",
         ),
         pytest.param(
             lambda mine: mine.write_text(""),
-            "5 sections are left out. 1 file: 1 came with x.",
+            "5 sections are left out. 1 file, from x.",
             id="nothing-left-in-skill-md",
         ),
         pytest.param(
             lambda mine: (mine.write_text(BODY), (mine.parent / "a.md").unlink()),
-            "4 sections: 4 came with x. 1 more is left out. 1 file is left out.",
+            "4 sections, all from x. 1 more is left out. 1 file is left out.",
             id="the-only-file-left-out",
         ),
     ],
@@ -739,9 +739,26 @@ def test_the_words_leave_out_a_count_of_none(run: RunCli, remixed, change, said:
     assert run("garden", "mine").out.splitlines()[1] == said
 
 
+@pytest.mark.parametrize(
+    ("whose", "said"),
+    [
+        pytest.param(["upstream"] * 12, "12 sections, all from writing-plans.", id="all-came"),
+        pytest.param(["changed"], "1 section, which you edited.", id="one-edited"),
+        pytest.param(["changed"] * 2, "2 sections, which you edited.", id="all-edited"),
+        pytest.param(["yours"] * 3, "3 sections, all yours.", id="all-written"),
+        pytest.param(
+            ["changed", "yours"], "2 sections: 1 you edited, 1 you wrote.", id="none-as-it-came"
+        ),
+    ],
+)
+def test_parts_all_of_one_kind_are_counted_once(whose: list[Whose], said: str) -> None:
+    parts = [part(f"Part {i}", one) for i, one in enumerate(whose)]
+    assert garden.sentence(parts, "writing-plans") == said
+
+
 def test_a_name_that_runs_from_right_to_left_leaves_the_sentence_in_order() -> None:
     parts = [part("A"), part("B", "yours")]
-    said = "2 sections: 1 came with \u2068\u05e9\u05dc\u05d5\u05dd\u2069, 1 is yours."
+    said = "2 sections: 1 came with \u2068\u05e9\u05dc\u05d5\u05dd\u2069, 1 you wrote."
     assert garden.sentence(parts, "\u05e9\u05dc\u05d5\u05dd") == said
 
 
@@ -863,7 +880,7 @@ def test_a_skill_marked_as_mine_is_all_fruit(run: RunCli, remixed, home: Path, g
     assert drawn(after.plant("c")) == drawn(before.plant("c"))
     assert after.plant("mine").said == "5 sections, all yours. 2 files, all yours."
     assert after.plant("b").said == "4 sections, all yours. 1 more is left out. 2 files, all yours."
-    assert {whose for _, whose, _ in after.plant("mine").told} == {"Yours"}
+    assert {whose for _, whose, _ in after.plant("mine").told} == {"You wrote it"}
 
 
 def test_one_section_marked_as_mine_is_said_plainly(run: RunCli, tmp_path: Path) -> None:

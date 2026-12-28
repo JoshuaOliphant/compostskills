@@ -375,14 +375,12 @@ def test_a_pictures_words_stay_on_it_and_off_each_other(browser: Browser, vegeta
 def test_choosing_a_part_says_what_it_is(visit: Open) -> None:
     seen = visit(grown(3, 2))
     assert seen.slip() == KEY
-    edited = seen.part(
-        "diagnose", "Steps > Reproduce it: came with diagnosing-bugs, changed by you"
-    )
+    edited = seen.part("diagnose", "Steps > Reproduce it: came with diagnosing-bugs, you edited it")
     for shape in (".flower", ".leaf"):
         seen.click(edited, shape)
         assert seen.slip() == [
             "Reproduce it",
-            "Came with diagnosing-bugs, changed by you",
+            "Came with diagnosing-bugs, you edited it",
             "In diagnose, under Steps. 3 of 5 sections, about 120 words.",
         ]
         beside = seen.page.locator("#whose svg")
@@ -390,7 +388,7 @@ def test_choosing_a_part_says_what_it_is(visit: Open) -> None:
         assert beside.get_attribute("class") == "mark tomato"
         assert beside.get_attribute("data-mark") == "changed"
         assert not seen.faded(edited)
-        assert seen.faded(seen.part("diagnose", "Mine: yours"))
+        assert seen.faded(seen.part("diagnose", "Mine: you wrote it"))
         assert seen.faded(f"{seen.plant('skill-1')} .part")
         seen.page.keyboard.press("Escape")
 
@@ -399,14 +397,14 @@ def test_choosing_a_part_says_what_it_is(visit: Open) -> None:
     ("title", "said"),
     [
         (
-            "Steps > Old: in diagnosing-bugs, not in yours",
-            ["Old", "In diagnosing-bugs, not in yours", "It's on the compost heap."],
+            "Steps > Old: from diagnosing-bugs, left out of yours",
+            ["Old", "From diagnosing-bugs, left out of yours", "It's on the compost heap."],
         ),
         (
-            "Minimise, Post-mortem: in diagnosing-bugs, not in yours",
+            "Minimise, Post-mortem: from diagnosing-bugs, left out of yours",
             [
                 "2 parts left out",
-                "In diagnosing-bugs, not in yours",
+                "From diagnosing-bugs, left out of yours",
                 "Minimise and Post-mortem. They're on the compost heap.",
             ],
         ),
@@ -507,8 +505,8 @@ def test_a_name_tag_chooses_its_plant(visit: Open) -> None:
 @pytest.mark.parametrize("how", ["button", "escape", "ground", "title"])
 def test_letting_go(visit: Open, how: str) -> None:
     seen = visit(grown(3))
-    seen.click(seen.part("diagnose", "Mine: yours"))
-    assert seen.slip()[:2] == ["Mine", "Yours"]
+    seen.click(seen.part("diagnose", "Mine: you wrote it"))
+    assert seen.slip()[:2] == ["Mine", "You wrote it"]
     if how == "button":
         seen.page.get_by_role("button", name="Show the key").click()
     elif how == "escape":
@@ -555,7 +553,7 @@ def test_pressing_a_mark_lights_only_its_kind(visit: Open) -> None:
     seen.page.keyboard.press("Escape")
     assert lit() == everything and flower.get_attribute("aria-pressed") == "false"
     flower.click()
-    seen.click(seen.part("diagnose", "Mine: yours"))
+    seen.click(seen.part("diagnose", "Mine: you wrote it"))
     assert seen.slip()[0] == "Mine" and seen.page.locator("[data-only]").count() == 0
 
 
@@ -606,7 +604,7 @@ def test_from_the_heap_to_the_cut_stem(visit: Open, size: dict) -> None:
     page.get_by_role("link", name="Post-mortem, from diagnose").click()
     assert seen.slip() == [
         "Post-mortem",
-        "In diagnosing-bugs, not in yours",
+        "From diagnosing-bugs, left out of yours",
         "Left out with 1 other beside it. They're on the compost heap.",
     ]
     assert seen.chosen() == "diagnose"
@@ -622,7 +620,11 @@ def test_from_the_cut_stem_back_to_the_heap(visit: Open) -> None:
     assert page.evaluate("document.activeElement.tagName") == "SUMMARY"
     picked = page.get_by_role("link", name="Old, from diagnose")
     picked.click()
-    assert seen.slip() == ["Old", "In diagnosing-bugs, not in yours", "It's on the compost heap."]
+    assert seen.slip() == [
+        "Old",
+        "From diagnosing-bugs, left out of yours",
+        "It's on the compost heap.",
+    ]
     page.get_by_role("button", name="Back to the heap").click()
     assert picked.evaluate("e => e == document.activeElement") and seen.chosen() is None
     box = picked.bounding_box()
@@ -934,7 +936,7 @@ def test_an_edited_part_shows_whose_words_are_whose(visit: Open) -> None:
     for _ in range(3):
         seen.page.get_by_role("button", name="Next part up").click()
     ours, theirs = (
-        seen.page.get_by_role("button", name=n, exact=True) for n in ("Yours", "As it came")
+        seen.page.get_by_role("button", name=n, exact=True) for n in ("Your version", "As it came")
     )
     assert seen.says() == ["Steps > Reproduce it says this."] and seen.marked() == ["says"]
     assert ours.get_attribute("aria-pressed") == "true"
@@ -1093,7 +1095,7 @@ def reading(seen: Visit) -> list[str]:
 def test_the_other_view_opens_on_what_was_being_read(visit: Open) -> None:
     seen = visit(grown(3, 2, 12), PHONE, reduced_motion="reduce")
     page = seen.page
-    seen.click(seen.part("diagnose", "Mine: yours"))
+    seen.click(seen.part("diagnose", "Mine: you wrote it"))
     page.get_by_role("button", name="See in list").click()
     assert reading(seen) == ["Mine"]
     row = page.locator(".one[open]")
