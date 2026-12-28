@@ -56,6 +56,7 @@ function choose(plant, part = -1) {
   $("says").replaceChildren(...(one ? wordsOf(plant, one.dataset.parts.split(" ")) : []));
   $("says").hidden = !one || (one.dataset.owner !== "gone" && $("says").children.length < 2 && !$("says").querySelector(".words")); // it's said above
   $("told").scrollTop = 0;
+  tally();
   overflow();
 }
 
@@ -66,7 +67,24 @@ function overflow() {
   if (told.scrollHeight > told.clientHeight + 1) told.tabIndex = 0;
   else told.removeAttribute("tabindex");
   slip.classList.toggle("more", told.scrollTop + told.clientHeight < told.scrollHeight - 1);
+  const marks = changes(), box = told.getBoundingClientRect();
+  const out = marks.some((mark) => !within(mark.getBoundingClientRect(), box));
+  if (out) $("to-change").textContent = marks.length > 1 ? "Next change" : "Show the change";
+  $("to-change").hidden = !out;
 }
+
+// What is marked in the words on show, and whether the start of one can be seen in the box
+const changes = () => [...$("says").querySelectorAll("mark,del")].filter((mark) => mark.checkVisibility());
+const within = (mark, box) => mark.top >= box.top - 1 && mark.top < edge(box);
+const edge = (box) => box.bottom - (slip.classList.contains("more") ? 24 : 0); // where the fade begins
+
+// Go to the next change below what is in view or, past the last, to the first
+$("to-change").addEventListener("click", () => {
+  const told = $("told"), marks = changes(), box = told.getBoundingClientRect();
+  const next = marks.find((mark) => mark.getBoundingClientRect().top >= edge(box)) ?? marks[0];
+  const by = next.getBoundingClientRect().top - box.top - box.height / 3;
+  told.scrollBy({ top: by, behavior: still.matches ? "auto" : "smooth" });
+});
 $("told").addEventListener("scroll", overflow, { passive: true });
 const sized = new ResizeObserver(() => {
   overflow();
@@ -74,12 +92,22 @@ const sized = new ResizeObserver(() => {
 });
 for (const node of [slip, $("told"), $("says")]) sized.observe(node);
 
-// Go to the next part along the plant or, with a kind lit, to the next of that kind in the garden
-function walk(step) {
+// The parts that can be gone through: a plant's or, with a kind lit, all of that kind in the garden
+function stopsNow() {
   const lit = beds.dataset.only;
-  const stops = plants.flatMap(({ parts }, plant) => parts.map((part, i) => ({ plant, i, part })))
+  return plants.flatMap(({ parts }, plant) => parts.map((part, i) => ({ plant, i, part })))
     .filter(({ plant, part }) => (lit ? part.dataset.owner === lit : plant === chosen));
-  const count = stops.length;
+}
+
+// Which of them is chosen, and how many there are
+function tally() {
+  const stops = stopsNow(), nth = stops.findIndex((s) => s.plant === chosen && s.i === at) + 1;
+  $("count").textContent = nth ? `${nth} of ${stops.length}` : `${stops.length} in all`;
+}
+
+// Go to the next of them, or the one before
+function walk(step) {
+  const stops = stopsNow(), count = stops.length;
   if (!count) return;
   let next;
   if (at >= 0) next = (stops.findIndex((s) => s.plant === chosen && s.i === at) + step + count) % count;
@@ -263,8 +291,9 @@ function only(kind) {
   else delete beds.dataset.only;
   for (const b of kinds) b.setAttribute("aria-pressed", String(b.dataset.show === kind));
   const what = kind ? key.querySelector(`[data-show=${kind}] b`).textContent.toLowerCase() : "part";
-  $("up").setAttribute("aria-label", `Next ${what} up`);
-  $("down").setAttribute("aria-label", `Next ${what} down`);
+  $("previous").setAttribute("aria-label", `Previous ${what}`);
+  $("following").setAttribute("aria-label", `Next ${what}`);
+  tally();
 }
 
 // Scroll to the nearest part of a kind, when none is in view to light
@@ -298,6 +327,14 @@ function wear() {
   }
 }
 addEventListener("scroll", wear, { passive: true });
+
+// Once the bar is held at the top it stands on a strip, so that nothing is read through it
+const bar = $("bar");
+function hold() {
+  const { position, top } = getComputedStyle(bar);
+  bar.classList.toggle("held", position === "sticky" && scrollY > 0 && bar.getBoundingClientRect().top <= parseFloat(top) + 0.5);
+}
+addEventListener("scroll", hold, { passive: true });
 addEventListener("resize", () => {
   wear();
   if (chosen >= 0) overflow();
@@ -314,8 +351,8 @@ addEventListener("keydown", (event) => {
   only(null);
 });
 $("back").addEventListener("click", () => choose(-1));
-$("up").addEventListener("click", () => walk(1));
-$("down").addEventListener("click", () => walk(-1));
+$("following").addEventListener("click", () => walk(1));
+$("previous").addEventListener("click", () => walk(-1));
 
 $("find").addEventListener("focusout", (event) => {
   if (event.relatedTarget && !$("find").contains(event.relatedTarget)) $("find").open = false;

@@ -69,6 +69,8 @@ a#to-heap .tag{text-decoration:underline;text-underline-offset:3px;text-decorati
 /* Finding a plant and the switch stay at hand at the top, over whatever is behind them */
 #bar{position:relative;z-index:3;display:flex;justify-content:space-between;align-items:flex-start;gap:6px 10px;height:56px;margin-bottom:6px;padding:6px 20px;pointer-events:none}
 #bar>*{pointer-events:auto}
+#bar.held::before{content:"";position:absolute;z-index:-1;inset:0 0 auto;height:56px;background:var(--slip);border-bottom:1px solid var(--hair);pointer-events:auto}
+main[data-view=list] #bar::before{display:none}
 #find{position:relative}
 #find summary,#views button,.choice button{min-height:44px;padding:0 14px;color:var(--ink);background:var(--slip);border:1px solid var(--edge)}
 #find summary{border-radius:6px}
@@ -106,7 +108,7 @@ main[data-view=list] #bar{position:sticky;top:0;background:var(--slip)}
 .skill[open]>summary{position:sticky;top:var(--bar);z-index:1;background:var(--slip)}
 .skill{scroll-margin-top:var(--bar)}
 .one,.one>summary,.every,.says :is(button,.table){scroll-margin-top:calc(var(--bar) + 5rem)}
-.every{font:inherit;font-size:1rem;min-height:44px;padding:0;border:0;background:none;color:var(--ink-soft);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.every,.to{font:inherit;font-size:1rem;min-height:44px;padding:0;border:0;background:none;color:var(--ink-soft);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .skill>summary b{display:block;font-size:1.2rem;font-weight:600}
 #list small{color:var(--ink-soft);font-size:1rem}
 .parts{padding:0 0 18px 18px}
@@ -169,8 +171,10 @@ button.kind[aria-pressed=true]{background:var(--press);border-color:var(--ink);b
 #leave button,#walk button{font:inherit;color:var(--ink);background:none;border:1px solid var(--edge);border-radius:6px;min-height:44px;cursor:pointer}
 #leave{display:flex;flex-wrap:wrap;gap:0 22px}
 #leave button{border:0;padding:0;text-decoration:underline;text-underline-offset:3px;color:var(--ink-soft)}
-#walk{display:flex;gap:8px;align-self:end}
+#leave #back{border:1px solid var(--edge);padding:0 14px;text-decoration:none;color:var(--ink)}
+#walk{display:flex;gap:4px;align-items:center;align-self:end}
 #walk button{width:48px;height:48px;font-size:1.4rem;line-height:1}
+#count{min-width:4.6rem;text-align:center;font-variant-numeric:tabular-nums}
 
 #heap{background:#4a3a28;color:var(--tag);padding:32px 20px 26px;display:grid;gap:14px;--focus:#cdb9ee;--gap:#4a3a28}
 #heap .bin{display:block;width:min(100%,380px);margin:auto}
@@ -195,6 +199,9 @@ button.kind[aria-pressed=true]{background:var(--press);border-color:var(--ink);b
 
 @media(max-width:640px){
 #slip{padding:9px 10px 12px}
+#slip.telling{grid-template-rows:minmax(0,1fr) auto auto}
+#leave,#walk{grid-column:1/-1}
+#walk{justify-self:end}
 #told,#leave{margin-left:10px}
 #key{grid-template-columns:repeat(4,1fr);gap:6px}
 .kind{flex-direction:column;gap:3px;padding:6px 1px 7px;text-align:center;font-size:.95rem;letter-spacing:-.03em}
@@ -248,6 +255,7 @@ header #title+p{margin-top:4px;max-width:none}
 #to-heap .tag{max-width:none}
 #bar{order:-1;height:0;margin:0;padding-top:0;padding-right:calc(5vw + 176px);justify-content:flex-end;top:-6px}
 #bar>*{margin:14px 0 0}
+#bar.held::before{height:62px}
 #find>div{left:auto;right:0}
 main[data-view=list]{--bar:0px}
 main[data-view=list] #bar{background:none;top:-6px}

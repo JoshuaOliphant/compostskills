@@ -23,7 +23,9 @@ down to the word. Bold, italics, code and tables look like what they are, with e
 there.
 
 - **Go through one kind of part.** Press Flower, Leaf, Fruit or Cut stem in the key, pick one, and
-  the up and down arrows take you to the next of that kind anywhere in the garden.
+  the arrows beside "3 of 13" take you through all of that kind in the garden.
+- **Next change** takes you to a change that is farther down in a long part. In the list, a button does
+  the same, for a match of your search too.
 - **Search the list.** Type in **Search every part** to see only the parts that hold those words.
 - **More of the garden on the first screen.** The plants start higher, several beds share a row where
   they fit, and Find a plant and the Garden and List switch stay in reach as you scroll.

@@ -88,6 +88,33 @@ function tell(row, plant, n) {
   const words = make("div", "", "says");
   words.append(...wordsOf(plant, [n]));
   row.append(words);
+  const to = make("button", "", "to");
+  to.type = "button";
+  to.hidden = true;
+  to.addEventListener("click", () => {
+    const [, first] = firstIn(row);
+    scrollBy({ top: first.top - innerHeight / 3, behavior: still.matches ? "auto" : "smooth" });
+  });
+  words.prepend(to);
+}
+
+// Where the first match in an open part is or, with no search, the first change
+function firstIn(row) {
+  if (sought) {
+    const [match] = [...row.querySelectorAll(".words")].filter((text) => text.checkVisibility()).flatMap(matchesIn);
+    return ["Go to the first match", match?.getBoundingClientRect()];
+  }
+  const mark = [...row.querySelectorAll("mark,del")].find((one) => one.checkVisibility());
+  return ["Go to the change", mark?.getBoundingClientRect()];
+}
+
+// Offer the way there, when opening the part doesn't show it
+function lead(row) {
+  const to = row.querySelector(".to");
+  if (!to) return;
+  const [name, first] = firstIn(row);
+  to.textContent = name;
+  to.hidden = !first || first.top - row.getBoundingClientRect().top < innerHeight * 0.6;
 }
 
 let first = 0;
@@ -115,13 +142,14 @@ function shows(plant, n) {
   return Boolean(p) && (!kind || p.whose === kind) && (!sought || holds(p));
 }
 
-const counts = Object.keys(WHOSE).map((whose) => [whose, said.flat().filter((p) => p.whose === whose).length]);
+const every = said.flat();
+const count = (whose) => every.filter((p) => p.whose === whose && (!sought || holds(p))).length;
 const sorts = make("div", "", "choice");
 sorts.setAttribute("role", "group");
 sorts.setAttribute("aria-label", "Which parts to list");
-const sortings = [["", "All parts"], ...counts.filter(([, n]) => n).map(([w, n]) => [w, `${WHOSE[w]} (${n})`])]
-  .map(([whose, name]) => {
-    const button = make("button", name);
+const sortings = ["", ...Object.keys(WHOSE).filter(count)]
+  .map((whose) => {
+    const button = make("button", "All parts");
     button.type = "button";
     button.dataset.whose = whose;
     button.addEventListener("click", () => narrow(whose, field.value));
@@ -162,7 +190,10 @@ function narrow(whose, words) {
   sought = words ? new RegExp(words.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&").replace(/\s+/g, "\\s+"), "giu") : null;
   if (!words && was.sought) field.value = "";
 
-  for (const b of sortings) b.setAttribute("aria-pressed", String(b.dataset.whose === kind));
+  for (const b of sortings) {
+    b.setAttribute("aria-pressed", String(b.dataset.whose === kind));
+    if (b.dataset.whose) b.textContent = `${WHOSE[b.dataset.whose]} (${count(b.dataset.whose)})`;
+  }
   const some = Boolean(kind || sought);
   list.classList.toggle("some", some);
   let parts = 0, skills = 0;
@@ -202,27 +233,32 @@ function underline() {
   if (!globalThis.CSS?.highlights) return;
   const ranges = [];
   for (const text of sought ? list.querySelectorAll(".one[open]:not([hidden]) :is(.words, summary > span)") : []) {
-    if (text.closest("[hidden]")) continue;
-    const nodes = [], walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
-    for (let at = 0; walker.nextNode(); at += walker.currentNode.length) nodes.push([at, walker.currentNode]);
-    let i = 0;
-    const place = (at) => {
-      while (nodes[i + 1]?.[0] < at) i++;
-      return [nodes[i][1], at - nodes[i][0]];
-    };
-    for (const match of text.textContent.matchAll(sought)) {
-      const range = new Range();
-      range.setStart(...place(match.index));
-      range.setEnd(...place(match.index + match[0].length));
-      ranges.push(range);
-    }
+    if (!text.closest("[hidden]")) ranges.push(...matchesIn(text));
   }
   CSS.highlights.set("found", new Highlight(...ranges));
+}
+function matchesIn(text) {
+  const nodes = [], walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+  for (let at = 0; walker.nextNode(); at += walker.currentNode.length) nodes.push([at, walker.currentNode]);
+  let i = 0;
+  const place = (at) => {
+    while (nodes[i + 1]?.[0] < at) i++;
+    return [nodes[i][1], at - nodes[i][0]];
+  };
+  return [...text.textContent.matchAll(sought)].map((match) => {
+    const range = new Range();
+    range.setStart(...place(match.index));
+    range.setEnd(...place(match.index + match[0].length));
+    return range;
+  });
 }
 let due = 0; // many rows can open at once
 function underlineSoon() {
   cancelAnimationFrame(due);
-  due = requestAnimationFrame(underline);
+  due = requestAnimationFrame(() => {
+    underline();
+    list.querySelectorAll(".one[open]").forEach(lead);
+  });
 }
 list.addEventListener("toggle", underlineSoon, true);
 
