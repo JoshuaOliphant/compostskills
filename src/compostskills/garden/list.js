@@ -93,7 +93,11 @@ function tell(row, plant, n) {
   to.hidden = true;
   to.addEventListener("click", () => {
     const [, first] = firstIn(row);
-    scrollBy({ top: first.top - innerHeight / 3, behavior: still.matches ? "auto" : "smooth" });
+    aside(first);
+    scrollBy({ top: first.getBoundingClientRect().top - innerHeight / 3, behavior: still.matches ? "auto" : "smooth" });
+  });
+  words.addEventListener("click", (event) => {
+    if (event.target.closest(".choice")) lead(row);
   });
   words.prepend(to);
 }
@@ -102,19 +106,20 @@ function tell(row, plant, n) {
 function firstIn(row) {
   if (sought) {
     const [match] = [...row.querySelectorAll(".words")].filter((text) => text.checkVisibility()).flatMap(matchesIn);
-    return ["Go to the first match", match?.getBoundingClientRect()];
+    return ["Go to the first match", match];
   }
   const mark = [...row.querySelectorAll("mark,del")].find((one) => one.checkVisibility());
-  return ["Go to the change", mark?.getBoundingClientRect()];
+  return ["Go to the change", mark];
 }
 
-// Offer the way there, when opening the part doesn't show it
+// Offer the way there, unless it can be seen now or stands right under the part's name
 function lead(row) {
   const to = row.querySelector(".to");
   if (!to) return;
   const [name, first] = firstIn(row);
   to.textContent = name;
-  to.hidden = !first || first.top - row.getBoundingClientRect().top < innerHeight * 0.6;
+  const near = row.getBoundingClientRect().top + 100;
+  to.hidden = !first || !wayTo(first, { top: 0, bottom: Math.max(innerHeight, near) });
 }
 
 let first = 0;
@@ -225,6 +230,7 @@ function narrow(whose, words) {
   found.textContent = !sought ? ""
     : parts ? `${many(parts, "part")} in ${many(skills, "skill")} ${parts === 1 ? "holds" : "hold"} “${words}”.`
       : `${among} holds “${words}”.`;
+  for (const row of list.querySelectorAll(".one[open]")) opened.add(row);
   underlineSoon();
 }
 
@@ -253,14 +259,19 @@ function matchesIn(text) {
   });
 }
 let due = 0; // many rows can open at once
+const opened = new Set();
 function underlineSoon() {
   cancelAnimationFrame(due);
   due = requestAnimationFrame(() => {
     underline();
-    list.querySelectorAll(".one[open]").forEach(lead);
+    opened.forEach(lead);
+    opened.clear();
   });
 }
-list.addEventListener("toggle", underlineSoon, true);
+list.addEventListener("toggle", ({ target }) => {
+  if (target.open) for (const row of [target, ...target.querySelectorAll(".one[open]")]) opened.add(row);
+  underlineSoon();
+}, true);
 
 // Going from one view to the other keeps what the person was looking at
 

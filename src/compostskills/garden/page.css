@@ -201,6 +201,7 @@ button.kind[aria-pressed=true]{background:var(--press);border-color:var(--ink);b
 #slip{padding:9px 10px 12px}
 #slip.telling{grid-template-rows:minmax(0,1fr) auto auto}
 #leave,#walk{grid-column:1/-1}
+#leave{padding-top:6px}
 #walk{justify-self:end}
 #told,#leave{margin-left:10px}
 #key{grid-template-columns:repeat(4,1fr);gap:6px}
@@ -239,6 +240,9 @@ header,#beds,#bar,#slip,#heap,#read,#next,#list{padding-left:5vw;padding-right:5
 #about{position:sticky;top:0;align-self:start}
 #says>:first-child{margin-top:0}
 #read ul{grid-template-columns:repeat(4,1fr)}
+}
+@media(max-width:640px) and (max-height:599px){
+#slip.telling{height:60vh;height:60svh}
 }
 @media(max-height:499px){
 #slip.telling{height:60vh;height:60svh}

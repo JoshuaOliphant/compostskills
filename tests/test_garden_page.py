@@ -1471,7 +1471,8 @@ def test_a_change_out_of_view_is_one_press_away(visit: Open, size: dict) -> None
     seen = visit([Bed("a", "b", "tomato", [planted("a", beds)])], size, reduced_motion="reduce")
     page = seen.page
     seen.click('.part[data-what="Long"]')
-    on = page.get_by_role("button", name="Next change")
+    on = page.locator("#to-change")
+    assert on.inner_text() == "Change below"
     for words in ("Mine in the middle", "Mine at the end", "Mine in the middle"):
         assert not _in_box(page, words)
         there = page.evaluate("scrollY")
@@ -1479,7 +1480,9 @@ def test_a_change_out_of_view_is_one_press_away(visit: Open, size: dict) -> None
         assert _in_box(page, words) and page.evaluate("scrollY") == there
     page.get_by_role("button", name="As it came").click()
     assert not _in_box(page, "The old end")
-    page.locator("#to-change", has_text="Show the change").evaluate("e => e.click()")
+    on.focus()
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => document.activeElement.id == 'told'")
     assert _in_box(page, "The old end")
     page.keyboard.press("Escape")
     seen.click('.part[data-what="Short"]')
@@ -1492,7 +1495,7 @@ def test_the_list_leads_to_what_is_far_down_in_a_part(visit: Open, size: dict) -
     long = replace(
         part("Long", "changed"),
         text=filler + "Mine. " + filler + "Lichen.",
-        before=filler * 2 + "Lichen.",
+        before=filler * 2 + "Old. Lichen.",
     )
     seen = visit([Bed("a", "b", "tomato", [planted("a", [long])])], size, reduced_motion="reduce")
     page = seen.page
@@ -1500,16 +1503,63 @@ def test_the_list_leads_to_what_is_far_down_in_a_part(visit: Open, size: dict) -
     page.locator(".skill > summary").click()
     page.locator(".one > summary").click()
 
-    page.get_by_role("button", name="Go to the change").click()
-    mark = page.locator("#list mark").bounding_box()
-    assert mark and 0 < mark["y"] < size["height"]
+    def led(kind: str) -> bool:
+        page.get_by_role("button", name="Go to the change").click()
+        mark = page.locator(f"#list {kind}").bounding_box()
+        return bool(mark and 0 < mark["y"] < size["height"])
+
+    assert led("mark")
+    page.get_by_role("button", name="As it came").click()
+    assert led("del")
+    page.get_by_role("button", name="Your version").click()
     page.get_by_label("Search every part").fill("lichen")
     top = "[...CSS.highlights.get('found')][0].getBoundingClientRect().top"
-    to = page.get_by_role("button", name="Go to the first match")
-    to.wait_for()
+    page.get_by_role("button", name="Go to the first match").wait_for()
+    page.evaluate("scrollTo(0, 0)")
     assert page.evaluate(top) > size["height"]
-    to.click()
+    page.get_by_role("button", name="Go to the first match").click()
     assert 0 < page.evaluate(top) < size["height"]
+
+
+@BOTH
+def test_a_part_opened_near_the_bottom_leads_to_its_change(visit: Open, size: dict) -> None:
+    first = [part(f"Part {n}") for n in range(9)]
+    text = "".join(f"Line {n} of the steps.\n\n" for n in range(4))
+    last = [
+        replace(part("Low", "changed"), text=text + "Mine.", before=text),
+        part("After"),
+    ]
+    seen = visit([Bed("a", "b", "tomato", [planted("a", first + last)])], size)
+    page = seen.page
+    switch(seen, "List")
+    page.locator(".skill > summary").click()
+    row = page.locator(".one > summary", has_text="Low")
+    row.evaluate("e => scrollBy(0, e.getBoundingClientRect().top - innerHeight + 130)")
+    box = row.bounding_box()
+    assert box
+    page.mouse.click(box["x"] + 20, box["y"] + 20)
+    to = page.get_by_role("button", name="Go to the change")
+    to.wait_for()
+    page.get_by_role("button", name="As it came").click()
+    to.wait_for(state="hidden")
+    assert seen.says("#list .says")[0] == "You took no words out." and seen.wrong == []
+
+
+@BOTH
+def test_changes_along_a_wide_table_are_led_to(visit: Open, size: dict) -> None:
+    row = "| " + " | ".join(f"a long cell {n}" for n in range(30)) + " |"
+    table = f"{row}\n|{'---|' * 30}\n{row}"
+    text = table.replace("cell 0", "mine", 1).replace("cell 29", "yours", 1)
+    edited = replace(part("Table", "changed"), text=text, before=table)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [edited])])], size, reduced_motion="reduce")
+    seen.click(".part")
+    page, box = seen.page, seen.page.locator("#says .table:visible").bounding_box()
+    assert box
+    for way, word in (("right", "yours"), ("left", "mine"), ("right", "yours")):
+        page.get_by_role("button", name=f"Change to the {way}").evaluate("e => e.click()")
+        mark = page.locator("#says mark", has_text=word).bounding_box()
+        assert mark and box["x"] <= mark["x"] < box["x"] + box["width"]
+    assert seen.wrong == []
 
 
 STYLED = """# A **title**

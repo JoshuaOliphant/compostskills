@@ -108,7 +108,7 @@ a skill, and flowers and fruit are yours.<span class="in-awake"> Pick any part t
 <button type="button" id="back">Close</button>
 <button type="button" id="again" hidden>Back to the heap</button>
 <button type="button" id="to-list">See in list</button>
-<button type="button" id="to-change" hidden>Next change</button>
+<button type="button" id="to-change" hidden>Change below</button>
 </div>
 <div id="walk" role="group" aria-label="From part to part" hidden>
 <button type="button" id="previous" aria-label="Previous part">&lsaquo;</button>

@@ -66,25 +66,45 @@ function overflow() {
   const told = $("told");
   if (told.scrollHeight > told.clientHeight + 1) told.tabIndex = 0;
   else told.removeAttribute("tabindex");
-  slip.classList.toggle("more", told.scrollTop + told.clientHeight < told.scrollHeight - 1);
-  const marks = changes(), box = told.getBoundingClientRect();
-  const out = marks.some((mark) => !within(mark.getBoundingClientRect(), box));
-  if (out) $("to-change").textContent = marks.length > 1 ? "Next change" : "Show the change";
-  $("to-change").hidden = !out;
+  slip.classList.toggle("more", goesOn());
+  const to = nextChange();
+  if (to) $("to-change").textContent = `Change ${to.way}`;
+  else if (document.activeElement === $("to-change")) told.focus({ preventScroll: true });
+  $("to-change").hidden = !to;
+}
+const goesOn = () => $("told").scrollTop + $("told").clientHeight < $("told").scrollHeight - 1;
+
+// Which way some words are from a view, or "" when their start can be read there: a wide table shows
+// only some of its columns
+const tableOf = (words) => (words.startContainer?.parentElement ?? words).closest(".table");
+function wayTo(words, { top, bottom }) {
+  const start = words.getBoundingClientRect(), table = tableOf(words)?.getBoundingClientRect();
+  if (start.top >= bottom) return "below";
+  if (start.top < top - 1) return "above";
+  if (table && start.left >= table.right) return "to the right";
+  return table && start.left < table.left - 1 ? "to the left" : "";
+}
+function aside(words) {
+  const table = tableOf(words);
+  if (table) table.scrollLeft += words.getBoundingClientRect().left - table.getBoundingClientRect().left - table.clientWidth / 3;
 }
 
-// What is marked in the words on show, and whether the start of one can be seen in the box
-const changes = () => [...$("says").querySelectorAll("mark,del")].filter((mark) => mark.checkVisibility());
-const within = (mark, box) => mark.top >= box.top - 1 && mark.top < edge(box);
-const edge = (box) => box.bottom - (slip.classList.contains("more") ? 24 : 0); // where the fade begins
-
-// Go to the next change below what is in view or, past the last, to the first
+// The change to go to: the next after those in view or, past the last, the first
+function nextChange() {
+  const { top, bottom } = $("told").getBoundingClientRect();
+  const view = { top, bottom: bottom - (goesOn() ? 24 : 0) }; // less what is faded
+  const marks = [...$("says").querySelectorAll("mark,del")].filter((mark) => mark.checkVisibility())
+    .map((mark) => ({ mark, way: wayTo(mark, view) }));
+  const last = marks.findLastIndex(({ way }) => !way);
+  const after = marks.slice(last + 1).find(({ way }) => last >= 0 || way === "below");
+  return after ?? marks.find(({ way }) => way);
+}
 $("to-change").addEventListener("click", () => {
-  const told = $("told"), marks = changes(), box = told.getBoundingClientRect();
-  const next = marks.find((mark) => mark.getBoundingClientRect().top >= edge(box)) ?? marks[0];
-  const by = next.getBoundingClientRect().top - box.top - box.height / 3;
-  told.scrollBy({ top: by, behavior: still.matches ? "auto" : "smooth" });
+  const { mark } = nextChange(), told = $("told"), box = told.getBoundingClientRect();
+  aside(mark);
+  told.scrollBy({ top: mark.getBoundingClientRect().top - box.top - box.height / 3, behavior: still.matches ? "auto" : "smooth" });
 });
+$("says").addEventListener("scroll", overflow, { passive: true, capture: true }); // a table's own
 $("told").addEventListener("scroll", overflow, { passive: true });
 const sized = new ResizeObserver(() => {
   overflow();
@@ -146,9 +166,10 @@ function go(plant, part) {
 }
 
 function quietly(act) {
-  $("about").setAttribute("aria-live", "off");
+  const spoken = [$("about"), $("count")];
+  for (const node of spoken) node.setAttribute("aria-live", "off");
   act();
-  requestAnimationFrame(() => $("about").setAttribute("aria-live", "polite"));
+  requestAnimationFrame(() => spoken.forEach((node) => node.setAttribute("aria-live", "polite")));
 }
 
 // The part nearest a point on the screen, no farther than a finger is wide
@@ -337,6 +358,7 @@ function hold() {
 addEventListener("scroll", hold, { passive: true });
 addEventListener("resize", () => {
   wear();
+  hold();
   if (chosen >= 0) overflow();
 });
 
@@ -412,6 +434,7 @@ if (location.protocol === "file:") {
 
 document.documentElement.classList.add("awake");
 $("about").setAttribute("aria-live", "polite");
+$("count").setAttribute("aria-live", "polite");
 key.setAttribute("role", "group");
 key.setAttribute("aria-label", "What each mark means. Press one to light only those.");
 beds.setAttribute("role", "group");
