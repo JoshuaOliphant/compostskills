@@ -76,7 +76,7 @@ def _why(said: str) -> str:
 @contextmanager
 def fresh_copy(env: Mapping[str, str], project: Path, version: str) -> Iterator[Path]:
     """A new folder holding the project's files at `version`, removed when the block ends."""
-    folder = Path(tempfile.mkdtemp(prefix="compostskills-fit-"))
+    folder = Path(tempfile.mkdtemp(prefix="compostskills-fit-")).resolve()
     try:
         archive = _git(env, project, "archive", "--format=tar", version)
         if archive.returncode != 0:
