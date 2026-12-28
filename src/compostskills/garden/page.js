@@ -17,6 +17,7 @@ const vegetableOf = (node) => node.closest(".bed").dataset.vegetable;
 
 let chosen = -1; // a plant
 let at = -1; // one of its parts
+let tall = 0; // how high the slip is while it tells of a part
 
 function choose(plant, part = -1) {
   beds.querySelectorAll(".is").forEach((node) => node.classList.remove("is", "lit"));
@@ -31,12 +32,16 @@ function choose(plant, part = -1) {
   $("again").hidden = true;
   key.hidden = Boolean(now);
   if (!now) {
+    slip.classList.remove("telling");
     if (last && held) last.svg.focus({ preventScroll: true });
     return;
   }
   now.node.classList.add("is");
   for (const p of plants) p.svg.tabIndex = p === now ? 0 : -1;
+  slip.classList.add("telling");
+  tall = slip.offsetHeight;
   const one = now.parts[part];
+  slip.classList.toggle("telling", Boolean(one));
   $("whose").hidden = !one;
   if (one) {
     now.node.classList.add("lit");
@@ -54,12 +59,20 @@ function choose(plant, part = -1) {
   overflow();
 }
 
-// What the slip says can be longer than its box: then the keyboard can reach it, to scroll it
+// What the slip says can be longer than its box: then the keyboard can reach it, to scroll it, and
+// its lower edge fades until its end is reached
 function overflow() {
   const told = $("told");
   if (told.scrollHeight > told.clientHeight + 1) told.tabIndex = 0;
   else told.removeAttribute("tabindex");
+  slip.classList.toggle("more", told.scrollTop + told.clientHeight < told.scrollHeight - 1);
 }
+$("told").addEventListener("scroll", overflow, { passive: true });
+const sized = new ResizeObserver(() => {
+  overflow();
+  document.documentElement.style.scrollPaddingBottom = `${slip.offsetHeight}px`; // what has focus stays above it
+});
+for (const node of [slip, $("told"), $("says")]) sized.observe(node);
 
 function walk(step) {
   const count = plants[chosen].parts.length;
@@ -72,16 +85,17 @@ function walk(step) {
 const ceiling = () => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
 
 // Bring what is chosen into view above the slip: the plant's foot and name with as much of it as
-// fits, or as much of that as leaves the chosen part in view
+// fits, or else the chosen part in the middle, so that the next ones are in view too
 function bring() {
   const { node, parts } = plants[chosen];
   const box = node.getBoundingClientRect();
-  const top = ceiling(), room = innerHeight - slip.offsetHeight;
+  const top = ceiling(), fits = box.height < innerHeight - tall - top - 8;
+  const room = innerHeight - (fits ? tall : slip.offsetHeight); // reading its parts will move nothing
   const seen = (r) => r.top >= top + 4 && r.bottom <= room - 4;
   const part = parts[at]?.getBoundingClientRect();
-  if (part ? seen(part) : seen(box)) return;
+  if (seen(fits || !part ? box : part)) return;
   let by = box.height < room - top - 8 ? (box.top + box.bottom - room - top) / 2 : box.bottom - room + 12;
-  if (part && part.top - by < top + 12) by = part.top - top - 12;
+  if (part && part.top - by < top + 12) by = (part.top + part.bottom - room - top) / 2;
   scrollBy({ top: by, behavior: still.matches ? "auto" : "smooth" });
 }
 
@@ -145,20 +159,49 @@ function nearest(x, y) {
   return best;
 }
 
+// What a press on `target` at a point chooses: a plant by its name, or a part
+function meant(target, x, y) {
+  const plant = numberOf(target.closest(".plant"));
+  if (target.closest(".tag")) return [plant];
+  const part = target.closest(".part");
+  return part ? [plant, plants[plant].parts.indexOf(part)] : nearest(x, y) ?? [-1];
+}
+
 beds.addEventListener("click", (event) => {
-  const node = event.target.closest(".plant");
-  if (node && (event.detail === 0 || event.target.closest(".tag"))) {
-    choose(numberOf(node)); // its name, or a screen reader pressing the plant itself
-  } else {
-    const part = event.target.closest(".part");
-    const plant = numberOf(node);
-    if (part) choose(plant, plants[plant].parts.indexOf(part));
-    else choose(...(nearest(event.clientX, event.clientY) ?? [-1]));
-  }
+  const read = event.detail === 0; // a screen reader pressing the plant itself
+  choose(...(read ? [numberOf(event.target.closest(".plant"))] : meant(event.target, event.clientX, event.clientY)));
   if (chosen < 0) return;
   plants[chosen].svg.focus({ preventScroll: true }); // so the arrow keys go on from here
   bring();
 });
+
+// A mouse resting on the garden is shown the part that a click would choose, with a rim around it
+
+let mouse = null;
+let rim = null;
+function point() {
+  const target = mouse && document.elementFromPoint(...mouse);
+  const [plant, i] = target?.closest("#beds") ? meant(target, ...mouse) : [-1];
+  const part = plants[plant]?.parts[i];
+  if (rim?.nextSibling === (part ?? null) && part) return;
+  rim?.remove();
+  rim = null;
+  if (!part) return;
+  rim = part.cloneNode(true);
+  rim.querySelector("title").remove();
+  for (const { name } of [...rim.attributes]) if (name !== "transform") rim.removeAttribute(name);
+  rim.classList.add("rim");
+  part.before(rim);
+}
+document.addEventListener("pointermove", (event) => {
+  mouse = event.pointerType === "mouse" ? [event.clientX, event.clientY] : null;
+  point();
+});
+document.documentElement.addEventListener("pointerleave", () => {
+  mouse = null;
+  point();
+});
+addEventListener("scroll", point, { passive: true });
 
 document.addEventListener("click", (event) => {
   if (!event.target.closest("#find")) $("find").open = false;
@@ -248,6 +291,11 @@ addEventListener("resize", () => {
 
 addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || beds.hidden) return;
+  if ($("find").open) {
+    $("find").open = false;
+    $("find").firstElementChild.focus();
+    return;
+  }
   choose(-1);
   only(null);
 });
@@ -255,6 +303,9 @@ $("back").addEventListener("click", () => choose(-1));
 $("up").addEventListener("click", () => walk(1));
 $("down").addEventListener("click", () => walk(-1));
 
+$("find").addEventListener("focusout", (event) => {
+  if (event.relatedTarget && !$("find").contains(event.relatedTarget)) $("find").open = false;
+});
 const plantOf = (link) => +link.hash.slice("#plant-".length);
 for (const link of document.querySelectorAll("#find a")) {
   link.addEventListener("click", (event) => {

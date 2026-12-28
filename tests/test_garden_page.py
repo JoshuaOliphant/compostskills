@@ -138,7 +138,7 @@ class Visit:
     def faded(self, what: str) -> bool:
         """Whether something ends up faded, once it stops changing."""
         node = self.page.locator(what).first
-        node.evaluate("e => Promise.all(e.getAnimations({subtree: true}).map(a => a.finished))")
+        node.evaluate("() => Promise.allSettled(document.getAnimations().map(a => a.finished))")
         shown = node.evaluate(
             """e => { let all = 1; for (; e.id != "beds"; e = e.parentElement)
                 all *= +getComputedStyle(e).opacity; return all; }"""
@@ -578,6 +578,8 @@ def test_a_finger_near_a_part_is_enough(visit: Open) -> None:
     out = 1 if x > 195 else -1
     seen.page.touchscreen.tap(x + out * 22, y)
     assert seen.slip()[0] == "One"
+    seen.page.keyboard.press("Escape")
+    seen.page.evaluate("scrollTo(0, 0)")
     seen.page.touchscreen.tap(x + out * 28, y)
     assert seen.slip() == KEY
 
@@ -849,15 +851,174 @@ def test_up_and_down_go_along_the_parts(visit: Open) -> None:
     assert seen.slip() == KEY and focused(seen) == "diagnose"
 
 
-def test_the_page_stays_put_while_what_is_chosen_is_in_view(visit: Open) -> None:
-    seen = visit(grown(3, 3, 3), {"width": 1280, "height": 900}, reduced_motion="reduce")
-    seen.page.evaluate("scrollTo(0, 60)")
-    seen.page.locator(f"{seen.plant('diagnose')} .tag").click()
-    assert focused(seen) == "diagnose"  # a click brings the arrow keys along
-    for _ in range(9):
-        seen.page.keyboard.press("ArrowUp")
-    seen.page.wait_for_timeout(200)
-    assert seen.slip()[0] == "b.md" and seen.page.evaluate("scrollY") == 60
+@pytest.mark.parametrize("size", [PHONE, {"width": 1280, "height": 800}], ids=["phone", "laptop"])
+def test_walking_a_plant_moves_nothing(visit: Open, size: dict) -> None:
+    beds = [_bed("a", 8, 3), _bed("b", 9), _bed("c", 21)]
+    beds[0].plants[0].parts[2] = replace(part("Long"), text="A line.\n\n" * 90)
+    seen = visit(beds, size, reduced_motion="reduce")
+
+    def walk(plant: str, steps: int) -> list[tuple[float, float]]:
+        seen.page.locator(f"{seen.plant(plant)} .tag").click()
+        assert focused(seen) == plant  # a click brings the arrow keys along
+        met = []
+        for _ in range(steps):
+            seen.page.keyboard.press("ArrowUp")
+            slip = seen.page.locator("#slip").bounding_box()
+            box = seen.page.locator(".part.is").bounding_box()
+            assert slip and box and box["y"] >= 52 and box["y"] + box["height"] <= slip["y"]
+            met.append((slip["height"], seen.page.evaluate("scrollY")))
+        return met
+
+    assert len(set(walk("a-0", 8))) == 1
+    tall = walk("c-0", 21)
+    assert len({high for high, _ in tall}) == 1
+    assert 1 < len({y for _, y in tall}) < 8
+
+
+def test_text_that_goes_on_fades(visit: Open) -> None:
+    long = replace(part("Long"), text="A line.\n\n" * 90)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [part("Short"), long])])])
+    fades = "() => getComputedStyle(document.getElementById('slip'), '::after').content != 'none'"
+    seen.find("a")
+    seen.page.keyboard.press("ArrowUp")
+    assert not seen.page.evaluate(fades)
+    seen.page.keyboard.press("ArrowUp")
+    assert seen.page.evaluate(fades)
+    seen.page.locator("#told").evaluate("e => e.scrollTop = e.scrollHeight")
+    seen.page.wait_for_function(f"() => !({fades})()")
+
+
+def test_a_mouse_is_shown_what_a_click_would_choose(visit: Open) -> None:
+    seen = visit(grown(2), reduced_motion="reduce")
+    page, wanted = seen.page, seen.part("diagnose", "Mine: you wrote it")
+    rims = page.locator(".rim")
+    x, y = seen.on(wanted)
+    page.mouse.move(x, y)
+    assert rims.count() == 1
+    assert rims.evaluate("e => e.nextSibling.dataset.what") == "Mine"
+    stroke = "e => getComputedStyle(e.querySelector('path')).stroke"
+    assert rims.evaluate(stroke) == "rgb(29, 38, 29)"
+    box = page.locator(wanted).bounding_box()
+    assert box
+    page.mouse.move(box["x"] + box["width"] + 8, box["y"] + box["height"] / 2)
+    named = rims.evaluate("e => e.nextSibling.dataset.what")
+    page.mouse.down()
+    page.mouse.up()
+    assert seen.slip()[0] == named
+    page.mouse.move(5, 5)
+    assert rims.count() == 0
+    page.locator(f"{seen.plant('diagnose')} .tag").hover()
+    assert rims.count() == 0
+    seen.click(wanted)
+    page.mouse.wheel(0, 300)
+    page.wait_for_function("() => !document.querySelector('.rim + [data-what=Mine]')")
+
+    finger = visit(grown(2), PHONE, has_touch=True, is_mobile=True)
+    finger.page.touchscreen.tap(*finger.on(wanted))
+    assert finger.slip()[0] == "Mine" and finger.page.locator(".rim").count() == 0
+
+
+HIDDEN = """() => {
+    const e = document.activeElement;
+    if (e === document.body) return null;
+    const box = e.getBoundingClientRect(), name = e.id || e.textContent.slice(0, 30) || e.className;
+    for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) {
+        const x = box.left + box.width * i / 10, y = box.top + box.height * j / 10;
+        const top = document.elementFromPoint(x, y);
+        const drawn = e.tagName == "svg" && top?.closest("#beds");
+        if (top && (e.contains(top) || drawn)) return [name, true];
+    }
+    return [name, false];
+}"""
+
+
+@pytest.mark.parametrize("size", [PHONE, {"width": 1280, "height": 800}], ids=["phone", "laptop"])
+@pytest.mark.parametrize("state", ["finding", "picked", "list"])
+def test_what_has_focus_is_never_hidden(visit: Open, state: str, size: dict) -> None:
+    table = "a | b\n- | -\nc | d\n\n"
+    edited = replace(part("Table", "changed"), text=table * 9, before="Old.\n\n" + table * 9)
+    left = [part(f"Old {i}", "gone") for i in range(12)]
+    beds = [Bed("a", "b", "tomato", [planted("a", [part("One"), edited, *left])]), *grown(4)]
+    seen = visit(beds, size, reduced_motion="reduce")
+    page = seen.page
+    page.locator("#heap details").evaluate("e => e.open = true")
+    if state == "finding":
+        page.locator("#find summary").click()
+    elif state == "picked":
+        seen.click('.part[data-what="Table"]')
+    else:
+        page.get_by_role("button", name="List", exact=True).click()
+        page.locator(".skill summary").first.click()
+        page.get_by_role("button", name="Open every part").click()
+    page.evaluate("() => { document.activeElement.blur(); scrollTo(0, 0); }")
+    for key in ("Tab", "Shift+Tab"):
+        met = 0
+        for _ in range(150):
+            page.keyboard.press(key)
+            found = page.evaluate(HIDDEN)
+            if found is None:
+                break
+            assert found[1], (key, found)
+            met += 1
+        assert met > 15
+
+
+@pytest.mark.parametrize("vegetable", VEGETABLES)
+def test_the_focus_ring_is_whole(visit: Open, vegetable) -> None:
+    sizes = [21, 3, 3, 3, 3]
+    plants = [planted(f"p{n}", [part(f"P {k}") for k in range(s)]) for n, s in enumerate(sizes)]
+    seen = visit([Bed("a", "b", vegetable, plants)], {"width": 640, "height": 1000})
+    ring = seen.page.locator(".plant svg").first
+    seen.page.locator("#views button").last.focus()
+    seen.page.keyboard.press("Tab")
+    style = ring.evaluate(
+        """e => { const s = getComputedStyle(e);
+            return [s.outlineWidth, s.outlineOffset, s.boxShadow] }"""
+    )
+    assert style == ["3px", "-3px", "rgb(251, 251, 247) 0px 0px 0px 5px inset"]
+    inside = """e => {
+        const r = e.getBoundingClientRect(), u = e.closest("ul").getBoundingClientRect();
+        return r.left >= u.left && r.right <= u.right && r.top >= u.top && r.bottom <= u.bottom }"""
+    assert ring.evaluate(inside)
+
+
+def test_at_twice_the_size_there_is_room_to_read(visit: Open) -> None:
+    text = "".join(f"Line {i} of what it says.\n\n" for i in range(30))
+    edited = replace(part("Edited", "changed"), text=text, before="Old.\n\n" + text)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [edited])])], {"width": 640, "height": 400})
+    seen.click(".part")
+    page = seen.page
+    told = page.locator("#told")
+    assert told.evaluate("e => e.contains(document.getElementById('what'))")
+    told.evaluate("e => e.scrollTop = 400")
+    room = told.evaluate("e => e.clientHeight / parseFloat(getComputedStyle(e).lineHeight)")
+    assert room >= 4
+    for name in ("Show the key", "Next part up", "Next part down"):
+        box = page.get_by_role("button", name=name).bounding_box()
+        assert box and box["y"] >= 0 and box["y"] + box["height"] <= 400
+
+
+@pytest.mark.parametrize("first", ["picked", "lit"])
+def test_escape_closes_find_a_plant_first(visit: Open, first: str) -> None:
+    seen = visit(grown(2))
+    page = seen.page
+    if first == "picked":
+        seen.click(seen.part("diagnose", "Mine: you wrote it"))
+    else:
+        page.get_by_role("button", name="Fruit, you wrote").click()
+
+    def held() -> bool:
+        if first == "picked":
+            return seen.slip()[0] == "Mine"
+        return page.locator("#beds").get_attribute("data-only") == "yours"
+
+    page.locator("#find summary").click()
+    page.locator("#find a").first.focus()
+    page.keyboard.press("Escape")
+    assert page.locator("#find").get_attribute("open") is None and held()
+    assert page.evaluate("document.activeElement.textContent") == "Find a plant"
+    page.keyboard.press("Escape")
+    assert not held()
 
 
 def test_the_two_buttons_walk_a_plant(visit: Open) -> None:

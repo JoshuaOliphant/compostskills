@@ -1067,6 +1067,16 @@ def test_a_part_renamed_is_told_by_the_name_it_came_with(remixed, grown) -> None
     ]
 
 
+def test_a_long_part_says_it_goes_on(remixed, grown) -> None:
+    lines = "".join(f"line {i}\n\n" for i in range(9000))
+    mine = remixed("# Long\n" + lines + "The end.\n")
+    edit(mine, "The end.\n", "")
+    [data] = re.findall(r'id="words">(.*?)</script>', grown())
+    [part] = [p for p in json.loads(data)[0] if p["what"] == "Long"]
+    assert (part["says"]["cut"], part["before"]["cut"], part["before"]["more"]) == (True,) * 3
+    assert "more" not in part["says"]
+
+
 def test_an_edited_part_is_told_from_the_version_the_remix_follows(
     run: RunCli, upstreams: Path, tmp_path: Path, home: Path, grown
 ) -> None:
