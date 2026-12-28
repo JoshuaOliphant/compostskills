@@ -19,6 +19,9 @@ MOST = 40_000  # characters of one part on the page
 _LAST_LINE = 2_000  # a cut comes at the end of a line when that loses no more than this
 # How often the pieces of two texts may meet before lining them up takes too long
 _TOO_MANY_MEETINGS = 200_000
+# One that meets itself more often than this, like the commas of a long row, only goes with its
+# neighbors
+_COMMON = 2_500
 # A line and what became of it are told apart word by word, unless no more than this of either is
 # in the other: then all of it is marked
 _ALIKE = 0.3
@@ -199,7 +202,9 @@ def _words_compared(was: str, now: str) -> list[list[_Run]]:
     if not b or _too_many(was, now):
         return whole
     only_now = [True] * len(b)
-    for same in SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
+    often = Counter(a)
+    common = {piece for piece, n in Counter(b).items() if n * often[piece] > _COMMON}
+    for same in SequenceMatcher(common.__contains__, a, b, autojunk=False).get_matching_blocks():
         only_now[same.b : same.b + same.size] = [False] * same.size
     if only_now.count(False) <= _ALIKE * min(len(a), len(b)):
         return whole

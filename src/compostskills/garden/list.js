@@ -274,6 +274,10 @@ function toList() {
   (part ?? row).querySelector("summary").focus({ preventScroll: true });
 }
 
+for (const link of document.querySelectorAll("#heap a")) {
+  link.addEventListener("click", () => (read = [plantOf(link), +link.dataset.part]));
+}
+
 function toGarden() {
   wear();
   if (!read) return;

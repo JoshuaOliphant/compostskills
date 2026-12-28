@@ -251,6 +251,7 @@ header #title+p{margin-top:4px;max-width:none}
 #find>div{left:auto;right:0}
 main[data-view=list]{--bar:0px}
 main[data-view=list] #bar{background:none;top:-6px}
+.source{max-width:min(860px,90vw - 340px)}
 #list{padding-top:6px}
 }
 @media(prefers-reduced-motion:no-preference){

@@ -1009,7 +1009,7 @@ HIDDEN = """() => {
 }"""
 
 
-@pytest.mark.parametrize("size", [PHONE, LAPTOP], ids=["phone", "laptop"])
+@BOTH
 @pytest.mark.parametrize("state", ["finding", "picked", "list"])
 def test_what_has_focus_is_never_hidden(visit: Open, state: str, size: dict) -> None:
     table = "a | b\n- | -\nc | d\n\n"
@@ -1759,6 +1759,15 @@ def test_the_button_that_opens_every_part_says_what_it_does(visit: Open) -> None
     page.get_by_role("button", name="Close every part").click()
     page.get_by_role("button", name="Open every part").wait_for()
     assert page.locator(".one[open]").count() == 0
+
+
+@pytest.mark.parametrize("width", [1160, 1280, 1920])
+def test_the_switch_covers_nothing_of_the_list(visit: Open, width: int) -> None:
+    seen = visit(grown(3, 2), {"width": width, "height": 800})
+    switch(seen, "List")
+    views = seen.page.locator("#views").bounding_box()
+    row = seen.page.locator(".source").first.bounding_box()
+    assert views and row and row["x"] + row["width"] < views["x"]
 
 
 @pytest.mark.parametrize("width", [390, 1280, 1920])

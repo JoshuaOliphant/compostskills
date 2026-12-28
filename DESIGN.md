@@ -155,8 +155,9 @@ typeface, the ink and the slip. `src/compostskills/garden/` holds its drawings, 
   (lilac, purple). One to a bed, always in that order.
 - **Bed:** soil and one board to a row, name tags on the board, and a sign above with the source and
   its license. Every plant on a screen is drawn at one scale, and stands in its soil.
-- **Bar:** Find a plant and the Garden and List switch, at the top wherever the page is scrolled to,
-  in a window at least 600 pixels high. They float over the garden with no band behind them.
+- **Bar:** Find a plant and the Garden and List switch, at the top wherever the page is scrolled to.
+  They float over the garden with no band behind them, and scroll away with it in a window under 600
+  pixels high.
 - **Key:** always at the bottom while the garden is in view, drawn as the vegetable in view. The slip
   takes its place while a part is chosen, with the part's own words under its name. It is one height
   for every part, and fades at its lower edge while there is more below.

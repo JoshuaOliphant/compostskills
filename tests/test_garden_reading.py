@@ -225,6 +225,16 @@ def test_a_long_list_with_every_item_edited_is_quick() -> None:
     assert len(block.runs) > 3 and time.monotonic() - began < 3
 
 
+def test_a_long_row_with_every_value_changed_is_quick() -> None:
+    def rows(value: str) -> str:
+        return "".join(", ".join(f"{value}{n}" for n in range(430)) + "\n" for _ in range(12))
+
+    began = time.monotonic()
+    reading("file:a.csv", rows("new"), rows("old"))
+    original("file:a.csv", rows("old"), "file:a.csv", rows("new"))
+    assert time.monotonic() - began < 3
+
+
 _TEXT = st.text(st.sampled_from("ab \n`#-|>\\\t"), max_size=60)
 _LINES = st.lists(st.sampled_from(["", "- a", "- b b", "words of it", "    x", "```"]), max_size=8)
 

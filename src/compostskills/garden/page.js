@@ -336,7 +336,6 @@ for (const link of document.querySelectorAll("#heap a")) {
   link.addEventListener("click", (event) => {
     event.preventDefault();
     go(plantOf(link), +link.dataset.mark);
-    read = [plantOf(link), +link.dataset.part];
     const beside = link.closest("ul").querySelectorAll(
       `[href="${link.getAttribute("href")}"][data-mark="${link.dataset.mark}"]`).length - 1;
     if (beside) {
