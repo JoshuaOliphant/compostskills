@@ -19,7 +19,7 @@ from compostskills.garden.beds import Bed, Planted
 from compostskills.garden.drawing import as_text, num, shown
 from compostskills.garden.heap import heap
 from compostskills.garden.plant import Mark, Plant, alone, grow
-from compostskills.garden.reading import Reading, reading
+from compostskills.garden.reading import Reading, original, reading
 from compostskills.garden.typeface import face, wrapped
 from compostskills.garden.vegetables import VEGETABLES, Vegetable
 from compostskills.garden.words import KEY, depth, listed, named, parts_left_out, told
@@ -323,7 +323,7 @@ def _parts(p: Planted) -> list[dict]:
             if q.whose != "gone":
                 one["words"] = q.words
         if q.before is not None and q.text is not None:
-            one["before"] = _said(reading(q.original or q.key, q.before))
+            one["before"] = _said(original(q.original or q.key, q.before, q.key, q.text))
             if q.original != q.key:
                 one["was"] = shown(named(q.original or "", keys | _above(q.original or ""))[0])
         told.append(one)
@@ -336,8 +336,12 @@ def _above(key: str) -> set[str]:
 
 
 def _said(r: Reading) -> dict:
-    blocks = [[int(block.code), *map(shown, block.runs)] for block in r.blocks]
-    return {"blocks": blocks, "cut": True} if r.cut else {"blocks": blocks}
+    told: dict = {"blocks": [[block.kind, *map(shown, block.runs)] for block in r.blocks]}
+    if r.cut:
+        told["cut"] = True
+    if r.more:
+        told["more"] = True
+    return told
 
 
 # What the page carries

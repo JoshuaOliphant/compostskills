@@ -92,6 +92,10 @@ class Visit:
         """The words marked as the person's own."""
         return self.page.locator(f"{where} mark:visible").all_inner_texts()
 
+    def taken_out(self, where: str = "#says") -> list[str]:
+        """The words marked as ones the person took out."""
+        return self.page.locator(f"{where} del:visible").all_inner_texts()
+
     def plant(self, name: str) -> str:
         return f'.plant[data-name="{name}"]'
 
@@ -938,20 +942,150 @@ def test_an_edited_part_shows_whose_words_are_whose(visit: Open) -> None:
     ours, theirs = (
         seen.page.get_by_role("button", name=n, exact=True) for n in ("Your version", "As it came")
     )
-    assert seen.says() == ["Steps > Reproduce it says this."] and seen.marked() == ["says"]
+    assert seen.says() == [ALSO_OUT, "Steps > Reproduce it says this."]
+    assert seen.marked() == ["says"]
     assert ours.get_attribute("aria-pressed") == "true"
     theirs.click()
     assert seen.says() == ["Steps > Reproduce it said this."] and seen.marked() == []
+    assert seen.taken_out() == ["said"]
     assert [b.get_attribute("aria-pressed") for b in (ours, theirs)] == ["false", "true"]
     ours.click()
     assert seen.marked() == ["says"]
 
 
-def test_an_edit_that_only_took_words_out_says_so(visit: Open) -> None:
-    less = replace(part("Less", "changed"), text="One two.", before="One and two.")
-    seen = visit([Bed("a", "b", "tomato", [planted("a", [less])])])
+ONLY_OUT = "You only took words out. They're marked under “As it came”."
+ALSO_OUT = "You also took words out. They're marked under “As it came”."
+LONG = "A line.\n\n" * 9000
+
+
+@pytest.mark.parametrize(
+    ("before", "text", "note", "added", "gone"),
+    [
+        pytest.param(
+            "One. Two. Three.", "One. Three.", ONLY_OUT, [], ["Two."], id="only-taken-out"
+        ),
+        pytest.param(
+            "One. Two. Three.", "One. Three. Four.", ALSO_OUT, ["Four."], ["Two."], id="both"
+        ),
+        pytest.param("One.", "One. Two.", None, ["Two."], [], id="only-added"),
+        pytest.param(
+            "Keep it dry, out of the wind, away from the cat and in the dark.",
+            "Keep it dry.",
+            ONLY_OUT,
+            [],
+            [", out of the wind, away from the cat and in the dark"],
+            id="nearly-all-taken-out",
+        ),
+        pytest.param(
+            LONG + "The end.",
+            LONG,
+            "You took words out, farther down than this page shows.",
+            [],
+            [],
+            id="past-what-the-page-shows",
+        ),
+        pytest.param(
+            "Out.\n\n" + LONG,
+            LONG,
+            "You took words out. They're marked under “As it came”.",
+            [],
+            ["Out."],
+            id="from-the-start-of-a-long-part",
+        ),
+    ],
+)
+def test_words_taken_out_are_marked_where_they_were(
+    visit: Open, before: str, text: str, note: str | None, added: list[str], gone: list[str]
+) -> None:
+    edited = replace(part("Less", "changed"), text=text, before=before)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [edited])])])
     seen.click(".part")
-    assert seen.says() == ["You only took words out. They're under “As it came”.", "One two."]
+    notes = [said for said in seen.says() if "took words out" in said]
+    assert notes == ([note] if note else [])
+    assert (seen.marked(), seen.taken_out()) == (added, [])
+    seen.page.get_by_role("button", name="As it came").click()
+    assert (seen.marked(), seen.taken_out()) == ([], gone)
+    if gone:
+        line = seen.page.locator("#says del").evaluate(
+            "e => getComputedStyle(e).textDecorationLine"
+        )
+        assert line == "line-through"
+    if before.startswith(LONG):
+        assert seen.says()[-1] == "This is only the start of the original."
+
+
+STYLED = """# A **title**
+
+Some **bold**, *italic*, ***both*** and __more__ words, a snake_case_name, 2 * 3 * 4.
+
+- in `a **b** c` an [address](https://example.com/a_b_c) and \\*no style\\*
+1. ``a ` b`` and *open
+> said by **another**"""
+
+
+@pytest.mark.parametrize("where", ["#says", "#list .says"])
+def test_markup_is_styled_and_every_character_stays(visit: Open, where: str) -> None:
+    styled = replace(part("Styled"), text=STYLED)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [styled])])])
+    seen.click(".part")
+    if where != "#says":
+        seen.page.get_by_role("button", name="List", exact=True).click()
+
+    def looking(look: str) -> list[str]:
+        return seen.page.locator(f"{where} .{look}:not(.faint)").all_text_contents()
+
+    assert seen.page.locator(f"{where} .words").text_content() == STYLED
+    assert looking("bold") == [" A ", "title", "bold", "both", "more", "another"]
+    assert looking("italic") == ["italic", "both"]
+    assert looking("code") == ["a **b** c", "a ` b"]
+    faint = seen.page.locator(f"{where} .faint").all_text_contents()
+    assert "".join(faint) == "#****************____-``[](https://example.com/a_b_c)1.````>****"
+    assert seen.page.locator(f"{where} .words a").count() == 0
+    assert seen.wrong == []
+
+
+@pytest.mark.parametrize("ends", ["| ", ""])
+def test_a_wide_table_scrolls_in_a_box_of_its_own(visit: Open, ends: str) -> None:
+    rows = [" | ".join(f"{word} {i}" * 6 for i in range(9)) for word in ("name", "value")]
+    table = "\n".join(ends + row for row in [rows[0], " | ".join(["---"] * 9), rows[1]])
+    wide = replace(part("Wide"), text=f"Look:\n\n{table}\n")
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [wide])])], PHONE)
+    seen.click(".part")
+    box = seen.page.get_by_role("region", name="Table")
+    assert box.inner_text() == table
+    assert box.evaluate("e => e.scrollWidth > e.clientWidth && e.tabIndex == 0")
+    line = "e => e.clientHeight < 5 * parseFloat(getComputedStyle(e).lineHeight)"
+    assert box.evaluate(line), "a row takes more than one line"
+    box.focus()
+    seen.page.keyboard.press("ArrowRight")
+    seen.page.wait_for_function("() => document.activeElement.scrollLeft > 0")
+    assert seen.page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<img src=x onerror=alert(1)><script>alert(2)</script>\n[go](javascript:alert(3))",
+        "*" * 39_999 + "a",
+        "*a" * 20_000,
+        "**a*b_c`" * 5_000,
+        "[" * 20_000 + "](" * 10_000,
+        "`" + " ``" * 13_000,
+        "* " * 19_999 + "a",
+    ],
+    ids=["tags", "asterisks", "pairs", "unclosed", "brackets", "backticks", "bullets"],
+)
+def test_markup_is_never_more_than_text(visit: Open, text: str) -> None:
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [replace(part("Odd"), text=text)])])])
+    began = seen.page.evaluate("performance.now()")
+    seen.click(".part")
+    took = seen.page.evaluate(
+        "began => { document.body.offsetHeight; return performance.now() - began }", began
+    )
+    assert took < 1000
+    assert seen.page.locator("#says .words").text_content() == text.rstrip()
+    assert seen.page.locator("#says :is(img, script, a)").count() == 0
+    assert (seen.wrong, seen.asked[1:]) == ([], [])
 
 
 def test_a_part_written_nearly_anew_is_not_marked_all_over(visit: Open) -> None:
@@ -981,7 +1115,7 @@ def _changed(key: str, original: str, text: str | None, before: str) -> Part:
         ),
         (
             _changed("file:b.md", "file:a.md", "Same it is.", "Same it was."),
-            ["Its name was “a.md”.", "Same it is."],
+            [ALSO_OUT, "Its name was “a.md”.", "Same it is."],
         ),
         (_changed("file:a.md", "file:a.md", None, "It was text."), []),
     ],
@@ -1058,10 +1192,10 @@ def test_the_list_has_every_skill_and_every_part(visit: Open, screen: tuple[int,
             [spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2],
         )
     rows.nth(2).click()
-    assert seen.says(".one") == ["Steps > Reproduce it says this."]
+    assert seen.says(".one") == [ALSO_OUT, "Steps > Reproduce it says this."]
     assert seen.marked(".one") == ["says"]
     rows.nth(3).click()
-    assert seen.says(".one")[1:] == ["Steps > Old says this."]
+    assert seen.says(".one")[2:] == ["Steps > Old says this."]
     assert page.evaluate("document.documentElement.scrollWidth") <= screen[0]
     found = Axe().run(page)
     assert found.violations_count == 0, found.generate_report()

@@ -1,5 +1,5 @@
-"""A part's own words, ready to be read on the page: in blocks of prose and of code, with the words
-the person put into a part they edited told from those it came with.
+"""A part's own words, ready to be read on the page: in blocks of prose, code and tables, with the
+words the person put into a part they edited, or took out of it, told from the others.
 
 The words stay as they were written, markup and all. Only the line breaks that wrap a paragraph
 go, since a screen has a width of its own.
@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from itertools import zip_longest
 from pathlib import PurePosixPath
+from typing import Literal
 
 from compostskills.sections import FILE_PREFIX, FRONTMATTER, is_file
 
@@ -18,7 +19,8 @@ MOST = 40_000  # characters of one part on the page
 _LAST_LINE = 2_000  # a cut comes at the end of a line when that loses no more than this
 # How often the pieces of two texts may meet before lining them up takes too long
 _TOO_MANY_MEETINGS = 200_000
-# A line that kept fewer of its words than this was written anew, and is marked whole
+# A line that kept no more of its words than this, and was given others, was written anew: it is
+# marked whole
 _ALIKE = 0.3
 
 # Code between fences; the first may stand on a list's item
@@ -27,21 +29,29 @@ _FENCE = re.compile(r"\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}(?=[^`]*$)|~{3,})")
 _STARTS = re.compile(r"\s*([-*+]\s|\d+[.)]\s|#{1,6}\s|>|\||<|([-*_])\s*(\2\s*){2,}$)")
 # and one that the next line never carries on
 _ENDS = re.compile(r"\s*(#{1,6}\s|\||<|([-*_])\s*(\2\s*){2,}$)|.*(  |\\)$")
-_PIECES = re.compile(r"\s+|\S+")
+# The line under a table's first row
+_RULED = re.compile(r"\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?")
+_BAR = re.compile(r"(?<!\\)\|")
+# Spaces, a mark like a full stop, or a word
+_PIECES = re.compile(r"\s+|[!-/:-@\[-^`{-~]|[^\s!-/:-@\[-^`{-~]+")
 
-_Run = tuple[str, bool]  # some words, and whether the person put them there
+_Run = tuple[str, bool]  # some words, and whether they are only in this one of two texts
+
+# Prose is Markdown; plain words are a text file's, or settings
+BlockKind = Literal["prose", "code", "table", "plain"]
 
 
 @dataclass(frozen=True)
 class Block:
-    code: bool
-    runs: list[str]  # by turns words it came with and words of the person's, the first may be ""
+    kind: BlockKind
+    runs: list[str]  # by turns words in both texts and words only in this one, the first may be ""
 
 
 @dataclass(frozen=True)
 class Reading:
     blocks: list[Block]
     cut: bool  # whether the page holds only the start of it
+    more: bool = False  # whether words were taken out past that start
 
 
 def reading(key: str, text: str, before: str | None = None) -> Reading:
@@ -53,15 +63,33 @@ def reading(key: str, text: str, before: str | None = None) -> Reading:
         told = [[(line, False)] for line in said]
     else:
         told = _compared([line for _, line in _lines(key, _start(before, MOST * 2))], said)
+    return Reading(_blocks(lines, told), start is not text)
+
+
+def original(key: str, before: str, now_key: str, now: str) -> Reading:
+    """What a part the person edited said when it came, as part `key`, with the words they took out
+    told from those still in `now`, which is part `now_key`."""
+    start = _start(before, MOST)
+    lines = _lines(key, start)
+    kept = [line for _, line in _lines(now_key, _start(now, MOST * 2))]
+    blocks = _blocks(lines, _compared(kept, [line for _, line in lines]))
+    if start is before:
+        return Reading(blocks, False)
+    lost = Counter(before.split()) - Counter(now.split())
+    marked = Counter(word for block in blocks for run in block.runs[1::2] for word in run.split())
+    return Reading(blocks, True, bool(lost - marked))
+
+
+def _blocks(lines: list[tuple[BlockKind, str]], told: list[list[_Run]]) -> list[Block]:
     blocks: list[Block] = []
-    for (code, _), runs in zip(lines, told, strict=True):
-        if blocks and blocks[-1].code == code:
+    for (kind, _), runs in zip(lines, told, strict=True):
+        if blocks and blocks[-1].kind == kind:
             _add(blocks[-1].runs, "\n", runs[0][1] and len(blocks[-1].runs) % 2 == 0)
         else:
-            blocks.append(Block(code, [""]))
-        for words, mine in runs:
-            _add(blocks[-1].runs, words, mine)
-    return Reading(blocks, start is not text)
+            blocks.append(Block(kind, [""]))
+        for words, only_here in runs:
+            _add(blocks[-1].runs, words, only_here)
+    return blocks
 
 
 def _start(text: str, most: int) -> str:
@@ -72,24 +100,25 @@ def _start(text: str, most: int) -> str:
     return text[: most if end < 0 else end]
 
 
-def _add(runs: list[str], words: str, mine: bool) -> None:
-    if not words or (len(runs) % 2 == 0) == mine:
+def _add(runs: list[str], words: str, only_here: bool) -> None:
+    if not words or (len(runs) % 2 == 0) == only_here:
         runs[-1] += words
     else:
         runs.append(words)
 
 
-def _lines(key: str, text: str) -> list[tuple[bool, str]]:
-    """The text's lines, each with whether it is code. A paragraph is one line."""
+def _lines(key: str, text: str) -> list[tuple[BlockKind, str]]:
+    """The text's lines, each with its kind. A paragraph is one line."""
     text = text.replace("\r\n", "\n").replace("\r", "\n").strip("\n").rstrip()
     lines = text.split("\n") if text else []
     if key == FRONTMATTER:
-        return [(False, line) for line in lines if line.rstrip() != "---"]
+        return [("plain", line) for line in lines if line.rstrip() != "---"]
     kind = PurePosixPath(key.removeprefix(FILE_PREFIX)).suffix.lower() if is_file(key) else ".md"
     if kind not in (".md", ".markdown"):
-        return [(kind != ".txt", line) for line in lines]
+        return [("plain" if kind == ".txt" else "code", line) for line in lines]
     taken = _frontmatter(lines)
-    return [(False, line) for line in lines[:taken]] + _markdown(lines[taken:])
+    settings: list[tuple[BlockKind, str]] = [("plain", line) for line in lines[:taken]]
+    return settings + _markdown(lines[taken:])
 
 
 def _frontmatter(lines: list[str]) -> int:
@@ -99,34 +128,48 @@ def _frontmatter(lines: list[str]) -> int:
     return next((i + 1 for i, line in enumerate(lines) if i and line.rstrip() == "---"), 0)
 
 
-def _markdown(lines: list[str]) -> list[tuple[bool, str]]:
-    told: list[tuple[bool, list[str]]] = []
+def _markdown(lines: list[str]) -> list[tuple[BlockKind, str]]:
+    told: list[tuple[BlockKind, list[str]]] = []
     fence = ""
+    in_table = False
     goes_on = False  # whether the next line may carry this one on
     apart = True  # whether the last line was blank, or code set in by four spaces
-    for line in lines:
+    for line, following in zip_longest(lines, lines[1:], fillvalue=""):
         opened = _FENCE.match(line)
         if fence:
-            told.append((True, [line]))
+            told.append(("code", [line]))
             if opened and opened[1].startswith(fence) and not line.strip(" \t`~"):
                 fence = ""
+            continue
+        in_table = "|" in line and (in_table or _heads_table(line, following))
+        if in_table:
+            told.append(("table", [line]))
+            goes_on = apart = False
             continue
         set_in = apart and line.startswith(("    ", "\t"))
         apart = set_in or not line.strip()
         if opened:
             fence = opened[1]
-            told.append((True, [line]))
+            told.append(("code", [line]))
             goes_on = False
             continue
         if goes_on and line.strip() and not _STARTS.match(line):
             told[-1][1].append(line.lstrip())
         else:
-            told.append((False, [line]))
+            told.append(("prose", [line]))
         goes_on = not apart and not _ENDS.match(line)
-    return [(code, " ".join(parts)) for code, parts in told]
+    return [(kind, " ".join(parts)) for kind, parts in told]
 
 
-# What the person put there
+def _heads_table(line: str, following: str) -> bool:
+    return bool(_RULED.fullmatch(following.strip())) and _cells(line) == _cells(following)
+
+
+def _cells(row: str) -> int:
+    return len(_BAR.findall(row.strip().strip("|"))) + 1
+
+
+# What one text has and the other doesn't
 
 
 def _compared(was: list[str], now: list[str]) -> list[list[_Run]]:
@@ -145,7 +188,7 @@ def _compared(was: list[str], now: list[str]) -> list[list[_Run]]:
         elif how == "replace":
             told += _words_compared(old, new)
         else:
-            told += [[(line, how == "insert")] for line in now[k:end]]
+            told += [[(line, how == "insert" and bool(line.strip()))] for line in now[k:end]]
     return told
 
 
@@ -155,22 +198,50 @@ def _words_compared(was: str, now: str) -> list[list[_Run]]:
     whole = [[(line, True)] for line in now.split("\n")]
     if _too_many(was, now):
         return whole
-    theirs = [True] * len(b)
+    apart = [True] * len(b)
     for same in SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
-        theirs[same.b : same.b + same.size] = [False] * same.size
-    words = [mine for piece, mine in zip(b, theirs, strict=True) if not piece.isspace()]
-    if words.count(False) <= _ALIKE * len(words):
+        apart[same.b : same.b + same.size] = [False] * same.size
+    words = [only_here for piece, only_here in zip(b, apart, strict=True) if not piece.isspace()]
+    kept = words.count(False)
+    if kept <= _ALIKE * len(words) and kept < sum(not piece.isspace() for piece in a):
         return whole
-    for n in range(1, len(b) - 1):  # the space between two words of the person's is theirs too
-        if b[n].isspace() and theirs[n - 1] and theirs[n + 1]:
-            theirs[n] = True
+    for n in range(1, len(b) - 1):  # the space between two words told apart is told with them
+        if b[n].isspace() and apart[n - 1] and apart[n + 1]:
+            apart[n] = True
+    _settle(b, apart)
     told: list[list[_Run]] = [[]]
-    for piece, mine in zip(b, theirs, strict=True):
+    for piece, only_here in zip(b, apart, strict=True):
         for n, words_ in enumerate(piece.split("\n")):
             if n:
                 told.append([])
-            told[-1].append((words_, mine))
+            told[-1].append((words_, only_here))
     return told
+
+
+def _settle(pieces: list[str], apart: list[bool]) -> None:
+    """Of the places where a run could stand and leave the same words behind, choose the one where
+    it starts as a word does: "Two." between "One." and "Three.", never ". Two"."""
+    end = 0
+    while end < len(pieces):
+        start = next((n for n in range(end, len(pieces)) if apart[n]), len(pieces))
+        end = next((n for n in range(start, len(pieces)) if not apart[n]), len(pieces))
+        first, last = start, end
+        while last < len(pieces) and not apart[last] and pieces[first] == pieces[last]:
+            if _starts_a_word(pieces, first):
+                break
+            first, last = first + 1, last + 1
+        if first > start and _starts_a_word(pieces, first):
+            apart[start:first] = [False] * (first - start)
+            apart[end:last] = [True] * (last - end)
+            end = last
+            start = first
+        for edge in (start, end - 1):
+            if edge < len(pieces) and pieces[edge].isspace():
+                apart[edge] = False
+
+
+def _starts_a_word(pieces: list[str], n: int) -> bool:
+    return not pieces[n].isspace() and (n == 0 or pieces[n - 1].isspace())
 
 
 def _too_many(was: str, now: str) -> bool:

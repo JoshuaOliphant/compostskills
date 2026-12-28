@@ -110,7 +110,15 @@ main[data-view=list]{background:var(--slip);min-height:100vh}
 .words,.note{max-width:68ch}
 .words{margin-top:10px;unicode-bidi:plaintext;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 pre.words{font:.9rem/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:#eceee3;border-radius:4px;padding:10px 12px;max-width:none;tab-size:4}
-.words mark{background:#f7e3a0;color:inherit;border-radius:2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.words :is(mark,del){background:#f7e3a0;color:inherit;border-radius:2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.words del{background:#f3ddd3;text-decoration:line-through;text-decoration-color:#8c3a22;text-decoration-thickness:1px}
+pre+.prose{margin-top:4px}
+.table.words{white-space:pre;overflow-wrap:normal;overflow-x:auto}
+.table.words:focus-visible{outline-offset:-3px}
+.bold{font-weight:700}
+.italic{font-style:italic}
+.words .code{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.9em;background:#1d261d12;border-radius:3px}
+.faint{color:#566050}
 .note{margin-top:10px;color:var(--ink-soft)}
 #says h3{font-size:1.0625rem;margin:18px 0 0;overflow-wrap:anywhere}
 #says .choice{margin-top:10px}
