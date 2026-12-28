@@ -20,6 +20,7 @@ from compostskills import garden
 from compostskills.garden import Bed, Planted
 from compostskills.garden.vegetables import VEGETABLES
 from compostskills.whose import Part, Whose
+from tests.garden import contrast
 
 pytestmark = pytest.mark.browser
 
@@ -384,6 +385,23 @@ def test_the_top_says_how_old_the_garden_is(
     assert page.locator("h1").inner_text() == "Your garden"
     assert not page.locator("#saved").is_visible()
     page.close()
+
+
+@BOTH
+def test_signs_line_up_with_the_page_and_the_keys_buttons_have_an_edge(
+    visit: Open, size: dict
+) -> None:
+    page = visit(grown(3, 2), size).page
+    title = page.locator("h1").bounding_box()
+    signs = [sign.bounding_box() for sign in page.locator(".sign").all()]
+    assert title and signs[0] and signs[0]["x"] == title["x"]
+    edge, ground = page.locator("#key button").first.evaluate(
+        """e => [getComputedStyle(e).borderTopColor,
+            getComputedStyle(document.getElementById("slip")).backgroundColor]
+            .map(c => c.match(/\\d+/g).map(n => (+n).toString(16).padStart(2, "0")))
+            .map(parts => "#" + parts.join(""))"""
+    )
+    assert contrast(edge, ground) >= 3
 
 
 @BOTH

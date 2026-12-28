@@ -48,6 +48,20 @@ def fills(node: ElementTree.Element, shape: str) -> set[str]:
     return {e.attrib["fill"] for e in drawn.iter() if e.get("fill", "none") != "none"}
 
 
+def contrast(one: str, other: str) -> float:
+    """How far apart two colors are, as WCAG 2 counts it."""
+
+    def light(color: str) -> float:
+        channels = [c / 255 for c in bytes.fromhex(color[1:])]
+        red, green, blue = [
+            c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels
+        ]
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    dark, bright = sorted([light(one), light(other)])
+    return (bright + 0.05) / (dark + 0.05)
+
+
 def marks(drawing: str | ElementTree.Element) -> list[Mark]:
     """Every mark in the order it is drawn: a stem's from the ground up, SKILL.md's stem last."""
     root = ElementTree.fromstring(drawing) if isinstance(drawing, str) else drawing

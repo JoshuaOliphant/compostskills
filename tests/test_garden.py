@@ -38,6 +38,7 @@ from tests.garden import (
     SVG,
     Draw,
     Mark,
+    contrast,
     each,
     edit,
     fills,
@@ -1302,20 +1303,6 @@ def test_a_folder_that_cant_be_written_keeps_the_last_one(
     monkeypatch.setattr("compostskills.files.tempfile.mkstemp", refused)
     _refused(run("garden", *asked), f"Can't use {home / 'garden'}: permission denied.")
     assert tree_state(home) == before
-
-
-def contrast(one: str, other: str) -> float:
-    """How far apart two colors are, as WCAG 2 counts it."""
-
-    def light(color: str) -> float:
-        channels = [c / 255 for c in bytes.fromhex(color[1:])]
-        red, green, blue = [
-            c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels
-        ]
-        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-
-    dark, bright = sorted([light(one), light(other)])
-    return (bright + 0.05) / (dark + 0.05)
 
 
 def test_a_white_flower_stands_out_from_the_grass_and_its_leaf() -> None:
