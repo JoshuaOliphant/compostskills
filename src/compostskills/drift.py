@@ -300,11 +300,20 @@ def check_source(ctx: Context, m: Manifest, store: Store, source: Source) -> Sou
         return SourceReport(source.name, "local", [], [], None)
     try:
         version = adapter.current_version(source.repo)
+        taken = {r.path for r in snapshots.for_source(m, source.name)}
         if version == source.version:
             pending.clear(m, source.name)
+            adapter.check_whole(source.repo, version, taken)
             return SourceReport(source.name, "up_to_date", [], [], None, source.version)
         old_tree = adapter.fetch(source.repo, source.version)
         new_tree = adapter.fetch(source.repo, version)
+        try:
+            adapter.check_whole(source.repo, version, taken)
+        except upstream.UpstreamUnreachable:
+            waiting = pending.get(m, source.name)
+            if waiting is not None and waiting.version == version:
+                pending.clear(m, source.name)  # an earlier release took this version as it came
+            raise
         return _compare(ctx, m, store, source, (source.repo, version), old_tree, new_tree)
     except upstream.GitTooOld:
         raise

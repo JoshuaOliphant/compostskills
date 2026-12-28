@@ -1,6 +1,7 @@
 """Upstreams: where a source's skills come from, and how to read them at an exact version."""
 
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
@@ -43,6 +44,11 @@ class UpstreamAdapter(Protocol):
 
     def fetch(self, repo: str, version: str) -> Path:
         """A tree of the repo's files at `version`. Callers read it and never change it."""
+        ...
+
+    def check_whole(self, repo: str, version: str, paths: Iterable[str] | None = None) -> None:
+        """Refuse if this disk changed a skill at `paths`, or any when None, in keeping a version
+        that was fetched."""
         ...
 
 

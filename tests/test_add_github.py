@@ -2,13 +2,15 @@
 
 import os
 import re
+import shutil
 import subprocess
+import unicodedata
 from datetime import date
 from pathlib import Path
 
 import pytest
 
-from compostskills import license, skills, sources, upstream
+from compostskills import license, pending, skills, sources, upstream
 from compostskills.context import Context
 from compostskills.errors import OK, REFUSED, Refusal
 from compostskills.manifest import Manifest
@@ -139,6 +141,215 @@ def test_a_repo_that_cannot_be_added_changes_nothing(
 
     assert (result.code, result.err) == (REFUSED, message + "\n")
     assert not (home / "pile.toml").exists()
+
+
+def hold(repo: Path, *paths: str, link: bool = False) -> str:
+    """Record a file (or link) at each of `paths`, which this computer's disk may not hold."""
+    text = repo / "unlisted"
+    text.write_text("x" if link else "Read me.\n")
+    blob = git(repo, "hash-object", "-w", str(text))
+    text.unlink()
+    git(repo, "config", "core.ignorecase", "false")
+    git(repo, "config", "core.precomposeunicode", "false")
+    for path in paths:
+        mode = "120000" if link else "100644"
+        git(repo, "update-index", "--add", "--cacheinfo", f"{mode},{blob},{path}")
+    git(repo, "commit", "--quiet", "--message", "fixture")
+    return git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def one_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A disk that takes names differing only in case, or in how an accent is stored, for one."""
+    (tmp_path / "case").touch()
+    if (tmp_path / "CASE").exists():
+        return
+    real = github._identity
+
+    def alike(path: Path) -> tuple[int, int] | None:
+        return real(path) and (0, hash(unicodedata.normalize("NFC", str(path).casefold())))
+
+    monkeypatch.setattr(github, "_identity", alike)
+
+
+@pytest.mark.usefixtures("one_name")
+@pytest.mark.parametrize(
+    ("beside", "link", "names"),
+    [
+        (["x/skill.md"], False, "both 'x/SKILL.md' and 'x/skill.md'"),
+        (["X/skill.md"], False, "both 'X' and 'x'"),
+        (["X/other.md"], False, "both 'X' and 'x'"),
+        (["X"], False, "both 'X' and 'x'"),
+        (["x/Ref", "x/ref/b.md"], False, "both 'x/Ref' and 'x/ref'"),
+        (["x/Ref/b.md", "x/ref"], False, "both 'x/Ref' and 'x/ref'"),
+        (["x/L", "x/l"], True, "both 'x/L' and 'x/l'"),
+        (["x/caf\N{LATIN SMALL LETTER E WITH ACUTE}", "x/cafe\N{COMBINING ACUTE ACCENT}"], False,
+         "two names that both read 'x/cafe\N{COMBINING ACUTE ACCENT}'"),
+    ],
+    ids=["its-instructions", "a-folder-too", "a-folder-with-other-files", "a-file-for-its-folder",
+         "a-file-for-a-folder", "a-folder-for-a-file", "links", "accents"],
+)  # fmt: skip
+def test_a_skill_this_disk_would_change_is_refused(
+    run: RunCli, home: Path, upstreams: Path, beside: list[str], link: bool, names: str
+) -> None:
+    hold(make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL}), *beside, link=link)
+
+    for _ in range(2):  # the second time the version is already on this computer
+        result = run("add", "acme/r")
+
+        assert result.code == REFUSED
+        assert result.err == (
+            f"Could not read acme/r: this computer's disk can't hold {names}, so a skill would "
+            "not come in as it is there. Nothing was added.\n"
+        )
+        assert not (home / "pile.toml").exists()
+
+
+@pytest.mark.usefixtures("one_name")
+def test_a_skill_whose_folder_gave_way_to_a_file_is_not_passed_over(
+    run: RunCli, home: Path, upstreams: Path, tmp_path: Path
+) -> None:
+    repo = make_repo(upstreams, "acme/r", {"a/SKILL.md": SKILL, "Skills/x/SKILL.md": SKILL})
+    mine = make_skill(tmp_path, "mine")
+    assert run("add", "acme/r").code == OK
+    hold(repo, "skills")
+
+    clash = "can't hold both 'Skills' and 'skills'"
+    assert clash in run("status").err
+    assert clash in run("add", "acme/r", "--name", "again").err
+    linked = run("add", "--path", str(mine), "--from", "acme/r/Skills/x", "--name", "linked")
+    assert clash in linked.err
+
+
+def test_a_skill_that_three_names_did_away_with_is_not_passed_over(
+    tmp_path: Path, upstreams: Path, one_name: None
+) -> None:
+    """A file took the place of the first folder, and the last name made a folder there again."""
+    repo = make_repo(upstreams, "acme/r", {"a/SKILL.md": SKILL})
+    version = hold(repo, "SKILLS/x/SKILL.md", "Skills", "skills/y/SKILL.md")
+    reader = adapter(tmp_path, upstreams)
+    tree = reader.fetch("acme/r", version)
+    shutil.rmtree(tree / "SKILLS" / "x", ignore_errors=True)  # where the disk hasn't done so
+    for paths in (None, ["SKILLS/x"]):
+        with pytest.raises(UpstreamUnreachable, match="can't hold both 'SKILLS' and "):
+            reader.check_whole("acme/r", version, paths)
+    reader.check_whole("acme/r", version, ["a", "skills/y"])
+
+
+@pytest.mark.usefixtures("one_name")
+def test_a_skill_reached_through_a_link_is_checked_where_it_is(
+    run: RunCli, home: Path, upstreams: Path, tmp_path: Path
+) -> None:
+    repo = make_repo(upstreams, "acme/r", {"a/x/SKILL.md": SKILL, "b/SKILL.md": SKILL})
+    (repo / "to").symlink_to("a")
+    commit(repo, {})
+    mine = str(make_skill(tmp_path, "mine"))
+    hold(repo, "b/skill.md")
+    assert run("add", "--path", mine, "--from", "acme/r/to/x").code == OK
+    hold(repo, "a/x/skill.md")
+    result = run("add", "--path", mine, "--from", "acme/r/to/x", "--name", "two")
+    assert "both 'a/x/SKILL.md' and 'a/x/skill.md'" in result.err
+
+
+@pytest.mark.usefixtures("one_name")
+def test_a_link_on_the_way_to_a_skill_that_this_disk_changed_is_refused(
+    run: RunCli, upstreams: Path, tmp_path: Path
+) -> None:
+    repo = make_repo(upstreams, "acme/r", {"x/x/SKILL.md": SKILL, "in/up/SKILL.md": SKILL})
+    (repo / "one").symlink_to("in/../Two")
+    (repo / "round").symlink_to("round")
+    commit(repo, {})
+    hold(repo, "Two", "two", link=True)
+    mine = str(make_skill(tmp_path, "mine"))
+    result = run("add", "--path", mine, "--from", "acme/r/one/x")
+    assert "both 'Two' and 'two'" in result.err
+    assert "No skill at round" in run("add", "--path", mine, "--from", "acme/r/round").err
+
+
+@pytest.mark.usefixtures("one_name")
+def test_a_skill_at_the_top_is_refused_for_any_clash(run: RunCli, upstreams: Path) -> None:
+    hold(make_repo(upstreams, "acme/r", {"SKILL.md": SKILL, "docs/A.md": "A\n"}), "docs/a.md")
+    assert "both 'docs/A.md' and 'docs/a.md'" in run("add", "acme/r").err
+
+
+@pytest.mark.usefixtures("one_name")
+def test_an_update_that_is_whole_still_waits_when_a_later_one_is_refused(
+    run: RunCli, home: Path, upstreams: Path
+) -> None:
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+    assert run("add", "acme/r").code == OK
+    whole = hold(repo, "x/more.md")
+    run("status")
+    hold(repo, "x/skill.md")
+    assert "can't hold both" in run("status").err
+    waiting = pending.get(Manifest.load(home / "pile.toml"), "acme/r")
+    assert waiting is not None and waiting.version == whole
+
+
+@pytest.mark.usefixtures("one_name")
+def test_names_that_clash_outside_every_skill_are_no_matter(
+    run: RunCli, home: Path, upstreams: Path
+) -> None:
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL, "NOTES.md": "Read me.\n"})
+    hold(repo, "notes.md", "docs/A.md", "Docs/a.md")
+    assert run("add", "acme/r").code == OK
+
+
+@pytest.mark.usefixtures("one_name")
+def test_only_a_skill_that_was_taken_can_stop_its_source(
+    run: RunCli, home: Path, upstreams: Path, tmp_path: Path
+) -> None:
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL, "y/SKILL.md": SKILL})
+    hold(repo, "y/skill.md")
+    mine = make_skill(tmp_path, "mine")
+    result = run("add", "--path", str(mine), "--from", "acme/r/y")
+    assert result.code == REFUSED and "both 'y/SKILL.md' and 'y/skill.md'" in result.err
+
+    assert run("add", "--path", str(mine), "--from", "acme/r/x").code == OK
+    hold(repo, "z.md")
+    assert run("status").err == ""
+
+    hold(repo, "x/skill.md")
+    assert "both 'x/SKILL.md' and 'x/skill.md'" in run("status").err
+
+    git(repo, "update-index", "--force-remove", "x/skill.md")
+    git(repo, "commit", "--quiet", "--message", "fixture")
+    assert run("status").err == ""
+
+
+@pytest.mark.usefixtures("one_name")
+def test_status_finds_what_an_earlier_release_let_in(
+    run: RunCli, home: Path, upstreams: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+    clash = "both 'x/SKILL.md' and 'x/skill.md'"
+    with monkeypatch.context() as earlier:
+        earlier.setattr(GitHubAdapter, "check_whole", lambda *_: None)
+        assert run("add", "acme/r").code == OK
+        hold(repo, "x/skill.md")
+        run("status")
+    assert pending.get(Manifest.load(home / "pile.toml"), "acme/r") is not None
+
+    assert clash in run("status").err
+    m = Manifest.load(home / "pile.toml")
+    assert pending.get(m, "acme/r") is None
+
+    with monkeypatch.context() as earlier:
+        earlier.setattr(GitHubAdapter, "check_whole", lambda *_: None)
+        assert run("add", "acme/r", "--name", "changed").code == OK
+    said = run("status").err
+    assert "changed: Could not read acme/r" in said and said.count(clash) == 2
+
+
+def test_a_version_whose_list_of_files_cannot_be_read_is_refused(
+    tmp_path: Path, upstreams: Path
+) -> None:
+    make_repo(upstreams, "acme/r", {"x/SKILL.md": SKILL})
+    reader = adapter(tmp_path, upstreams)
+    reader.check_whole("acme/r", "0" * 40)  # not written out yet, so there is nothing to check
+    (tmp_path / "cache" / "acme" / "r" / "versions" / ("0" * 40)).mkdir(parents=True)
+    with pytest.raises(UpstreamUnreachable, match="version 000000000000 could not be read"):
+        reader.check_whole("acme/r", "0" * 40)
 
 
 def test_an_unsafe_link_in_a_repo_skill_is_refused(
