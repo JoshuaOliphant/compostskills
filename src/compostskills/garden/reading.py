@@ -19,8 +19,8 @@ MOST = 40_000  # characters of one part on the page
 _LAST_LINE = 2_000  # a cut comes at the end of a line when that loses no more than this
 # How often the pieces of two texts may meet before lining them up takes too long
 _TOO_MANY_MEETINGS = 200_000
-# A line that kept no more of its words than this, and was given others, was written anew: it is
-# marked whole
+# A line and what became of it are told apart word by word, unless no more than this of either is
+# in the other: then all of it is marked
 _ALIKE = 0.3
 
 # Code between fences; the first may stand on a list's item
@@ -75,9 +75,9 @@ def original(key: str, before: str, now_key: str, now: str) -> Reading:
     blocks = _blocks(lines, _compared(kept, [line for _, line in lines]))
     if start is before:
         return Reading(blocks, False)
-    lost = Counter(before.split()) - Counter(now.split())
-    marked = Counter(word for block in blocks for run in block.runs[1::2] for word in run.split())
-    return Reading(blocks, True, bool(lost - marked))
+    marked = Counter(word for block in blocks for run in block.runs[1::2] for word in _words(run))
+    lost = Counter(_words(before)) - Counter(_words(now)) - marked
+    return Reading(blocks, True, bool(lost))
 
 
 def _blocks(lines: list[tuple[BlockKind, str]], told: list[list[_Run]]) -> list[Block]:
@@ -194,23 +194,24 @@ def _compared(was: list[str], now: list[str]) -> list[list[_Run]]:
 
 def _words_compared(was: str, now: str) -> list[list[_Run]]:
     """The lines of `now` where some of them changed, compared word by word."""
-    a, b = _PIECES.findall(was), _PIECES.findall(now)
-    whole = [[(line, True)] for line in now.split("\n")]
-    if _too_many(was, now):
+    a, b = _words(was), _words(now)
+    whole = [[(line, bool(line.strip()))] for line in now.split("\n")]
+    if not b or _too_many(was, now):
         return whole
-    apart = [True] * len(b)
+    only_now = [True] * len(b)
     for same in SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
-        apart[same.b : same.b + same.size] = [False] * same.size
-    words = [only_here for piece, only_here in zip(b, apart, strict=True) if not piece.isspace()]
-    kept = words.count(False)
-    if kept <= _ALIKE * len(words) and kept < sum(not piece.isspace() for piece in a):
+        only_now[same.b : same.b + same.size] = [False] * same.size
+    if only_now.count(False) <= _ALIKE * min(len(a), len(b)):
         return whole
-    for n in range(1, len(b) - 1):  # the space between two words told apart is told with them
-        if b[n].isspace() and apart[n - 1] and apart[n + 1]:
+    pieces = _PIECES.findall(now)
+    told_apart = iter(only_now)
+    apart = [not piece.isspace() and next(told_apart) for piece in pieces]
+    for n in range(1, len(pieces) - 1):  # the space between two words told apart is told with them
+        if pieces[n].isspace() and apart[n - 1] and apart[n + 1]:
             apart[n] = True
-    _settle(b, apart)
+    _settle(pieces, apart)
     told: list[list[_Run]] = [[]]
-    for piece, only_here in zip(b, apart, strict=True):
+    for piece, only_here in zip(pieces, apart, strict=True):
         for n, words_ in enumerate(piece.split("\n")):
             if n:
                 told.append([])
@@ -244,8 +245,12 @@ def _starts_a_word(pieces: list[str], n: int) -> bool:
     return not pieces[n].isspace() and (n == 0 or pieces[n - 1].isspace())
 
 
+def _words(text: str) -> list[str]:
+    return [piece for piece in _PIECES.findall(text) if not piece.isspace()]
+
+
 def _too_many(was: str, now: str) -> bool:
-    return _meetings(_PIECES.findall(was), _PIECES.findall(now)) > _TOO_MANY_MEETINGS
+    return _meetings(_words(was), _words(now)) > _TOO_MANY_MEETINGS
 
 
 def _meetings(a: list[str], b: list[str]) -> int:

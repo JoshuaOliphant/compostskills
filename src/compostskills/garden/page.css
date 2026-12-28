@@ -250,7 +250,7 @@ header #title+p{margin-top:4px;max-width:none}
 #bar>*{margin:14px 0 0}
 #find>div{left:auto;right:0}
 main[data-view=list]{--bar:0px}
-main[data-view=list] #bar{background:none;padding-right:5vw;top:-6px}
+main[data-view=list] #bar{background:none;top:-6px}
 #list{padding-top:6px}
 }
 @media(prefers-reduced-motion:no-preference){

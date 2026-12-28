@@ -41,7 +41,9 @@ function wordsOf(plant, numbers) {
   const rewritten = yours > MOST; // marking all of it would only make it hard to read
   if (!rewritten && (gone || p.before.more)) {
     const also = yours ? "also " : p.says.cut ? "" : "only ";
-    const where = gone ? ". They're marked under “As it came”." : ", farther down than this page shows.";
+    const past = "farther down than this page shows";
+    const where = !gone ? `, ${past}.`
+      : `. They're marked under “As it came”${p.before.more ? `, apart from some ${past}` : ""}.`;
     now.append(make("p", `You ${also}took words out${where}`, "note"));
   }
   if (p.was) now.append(make("p", `Its ${kind} was “${p.was}”.`, "note"));

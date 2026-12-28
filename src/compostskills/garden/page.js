@@ -54,7 +54,7 @@ function choose(plant, part = -1) {
   $("what").textContent = one ? one.dataset.what : now.node.dataset.name;
   $("where").textContent = one ? one.dataset.where : now.node.dataset.said;
   $("says").replaceChildren(...(one ? wordsOf(plant, one.dataset.parts.split(" ")) : []));
-  $("says").hidden = !one || (one.dataset.owner !== "gone" && !$("says").querySelector(".words")); // it's said above
+  $("says").hidden = !one || (one.dataset.owner !== "gone" && $("says").children.length < 2 && !$("says").querySelector(".words")); // it's said above
   $("told").scrollTop = 0;
   overflow();
 }
@@ -336,6 +336,7 @@ for (const link of document.querySelectorAll("#heap a")) {
   link.addEventListener("click", (event) => {
     event.preventDefault();
     go(plantOf(link), +link.dataset.mark);
+    read = [plantOf(link), +link.dataset.part];
     const beside = link.closest("ul").querySelectorAll(
       `[href="${link.getAttribute("href")}"][data-mark="${link.dataset.mark}"]`).length - 1;
     if (beside) {

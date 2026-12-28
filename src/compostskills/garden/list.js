@@ -58,9 +58,14 @@ function everyPart(plant) {
       if (open) tell(row, plant, n);
       row.open = open;
     });
-    button.textContent = open ? "Close every part" : "Open every part";
   });
+  rows[plant].addEventListener("toggle", () => nameEvery(plant), true);
   return button;
+}
+function nameEvery(plant) {
+  const button = rows[plant].querySelector(".every");
+  const closed = rows[plant].querySelector(".one:not([open], [hidden])");
+  if (button) button.textContent = closed ? "Open every part" : "Close every part";
 }
 
 function entry(plant, p, n) {
@@ -152,7 +157,7 @@ function narrow(whose, words) {
     openBefore.search = open();
     kindBefore = was.kind;
   }
-  if (whose && !was.kind) openBefore.kind = was.sought ? openBefore.search : open();
+  if (whose && !was.kind && !(was.sought && kindBefore)) openBefore.kind = was.sought ? openBefore.search : open();
   kind = whose;
   sought = words ? new RegExp(words.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&").replace(/\s+/g, "\\s+"), "giu") : null;
   if (!words && was.sought) field.value = "";
@@ -168,6 +173,7 @@ function narrow(whose, words) {
     row.open = some && Boolean(count);
     if (row.open) fill(plant);
     row.querySelectorAll(".one").forEach((one, n) => (one.hidden = !shown[n]));
+    nameEvery(plant);
     parts += count;
     skills += Boolean(count);
   });
@@ -188,7 +194,7 @@ function narrow(whose, words) {
   found.textContent = !sought ? ""
     : parts ? `${many(parts, "part")} in ${many(skills, "skill")} ${parts === 1 ? "holds" : "hold"} “${words}”.`
       : `${among} holds “${words}”.`;
-  underline();
+  underlineSoon();
 }
 
 // Every match in the parts that are open, underlined without a change to what is there
@@ -213,7 +219,12 @@ function underline() {
   }
   CSS.highlights.set("found", new Highlight(...ranges));
 }
-list.addEventListener("toggle", underline, true);
+let due = 0; // many rows can open at once
+function underlineSoon() {
+  cancelAnimationFrame(due);
+  due = requestAnimationFrame(underline);
+}
+list.addEventListener("toggle", underlineSoon, true);
 
 // Going from one view to the other keeps what the person was looking at
 

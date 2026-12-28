@@ -137,6 +137,24 @@ def taken_out(before: str, now: str, key: str = "Steps") -> list[str]:
             id="an-accent-stays-on-its-letter",
         ),
         pytest.param("All of it.", "", ["All of it."], id="everything"),
+        pytest.param(
+            "Keep it dry, out of the wind, away from the cat and in the dark.",
+            "Keep it dry. Always.",
+            [", out of the wind, away from the cat and in the dark"],
+            id="most-of-it-and-a-word-added",
+        ),
+        pytest.param(
+            "One. Take the pots in before it gets cold at night.",
+            "One. Two.",
+            ["Take the pots in before it gets cold at night"],
+            id="a-long-sentence-for-a-short-one",
+        ),
+        pytest.param(
+            "Dry. " + " ".join(f"word{n}" for n in range(900)),
+            " ".join(f"word{n}" for n in range(900)),
+            ["Dry."],
+            id="a-sentence-of-a-very-long-paragraph",
+        ),
     ],
 )
 def test_what_the_person_took_out_is_told_from_the_rest(
@@ -223,6 +241,22 @@ def test_no_word_is_lost_or_moved(now: str, was: str | None, key: str) -> None:
         assert b.kind != after.kind
     if was == now or was is None:
         assert all(len(b.runs) == 1 for b in told.blocks)
+
+
+@pytest.mark.parametrize(("before", "now"), [("a\n    \nb", "a\n\nb"), ("a\n\nb", "a\n    \nb")])
+def test_a_line_of_only_spaces_can_be_emptied(before: str, now: str) -> None:
+    key = "file:a.py"
+    assert (blocks(now, before, key), taken_out(before, now, key)) == ([("code", [now])], [])
+
+
+@pytest.mark.parametrize(
+    ("now", "more"),
+    [("the pot, daily", False), ("the pot", True)],
+    ids=["a-comma-added", "a-word-out"],
+)
+def test_words_are_only_said_to_be_gone_farther_down_when_they_are(now: str, more: bool) -> None:
+    long = "".join(f"- Step {n}, out in the garden.\n" for n in range(1500))
+    assert original("Steps", long + "the pot daily", "Steps", long + now).more == more
 
 
 @settings(max_examples=300, deadline=None)

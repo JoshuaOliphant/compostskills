@@ -24,7 +24,8 @@ from compostskills.whose import Part, Whose
 pytestmark = pytest.mark.browser
 
 PHONE = {"width": 390, "height": 844}
-LAPTOP = {"width": 1280, "height": 720}
+LAPTOP = {"width": 1280, "height": 800}
+BOTH = pytest.mark.parametrize("size", [PHONE, LAPTOP], ids=["phone", "laptop"])
 SCREENS = [(320, 568), (390, 844), (768, 1024), (1280, 720), (1920, 1080)]
 KEY = ["Leaf came with it", "Flower you edited", "Fruit you wrote", "Cut stem left out"]
 
@@ -298,7 +299,7 @@ def _bed(source: str, *sizes: int) -> Bed:
 
 
 def test_the_first_screen_shows_names(visit: Open) -> None:
-    seen = visit([_bed("a", 21, 9, 12, 7, 14)], {"width": 1280, "height": 800})
+    seen = visit([_bed("a", 21, 9, 12, 7, 14)], LAPTOP)
     key = seen.page.locator("#slip").bounding_box()
     assert key
     for tag in seen.page.locator(".plant .tag").all():
@@ -345,7 +346,7 @@ def test_beds_use_the_width(visit: Open, beds: list[Bed], width: int) -> None:
         assert found[0][3] == 1
 
 
-@pytest.mark.parametrize("size", [LAPTOP, PHONE], ids=["laptop", "phone"])
+@BOTH
 def test_the_bar_stays_at_hand(visit: Open, size: dict) -> None:
     seen = visit(grown(4, 9, 3), size, reduced_motion="reduce")
     page = seen.page
@@ -411,7 +412,7 @@ def test_a_bed_of_one_line_names_has_a_one_line_board(visit: Open) -> None:
 
 def test_the_bare_heap_ends_on_more_than_a_word(visit: Open) -> None:
     bare = [Bed("a", "b", "tomato", [planted("a", [part("Came")])])]
-    for size in (PHONE, {"width": 1280, "height": 800}):
+    for size in (PHONE, LAPTOP):
         words = (
             visit(bare, size)
             .page.locator("#heap p")
@@ -708,8 +709,9 @@ def _lit(seen: Visit) -> str | None:
     return seen.page.locator("#beds").get_attribute("data-only")
 
 
-def test_a_lit_kind_stays_lit_while_its_parts_are_read(visit: Open) -> None:
-    seen = visit(grown(3, 2), reduced_motion="reduce")
+@BOTH
+def test_a_lit_kind_stays_lit_while_its_parts_are_read(visit: Open, size: dict) -> None:
+    seen = visit(grown(3, 2), size, reduced_motion="reduce")
     page = seen.page
     edited = seen.part("diagnose", "Steps > Reproduce it: came with diagnosing-bugs, you edited it")
     flower = page.get_by_role("button", name="Flower, you edited")
@@ -734,7 +736,8 @@ def test_a_lit_kind_stays_lit_while_its_parts_are_read(visit: Open) -> None:
     assert (seen.slip()[0], _lit(seen)) == ("Mine", None)
 
 
-def test_up_and_down_go_through_one_kind(visit: Open) -> None:
+@BOTH
+def test_up_and_down_go_through_one_kind(visit: Open, size: dict) -> None:
     def edits(name: str, *flowers: str) -> Planted:
         kinds = [
             part(f"{name}{k}", "changed" if str(k) in flowers else "upstream") for k in range(9)
@@ -745,7 +748,7 @@ def test_up_and_down_go_through_one_kind(visit: Open) -> None:
         Bed("a", "b", "tomato", [edits("a", "1", "6"), edits("b")]),
         Bed("c", "d", "pea", [edits("c", "0")]),
     ]
-    seen = visit(beds, PHONE, reduced_motion="reduce")
+    seen = visit(beds, size, reduced_motion="reduce")
     page, press = seen.page, seen.page.keyboard.press
     page.get_by_role("button", name="Flower, you edited").click()
 
@@ -813,7 +816,7 @@ def test_finding_a_plant(visit: Open) -> None:
     assert focused(seen) == "skill-16"
 
 
-@pytest.mark.parametrize("size", [PHONE, LAPTOP], ids=["phone", "laptop"])
+@BOTH
 def test_from_the_heap_to_the_cut_stem(visit: Open, size: dict) -> None:
     seen = visit(grown(3, 2, 12), size, reduced_motion="reduce")
     page = seen.page
@@ -924,7 +927,7 @@ def test_up_and_down_go_along_the_parts(visit: Open) -> None:
     assert seen.slip() == KEY and focused(seen) == "diagnose"
 
 
-@pytest.mark.parametrize("size", [PHONE, {"width": 1280, "height": 800}], ids=["phone", "laptop"])
+@BOTH
 def test_walking_a_plant_moves_nothing(visit: Open, size: dict) -> None:
     beds = [_bed("a", 8, 3), _bed("b", 9), _bed("c", 21)]
     beds[0].plants[0].parts[2] = replace(part("Long"), text="A line.\n\n" * 90)
@@ -948,9 +951,10 @@ def test_walking_a_plant_moves_nothing(visit: Open, size: dict) -> None:
     assert 1 < len({y for _, y in tall}) < 8
 
 
-def test_text_that_goes_on_fades(visit: Open) -> None:
+@BOTH
+def test_text_that_goes_on_fades(visit: Open, size: dict) -> None:
     long = replace(part("Long"), text="A line.\n\n" * 90)
-    seen = visit([Bed("a", "b", "tomato", [planted("a", [part("Short"), long])])])
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [part("Short"), long])])], size)
     fades = "() => getComputedStyle(document.getElementById('slip'), '::after').content != 'none'"
     seen.find("a")
     seen.page.keyboard.press("ArrowUp")
@@ -1005,7 +1009,7 @@ HIDDEN = """() => {
 }"""
 
 
-@pytest.mark.parametrize("size", [PHONE, {"width": 1280, "height": 800}], ids=["phone", "laptop"])
+@pytest.mark.parametrize("size", [PHONE, LAPTOP], ids=["phone", "laptop"])
 @pytest.mark.parametrize("state", ["finding", "picked", "list"])
 def test_what_has_focus_is_never_hidden(visit: Open, state: str, size: dict) -> None:
     table = "a | b\n- | -\nc | d\n\n"
@@ -1071,9 +1075,10 @@ def test_at_twice_the_size_there_is_room_to_read(visit: Open) -> None:
         assert box and box["y"] >= 0 and box["y"] + box["height"] <= 400
 
 
+@BOTH
 @pytest.mark.parametrize("first", ["picked", "lit"])
-def test_escape_closes_find_a_plant_first(visit: Open, first: str) -> None:
-    seen = visit(grown(2))
+def test_escape_closes_find_a_plant_first(visit: Open, size: dict, first: str) -> None:
+    seen = visit(grown(2), size)
     page = seen.page
     if first == "picked":
         seen.click(seen.part("diagnose", "Mine: you wrote it"))
@@ -1160,7 +1165,7 @@ def test_a_screen_reader_pressing_a_plant_gets_the_plant(visit: Open) -> None:
     assert seen.slip() == ["skill-2", beds[0].plants[2].said]
 
 
-@pytest.mark.parametrize("size", [PHONE, LAPTOP], ids=["phone", "laptop"])
+@BOTH
 def test_an_accessibility_checker_finds_nothing(visit: Open, size: dict) -> None:
     beds = grown(3, 2, 8)
     seen = visit(beds, size, reduced_motion="reduce")
@@ -1338,6 +1343,7 @@ ALSO_OUT = "You also took words out. They're marked under “As it came”."
 LONG = "A line.\n\n" * 9000
 
 
+@BOTH
 @pytest.mark.parametrize(
     ("before", "text", "note", "added", "gone"),
     [
@@ -1372,13 +1378,28 @@ LONG = "A line.\n\n" * 9000
             ["Out."],
             id="from-the-start-of-a-long-part",
         ),
+        pytest.param(
+            "Out.\n\n" + LONG + "The end.",
+            LONG,
+            "You took words out. They're marked under “As it came”, apart from some farther down "
+            "than this page shows.",
+            [],
+            ["Out."],
+            id="from-both-ends-of-a-long-part",
+        ),
     ],
 )
 def test_words_taken_out_are_marked_where_they_were(
-    visit: Open, before: str, text: str, note: str | None, added: list[str], gone: list[str]
+    visit: Open,
+    size: dict,
+    before: str,
+    text: str,
+    note: str | None,
+    added: list[str],
+    gone: list[str],
 ) -> None:
     edited = replace(part("Less", "changed"), text=text, before=before)
-    seen = visit([Bed("a", "b", "tomato", [planted("a", [edited])])])
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [edited])])], size)
     seen.click(".part")
     notes = [said for said in seen.says() if "took words out" in said]
     assert notes == ([note] if note else [])
@@ -1403,10 +1424,11 @@ Some **bold**, *italic*, ***both*** and __more__ words, a snake_case_name, 2 * 3
 > said by **another**"""
 
 
+@BOTH
 @pytest.mark.parametrize("where", ["#says", "#list .says"])
-def test_markup_is_styled_and_every_character_stays(visit: Open, where: str) -> None:
+def test_markup_is_styled_and_every_character_stays(visit: Open, size: dict, where: str) -> None:
     styled = replace(part("Styled"), text=STYLED)
-    seen = visit([Bed("a", "b", "tomato", [planted("a", [styled])])])
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [styled])])], size)
     seen.click(".part")
     if where != "#says":
         seen.page.get_by_role("button", name="List", exact=True).click()
@@ -1424,12 +1446,13 @@ def test_markup_is_styled_and_every_character_stays(visit: Open, where: str) -> 
     assert seen.wrong == []
 
 
+@BOTH
 @pytest.mark.parametrize("ends", ["| ", ""])
-def test_a_wide_table_scrolls_in_a_box_of_its_own(visit: Open, ends: str) -> None:
+def test_a_wide_table_scrolls_in_a_box_of_its_own(visit: Open, size: dict, ends: str) -> None:
     rows = [" | ".join(f"{word} {i}" * 6 for i in range(9)) for word in ("name", "value")]
     table = "\n".join(ends + row for row in [rows[0], " | ".join(["---"] * 9), rows[1]])
     wide = replace(part("Wide"), text=f"Look:\n\n{table}\n")
-    seen = visit([Bed("a", "b", "tomato", [planted("a", [wide])])], PHONE)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [wide])])], size)
     seen.click(".part")
     box = seen.page.get_by_role("region", name="Table")
     assert box.inner_text() == table
@@ -1626,8 +1649,9 @@ def _listed(seen: Visit) -> list[str]:
     return seen.page.locator(".one:visible > summary > span").all_text_contents()
 
 
-def test_the_list_can_be_searched(visit: Open) -> None:
-    seen = visit(_sought())
+@BOTH
+def test_the_list_can_be_searched(visit: Open, size: dict) -> None:
+    seen = visit(_sought(), size)
     page = seen.page
     switch(seen, "List")
     page.locator(".skill > summary").nth(1).click()
@@ -1648,7 +1672,7 @@ def test_the_list_can_be_searched(visit: Open) -> None:
     page.get_by_role("button", name="All parts").click()
     field.fill("")
     assert (_listed(seen), reading(seen)) == before
-    assert page.evaluate("CSS.highlights.get('found').size") == 0
+    page.wait_for_function("() => CSS.highlights.get('found').size == 0")
     assert seen.wrong == []
 
 
@@ -1704,6 +1728,63 @@ def test_going_to_a_part_the_search_hides_ends_the_search(visit: Open) -> None:
     seen.click('.part[data-what="Red"]')
     seen.page.get_by_role("button", name="See in list").click()
     assert reading(seen) == ["Red"] and field.input_value() == ""
+
+
+def test_a_kind_pressed_again_during_a_search_keeps_what_was_open(visit: Open) -> None:
+    seen = visit(_sought())
+    page = seen.page
+    switch(seen, "List")
+    page.locator(".skill > summary").nth(2).click()
+    edited = page.get_by_role("button", name="You edited (1)")
+    everything = page.get_by_role("button", name="All parts")
+    edited.click()
+    page.get_by_label("Search every part").fill("now")
+    everything.click()
+    edited.click()
+    page.get_by_label("Search every part").fill("")
+    assert _listed(seen) == ["Edited"]
+    everything.click()
+    assert _listed(seen) == ["Write the test first"]
+
+
+def test_the_button_that_opens_every_part_says_what_it_does(visit: Open) -> None:
+    seen = visit(_sought())
+    page = seen.page
+    switch(seen, "List")
+    page.locator(".skill > summary").first.click()
+    page.get_by_role("button", name="Open every part").click()
+    page.get_by_role("button", name="Close every part").wait_for()
+    page.locator(".one > summary").first.click()
+    page.get_by_role("button", name="Open every part").click()
+    page.get_by_role("button", name="Close every part").click()
+    page.get_by_role("button", name="Open every part").wait_for()
+    assert page.locator(".one[open]").count() == 0
+
+
+@pytest.mark.parametrize("width", [390, 1280, 1920])
+def test_the_switch_stays_put_when_it_is_pressed(visit: Open, width: int) -> None:
+    seen = visit(grown(3, 2), {"width": width, "height": 800})
+    views = seen.page.locator("#views")
+    before = views.bounding_box()
+    switch(seen, "List")
+    after = views.bounding_box()
+    assert before and after and abs(before["x"] - after["x"]) < 2
+
+
+def test_a_part_picked_on_the_heap_is_the_one_opened_in_the_list(visit: Open) -> None:
+    gone = [part("First", "gone"), part("Second", "gone")]
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [part("Kept"), *gone])])])
+    seen.page.locator("#heap summary").click()
+    seen.page.locator("#heap a", has_text="Second").click()
+    seen.page.get_by_role("button", name="See in list").click()
+    assert reading(seen) == ["Second"]
+
+
+def test_a_renamed_heading_with_no_words_gives_its_old_name(visit: Open) -> None:
+    renamed = replace(part("Now", "changed"), text="", before="", original="Then")
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [renamed])])])
+    seen.click(".part")
+    assert seen.page.get_by_text("You changed only its heading. It was “Then”.").is_visible()
 
 
 def switch(seen: Visit, name: str) -> None:
