@@ -181,11 +181,21 @@ def _compared(was: list[str], now: list[str]) -> list[list[_Run]]:
     if _meetings(was, now) > _TOO_MANY_MEETINGS:
         known = set(was)
         return [[(line, bool(line.strip()) and line not in known)] for line in now]
+    ways = [_lined_up(was, now, across) for across in (False, True)]
+    return min(
+        ways, key=lambda told: sum(len(words) for line in told for words, apart in line if apart)
+    )
+
+
+def _lined_up(was: list[str], now: list[str], across: bool) -> list[list[_Run]]:
+    """The lines of `now` compared with those of `was`: `across` a blank line, for a paragraph that
+    joined another, or with every blank line where it stands."""
     told: list[list[_Run]] = []
-    match = SequenceMatcher(lambda line: not line.strip(), was, now, autojunk=False)
+    passed_over = (lambda line: not line.strip()) if across else None
+    match = SequenceMatcher(passed_over, was, now, autojunk=False)
     for how, i, j, k, end in match.get_opcodes():
         old, new = "\n".join(was[i:j]), "\n".join(now[k:end])
-        one_by_one = j - i == end - k and not _joined(was[i:j], now[k:end])
+        one_by_one = j - i == end - k and not (across and _joined(was[i:j], now[k:end]))
         if how == "replace" and (one_by_one or _too_many(old, new)):
             # as many lines, or too many to tell: each is taken for what became of one
             for a, b in zip_longest(was[i : i + end - k], now[k:end], fillvalue=""):

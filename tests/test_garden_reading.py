@@ -110,6 +110,32 @@ def test_words_that_were_only_taken_out_leave_no_mark() -> None:
     assert blocks(kept, fuller) == [("prose", [kept])]
 
 
+_FOUR = [
+    "Open the file and read it.",
+    "Write a test for the bug.",
+    "Fix the bug, then run it.",
+    "Tell the team what changed.",
+]
+
+
+def test_a_rule_taken_out_marks_none_of_the_words_around_it() -> None:
+    before = "\n\n---\n\n".join(_FOUR)
+    now = before.replace("\n\n---", "", 1)
+    assert all(len(runs) == 1 for _, runs in blocks(now, before))
+    assert "".join(taken_out(before, now)).strip() == "---"
+
+
+def test_a_longer_paragraph_among_rewritten_ones_keeps_its_words() -> None:
+    before = "\n\n".join(["Run the full test suite before you push.", *_FOUR[:2]])
+    now = (
+        "Run the full test suite before you push. Fix failures now.\n\n"
+        "Commit whatever passed today, however small.\n\nNever deploy after five o'clock."
+    )
+    [(_, runs)] = blocks(now, before)
+    assert runs[0] == "Run the full test suite before you push. "
+    assert runs[1].rstrip(".") == "Fix failures now"
+
+
 def taken_out(before: str, now: str, key: str = "Steps") -> list[str]:
     return [run for b in original(key, before, key, now).blocks for run in b.runs[1::2]]
 
