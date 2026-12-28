@@ -134,6 +134,24 @@ def taken_out(before: str, now: str, key: str = "Steps") -> list[str]:
         ),
         pytest.param("One. Two.", "One. Six.", ["Two"], id="a-word-for-a-word"),
         pytest.param(
+            "Old. Two. Three. Four. Five. Old",
+            "New. Two. Four. Five. New",
+            ["Old", "Three.", "Old"],
+            id="a-sentence-between-two-other-changes",
+        ),
+        pytest.param(
+            "Keep them damp. Never dry.\n\nThe wind is what kills them in May.",
+            "Keep them damp.\nThe wind is what kills them in May.\n\nAsk me before you water.",
+            ["Never dry."],
+            id="a-sentence-and-the-break-after-it",
+        ),
+        pytest.param(
+            "Read it all first, " + "".join(f"a{n}, " for n in range(60)) + "read it all first, z",
+            "".join(f"a{n}, " for n in range(60)) + "read it all first, z",
+            ["Read it all first,"],
+            id="an-item-of-a-long-row",
+        ),
+        pytest.param(
             "Keep them damp and out of the wind.",
             "Water twice a week, never at noon of a day.",
             ["Keep them damp and out of the wind."],

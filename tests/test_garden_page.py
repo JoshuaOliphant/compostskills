@@ -14,7 +14,7 @@ from typing import get_args
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from playwright.sync_api import Browser, Page, sync_playwright
+from playwright.sync_api import Browser, Page, ViewportSize, sync_playwright
 
 from compostskills import garden
 from compostskills.garden import Bed, Planted
@@ -368,12 +368,15 @@ def test_the_bar_stays_at_hand(visit: Open, size: dict) -> None:
         assert box and box["y"] >= bar["y"] + bar["height"]
 
 
-def test_the_top_says_how_old_the_garden_is(visit: Open, browser: Browser, tmp_path: Path) -> None:
+@BOTH
+def test_the_top_says_how_old_the_garden_is(
+    visit: Open, browser: Browser, tmp_path: Path, size: ViewportSize
+) -> None:
     visit(grown(1))
     file = tmp_path / "garden.html"
     day = datetime(2026, 12, 28, 23, 30).timestamp()
     os.utime(file, (day, day))
-    page = browser.new_page()
+    page = browser.new_page(viewport=size)
     page.goto(file.as_uri())
     assert page.locator("#saved").inner_text() == "Saved Dec 28, 2026"
     page.route("http://garden.test/", lambda route: route.fulfill(path=file))
@@ -383,16 +386,17 @@ def test_the_top_says_how_old_the_garden_is(visit: Open, browser: Browser, tmp_p
     page.close()
 
 
-def test_the_top_leads_to_how_to_read_a_plant(visit: Open) -> None:
+@BOTH
+def test_the_top_leads_to_how_to_read_a_plant(visit: Open, size: dict) -> None:
     pick = "Pick any part to read it."
-    seen = visit(grown(3))
+    seen = visit(grown(3), size)
     assert pick in seen.page.locator("header").inner_text()
-    plain = visit(grown(3), java_script_enabled=False)
+    plain = visit(grown(3), size, java_script_enabled=False)
     assert pick not in plain.page.locator("header").inner_text()
     for page in (seen.page, plain.page):
         page.get_by_role("link", name="How to read a plant").click()
         box = page.locator("#read h2").bounding_box()
-        assert box and 0 <= box["y"] <= LAPTOP["height"] / 2
+        assert box and 0 <= box["y"] <= size["height"] / 2
 
 
 def test_a_bed_of_one_line_names_has_a_one_line_board(visit: Open) -> None:
@@ -965,8 +969,9 @@ def test_text_that_goes_on_fades(visit: Open, size: dict) -> None:
     seen.page.wait_for_function(f"() => !({fades})()")
 
 
-def test_a_mouse_is_shown_what_a_click_would_choose(visit: Open) -> None:
-    seen = visit(grown(2), reduced_motion="reduce")
+@BOTH
+def test_a_mouse_is_shown_what_a_click_would_choose(visit: Open, size: dict) -> None:
+    seen = visit(grown(2), size, reduced_motion="reduce")
     page, wanted = seen.page, seen.part("diagnose", "Mine: you wrote it")
     rims = page.locator(".rim")
     x, y = seen.on(wanted)

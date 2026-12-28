@@ -22,6 +22,7 @@ _TOO_MANY_MEETINGS = 200_000
 # One that meets itself more often than this, like the commas of a long row, only goes with its
 # neighbors
 _COMMON = 2_500
+_A_SENTENCE = 20  # characters: a shorter line can be in another by chance
 # A line and what became of it are told apart word by word, unless no more than this of either is
 # in the other: then all of it is marked
 _ALIKE = 0.3
@@ -181,10 +182,11 @@ def _compared(was: list[str], now: list[str]) -> list[list[_Run]]:
         known = set(was)
         return [[(line, bool(line.strip()) and line not in known)] for line in now]
     told: list[list[_Run]] = []
-    match = SequenceMatcher(None, was, now, autojunk=False)
+    match = SequenceMatcher(lambda line: not line.strip(), was, now, autojunk=False)
     for how, i, j, k, end in match.get_opcodes():
         old, new = "\n".join(was[i:j]), "\n".join(now[k:end])
-        if how == "replace" and (j - i == end - k or _too_many(old, new)):
+        one_by_one = j - i == end - k and not _joined(was[i:j], now[k:end])
+        if how == "replace" and (one_by_one or _too_many(old, new)):
             # as many lines, or too many to tell: each is taken for what became of one
             for a, b in zip_longest(was[i : i + end - k], now[k:end], fillvalue=""):
                 told += _words_compared(a, b)
@@ -193,6 +195,16 @@ def _compared(was: list[str], now: list[str]) -> list[list[_Run]]:
         else:
             told += [[(line, how == "insert" and bool(line.strip()))] for line in now[k:end]]
     return told
+
+
+def _joined(was: list[str], now: list[str]) -> bool:
+    """Whether a paragraph of one went into a longer one of the other."""
+
+    def within(lines: list[str], others: list[str]) -> bool:
+        whole = "\n".join(others)
+        return any(len(line) >= _A_SENTENCE and line in whole for line in lines)
+
+    return within(was, now) or within(now, was)
 
 
 def _words_compared(was: str, now: str) -> list[list[_Run]]:
@@ -205,11 +217,18 @@ def _words_compared(was: str, now: str) -> list[list[_Run]]:
     whole = [[(line, bool(line.strip()))] for line in lines]
     if _too_many(was, now):
         return whole
-    only_now = [True] * len(b)
-    often = Counter(a)
-    common = {piece for piece, n in Counter(b).items() if n * often[piece] > _COMMON}
-    for same in SequenceMatcher(common.__contains__, a, b, autojunk=False).get_matching_blocks():
-        only_now[same.b : same.b + same.size] = [False] * same.size
+    first = _alike(a, b)
+    last = _alike(a[first:][::-1], b[first:][::-1])
+    while last and not b[-last].isalnum():  # a mark goes with the word before it
+        last -= 1
+    old, new = a[first : len(a) - last], b[first : len(b) - last]
+    often = Counter(old)
+    common = {piece for piece, n in Counter(new).items() if n * often[piece] > _COMMON}
+    apart_here = [True] * len(new)
+    match = SequenceMatcher(common.__contains__, old, new, autojunk=False)
+    for same in match.get_matching_blocks():
+        apart_here[same.b : same.b + same.size] = [False] * same.size
+    only_now = [False] * first + apart_here + [False] * last
     if only_now.count(False) <= _ALIKE * min(len(a), len(b)):
         return whole
     pieces = _PIECES.findall(now)
@@ -228,6 +247,12 @@ def _words_compared(was: str, now: str) -> list[list[_Run]]:
     return told
 
 
+def _alike(a: list[str], b: list[str]) -> int:
+    """How many words the two start with alike."""
+    pairs = enumerate(zip(a, b, strict=False))
+    return next((n for n, (x, y) in pairs if x != y), min(len(a), len(b)))
+
+
 def _settle(pieces: list[str], apart: list[bool]) -> None:
     """Of the places where a run could stand and leave the same words behind, choose the one where
     it starts as a word does: "Two." between "One." and "Three.", never ". Two"."""
@@ -236,9 +261,12 @@ def _settle(pieces: list[str], apart: list[bool]) -> None:
         start = next((n for n in range(end, len(pieces)) if apart[n]), len(pieces))
         end = next((n for n in range(start, len(pieces)) if not apart[n]), len(pieces))
         first, last = start, end
-        while last < len(pieces) and not apart[last] and pieces[first] == pieces[last]:
-            if _starts_a_word(pieces, first):
-                break
+        while (
+            last < len(pieces)
+            and not apart[last]
+            and pieces[first] == pieces[last]
+            and not _starts_a_word(pieces, first)
+        ):
             first, last = first + 1, last + 1
         if first > start and _starts_a_word(pieces, first):
             apart[start:first] = [False] * (first - start)
