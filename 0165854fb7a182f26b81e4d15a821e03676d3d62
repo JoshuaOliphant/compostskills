@@ -1,0 +1,1 @@
+{"gates": "7/7, pytest on Linux CI; 4 known failures on macOS, OLI-736", "ac": "30/30", "mutants": null, "rung": "e2e", "time": "2026-12-28T22:50:18+00:00"}
