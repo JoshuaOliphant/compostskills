@@ -3,6 +3,7 @@ parser. What the page does when somebody uses it is in `test_garden_page.py`."""
 
 import json
 import re
+import shlex
 import shutil
 import time
 from collections.abc import Callable
@@ -37,6 +38,7 @@ from tests.garden import (
     SVG,
     Draw,
     Mark,
+    contrast,
     each,
     edit,
     fills,
@@ -392,9 +394,9 @@ def test_how_a_plant_is_built(remixed, picture: Draw, home: Path) -> None:
     assert [(m.name, m.looks, m.said) for m in found if m.stem == "SKILL.md"] == [
         ("frontmatter", "leaf", "came with x"),
         ("intro", "leaf", "came with x"),
-        ("Steps", "flower", "came with x, changed by you"),
-        ("Ferns, Moss", "cut", "in x, not in yours"),
-        ("Slugs", "fruit", "yours"),
+        ("Steps", "flower", "came with x, you edited it"),
+        ("Ferns, Moss", "cut", "from x, left out of yours"),
+        ("Slugs", "fruit", "you wrote it"),
     ]
     assert [(m.name, m.looks) for m in found if m.stem == ""] == [
         ("notes.txt", "leaf"),
@@ -612,20 +614,20 @@ def test_the_slip_tells_what_a_mark_is() -> None:
     came, on, gone = (
         "Came with diagnosing-bugs",
         "of 6 sections",
-        "In diagnosing-bugs, not in yours",
+        "From diagnosing-bugs, left out of yours",
     )
     assert told(parts) == {
         "frontmatter": ("Name and description", came, f"In diagnose. 1 {on}, about 30 words."),
         "Steps": ("Steps", came, f"In diagnose. 2 {on}. No words of its own."),
         "Steps > Reproduce it": (
             "Reproduce it",
-            f"{came}, changed by you",
+            f"{came}, you edited it",
             f"In diagnose, under Steps. 3 {on}, about 1,200 words.",
         ),
         "Steps > Example": ("Example", came, f"In diagnose, under Steps. 4 {on}, about 120 words."),
         "Steps > Example #2": (
             "Example",
-            "Yours",
+            "You wrote it",
             f"In diagnose, under Steps, the second of that name. 5 {on}, about 1 word.",
         ),
         "Steps > Old": ("Old", gone, "It's on the compost heap."),
@@ -648,7 +650,7 @@ def test_the_slip_tells_what_a_mark_is() -> None:
 def test_opening_words_are_told_as_such() -> None:
     assert told([part("intro", "yours", 9)])["intro"] == (
         "Opening words",
-        "Yours",
+        "You wrote it",
         "In diagnose. 1 of 1 section, about 9 words.",
     )
 
@@ -702,8 +704,8 @@ def test_the_words_count_whose_parts_they_are(tmp_path: Path, run: RunCli, home:
     mine.write_text(mine.read_text() + "# Mine\nAll my own.\n# Also mine\nThis as well.\n")
     (mine.parent / "c.md").write_text("Another of my own.\n")
     said = (
-        "9 sections: 6 came with review, 1 you edited, 2 are yours. 1 more is left out. "
-        "3 files: 2 came with it, 1 is yours."
+        "9 sections: 6 came with review, 1 you edited, 2 you wrote. 1 more is left out. "
+        "3 files: 2 came with it, 1 you wrote."
     )
     result = run("garden", "review")
     picture = home / "garden" / "review.svg"
@@ -719,17 +721,17 @@ def test_the_words_count_whose_parts_they_are(tmp_path: Path, run: RunCli, home:
     [
         pytest.param(
             lambda mine: mine.write_text("# Mine\n"),
-            "1 section: 1 is yours. 5 more are left out. 1 file: 1 came with x.",
+            "1 section, yours. 5 more are left out. 1 file, from x.",
             id="one-of-each",
         ),
         pytest.param(
             lambda mine: mine.write_text(""),
-            "5 sections are left out. 1 file: 1 came with x.",
+            "5 sections are left out. 1 file, from x.",
             id="nothing-left-in-skill-md",
         ),
         pytest.param(
             lambda mine: (mine.write_text(BODY), (mine.parent / "a.md").unlink()),
-            "4 sections: 4 came with x. 1 more is left out. 1 file is left out.",
+            "4 sections, all from x. 1 more is left out. 1 file is left out.",
             id="the-only-file-left-out",
         ),
     ],
@@ -739,9 +741,26 @@ def test_the_words_leave_out_a_count_of_none(run: RunCli, remixed, change, said:
     assert run("garden", "mine").out.splitlines()[1] == said
 
 
+@pytest.mark.parametrize(
+    ("whose", "said"),
+    [
+        pytest.param(["upstream"] * 12, "12 sections, all from writing-plans.", id="all-came"),
+        pytest.param(["changed"], "1 section, which you edited.", id="one-edited"),
+        pytest.param(["changed"] * 2, "2 sections, which you edited.", id="all-edited"),
+        pytest.param(["yours"] * 3, "3 sections, all yours.", id="all-written"),
+        pytest.param(
+            ["changed", "yours"], "2 sections: 1 you edited, 1 you wrote.", id="none-as-it-came"
+        ),
+    ],
+)
+def test_parts_all_of_one_kind_are_counted_once(whose: list[Whose], said: str) -> None:
+    parts = [part(f"Part {i}", one) for i, one in enumerate(whose)]
+    assert garden.sentence(parts, "writing-plans") == said
+
+
 def test_a_name_that_runs_from_right_to_left_leaves_the_sentence_in_order() -> None:
     parts = [part("A"), part("B", "yours")]
-    said = "2 sections: 1 came with \u2068\u05e9\u05dc\u05d5\u05dd\u2069, 1 is yours."
+    said = "2 sections: 1 came with \u2068\u05e9\u05dc\u05d5\u05dd\u2069, 1 you wrote."
     assert garden.sentence(parts, "\u05e9\u05dc\u05d5\u05dd") == said
 
 
@@ -782,8 +801,8 @@ def test_a_picture_has_the_vegetable_of_the_page_and_a_key_to_its_marks(
     ("words", "room", "lines"),
     [
         ("one two three", 60, ["one two", "three"]),
-        ("subagent-driven-development", 90, ["subagent-", "driven-", "development"]),
-        ("a" * 24, 80, ["a" * 12, "a" * 12]),
+        ("subagent-driven-development", 90, ["subagent-driven-", "development"]),
+        ("a" * 24, 80, ["a" * 13, "a" * 11]),
         ("", 80, [""]),
         ("WWW", 1, ["W", "W", "W"]),
     ],
@@ -793,7 +812,7 @@ def test_a_picture_breaks_its_own_lines(words: str, room: float, lines: list[str
 
 
 def test_a_bed_makes_room_for_its_longest_name(remixed, grown) -> None:
-    remixed(BODY, None, "a-name-that-takes-three-lines")
+    remixed(BODY, None, "a-name-that-is-long-enough-to-take-three-lines")
     assert "#bed-0{--rows:3}" in grown()
 
 
@@ -830,14 +849,6 @@ def test_a_full_heap_holds_only_so_many_leaves() -> None:
     assert [leaves(n) for n in (0, 3, 40, 300)] == [0, 3, 40, 40]
 
 
-def test_a_bed_of_more_than_six_takes_the_whole_width() -> None:
-    def full(count: int) -> bool:
-        plants = [Planted(f"r{i}", "x", "said", []) for i in range(count)]
-        return 'class="bed full"' in garden.page([Bed("s", "u", "tomato", plants)], [])
-
-    assert [full(n) for n in (1, 6, 7, 23)] == [False, False, True, True]
-
-
 def test_a_bare_heap_leads_nowhere(remixed, grown) -> None:
     remixed(BODY)
     tags = _Tree(grown()).tags
@@ -863,7 +874,7 @@ def test_a_skill_marked_as_mine_is_all_fruit(run: RunCli, remixed, home: Path, g
     assert drawn(after.plant("c")) == drawn(before.plant("c"))
     assert after.plant("mine").said == "5 sections, all yours. 2 files, all yours."
     assert after.plant("b").said == "4 sections, all yours. 1 more is left out. 2 files, all yours."
-    assert {whose for _, whose, _ in after.plant("mine").told} == {"Yours"}
+    assert {whose for _, whose, _ in after.plant("mine").told} == {"You wrote it"}
 
 
 def test_one_section_marked_as_mine_is_said_plainly(run: RunCli, tmp_path: Path) -> None:
@@ -1037,7 +1048,7 @@ def test_the_page_holds_what_every_part_says(run: RunCli, remixed, home: Path, g
     assert said_on(page)["mine"] == {
         "Name and description": (["name: x\ndescription: x skill"], None),
         "Opening words": (["Read me first."], None),
-        "Steps": ([steps, "blue", " pot for it."], [steps + "third pot for it."]),
+        "Steps": ([steps, "blue", " pot for it."], [steps, "third", " pot for it."]),
         "Ferns": (["Keep them damp, out of the wind and away from the afternoon sun."], None),
         "Moss": (["Leave it alone; it does well enough on the north side of anything."], None),
         "a.bin": (None, None),
@@ -1052,7 +1063,19 @@ def test_a_part_renamed_is_told_by_the_name_it_came_with(remixed, grown) -> None
     [data] = re.findall(r'id="words">(.*?)</script>', grown())
     [part] = [p for p in json.loads(data)[0] if p["what"] == "Below"]
     assert (part["whose"], part["was"], part["deep"]) == ("changed", "Under", 1)
-    assert part["says"]["blocks"] == [[0, "", "Stroll", " to the very end of the garden path."]]
+    assert part["says"]["blocks"] == [
+        ["prose", "", "Stroll", " to the very end of the garden path."]
+    ]
+
+
+def test_a_long_part_says_it_goes_on(remixed, grown) -> None:
+    lines = "".join(f"line {i}\n\n" for i in range(9000))
+    mine = remixed("# Long\n" + lines + "The end.\n")
+    edit(mine, "The end.\n", "")
+    [data] = re.findall(r'id="words">(.*?)</script>', grown())
+    [part] = [p for p in json.loads(data)[0] if p["what"] == "Long"]
+    assert (part["says"]["cut"], part["before"]["cut"], part["before"]["more"]) == (True,) * 3
+    assert "more" not in part["says"]
 
 
 def test_an_edited_part_is_told_from_the_version_the_remix_follows(
@@ -1063,7 +1086,10 @@ def test_an_edited_part_is_told_from_the_version_the_remix_follows(
     edit(home / "remixes" / "myx" / "SKILL.md", "Do it.", "Do it with care.")
     commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice, slowly.")})
     ok(run, "status")
-    assert said_on(grown())["myx"]["Steps"] == (["", "Do it with care."], ["Do it."])
+    assert said_on(grown())["myx"]["Steps"] == (
+        ["Do it ", "with care", "."],
+        ["Do it."],
+    )
 
 
 # Predictable
@@ -1108,7 +1134,7 @@ def test_one_damaged_skill_doesnt_empty_the_garden(
     assert result.err == f"'a' isn't in the garden. {why}\n"
     assert result.out.splitlines()[1] == "2 plants."
     page = read((home / "garden" / "garden.html").read_text("utf-8"))
-    assert "a isn't here: it couldn't be read." in page.text
+    assert "a isn't here: it couldn't be read. Run compostskills garden a to see why." in page.text
     assert page.beds == whole.beds[1:] and page.names() == [["b"], ["c"]]
     for plant in page.plants:
         assert drawn(plant) == drawn(whole.plant(plant.name))
@@ -1121,7 +1147,31 @@ def test_two_that_cant_be_read_are_both_named(run: RunCli, remixed, home: Path) 
     result = run("garden")
     assert (result.code, len(result.err.splitlines())) == (PARTIAL, 2)
     page = read((home / "garden" / "garden.html").read_text("utf-8"))
-    assert "mine and b aren't here: they couldn't be read." in page.text
+    said = (
+        "mine and b aren't here: they couldn't be read. Run compostskills garden mine to see why."
+    )
+    assert said in page.text
+
+
+def test_a_name_a_shell_would_read_as_more_is_quoted() -> None:
+    page = garden.page([Bed("s", "u", "tomato", [Planted("a", "x", "said", [])])], ["b; ls 'c'"])
+    command = shlex.quote("b; ls 'c'")
+    assert f"Run compostskills garden {command} to see why." in read(page).text
+
+
+def test_the_foot_says_what_to_do_next(remixed, home: Path, grown) -> None:
+    remixed(BODY)
+    page = grown()
+    code = [e.text for e in _Tree(page).root.iter("code")]
+    assert code == [
+        "compostskills add owner/repo",
+        "compostskills remix <skill> --as <name>",
+        "compostskills status",
+        "compostskills garden",
+    ]
+    said = "Nothing left out yet. Take a part out of your version, draw the garden again, and"
+    assert f"{said} it's named here." in read(page).text
+    assert str(home) not in page
 
 
 def test_a_skill_the_computer_wont_open_is_left_out(
@@ -1253,6 +1303,16 @@ def test_a_folder_that_cant_be_written_keeps_the_last_one(
     monkeypatch.setattr("compostskills.files.tempfile.mkstemp", refused)
     _refused(run("garden", *asked), f"Can't use {home / 'garden'}: permission denied.")
     assert tree_state(home) == before
+
+
+def test_a_white_flower_stands_out_from_the_grass_and_its_leaf() -> None:
+    [flower] = [m for m in marks(picture_of(ALL_FOUR, "pepper")) if m.looks == "flower"]
+    white = FLOWERS["pepper"]
+    outlines = {e.attrib["stroke"] for e in flower.node.iter() if e.get("fill") == white}
+    assert outlines and white in fills(flower.node, "flower")
+    for ground in ("#e2ebee", "#e9eedd", "#dfe6cd"):
+        assert all(contrast(outline, ground) >= 3 for outline in outlines)
+    assert all(contrast(white, leaf) >= 3 for leaf in fills(flower.node, "leaf"))
 
 
 @pytest.mark.parametrize("vegetable", VEGETABLES)

@@ -378,8 +378,10 @@ def test_a_blank_opening_is_not_a_part(
     found = {m.name: m.looks for m in each(picture())}
     assert found.pop("intro", None) == shows
     assert found == {"frontmatter": "leaf", "Steps": "leaf", "Moss": "leaf"}
-    counted = 3 if shows is None else 4
-    assert run("garden", "mine").out.splitlines()[1].startswith(f"{counted} sections: 3 came with")
+    counted = "3 sections, all from x."
+    if shows:
+        counted = "4 sections: 3 came with x, 1 you wrote."
+    assert run("garden", "mine").out.splitlines()[1] == counted
 
 
 def test_opening_words_that_were_there_can_be_left_out(remixed, picture: Draw) -> None:

@@ -50,24 +50,31 @@ def sentence(parts: list[Part], skill: str, *, mine: bool = False) -> str:
     marked the skill as theirs."""
     main = Counter(p.whose for p in parts if not is_file(p.key))
     files = Counter(p.whose for p in parts if is_file(p.key))
-    told = _count(main, "section", skill, mine)
-    told += _count(files, "file", "it" if main["upstream"] else skill, mine)
+    told = _count(main, "section", skill, skill, mine)
+    told += _count(files, "file", skill, "it" if main["upstream"] else skill, mine)
     return " ".join(told) or "It has no text."
 
 
-def _count(count: Counter[str], noun: str, skill: str, mine: bool) -> list[str]:
+def _count(count: Counter[str], noun: str, skill: str, called: str, mine: bool) -> list[str]:
+    """How many there are of `noun`. `called` is what `skill` is called among other counts."""
     came, edited, own, gone = (count[w] for w in ("upstream", "changed", "yours", "gone"))
     here = came + edited + own
+    nouns = f"{here} {noun}{'' if here == 1 else 's'}"
+    every = "" if here == 1 else "all "
     told = []
-    if here and mine:
-        told.append(f"1 {noun}, yours." if here == 1 else f"{here} {noun}s, all yours.")
+    if here and (mine or own == here):
+        told.append(f"{nouns}, {every}yours.")
+    elif here and came == here:
+        told.append(f"{nouns}, {every}from {_apart(skill)}.")
+    elif here and edited == here:
+        told.append(f"{nouns}, which you edited.")
     elif here:
         each = [
-            f"{came} came with {_apart(skill)}" if came else "",
+            f"{came} came with {_apart(called)}" if came else "",
             f"{edited} you edited" if edited else "",
-            f"{own} {'is' if own == 1 else 'are'} yours" if own else "",
+            f"{own} you wrote" if own else "",
         ]
-        told.append(f"{here} {noun}{'' if here == 1 else 's'}: {', '.join(filter(None, each))}.")
+        told.append(f"{nouns}: {', '.join(filter(None, each))}.")
     if gone:
         more = "more " if here else f"{noun}{'' if gone == 1 else 's'} "
         told.append(f"{gone} {more}{'is' if gone == 1 else 'are'} left out.")
@@ -93,7 +100,7 @@ def told(name: str, skill: str, run: list[Part], on_stem: list[Part], keys: set[
     p = run[0]
     label = ", ".join(q.key.removeprefix(FILE_PREFIX) for q in run)
     if p.whose == "gone":
-        whose = f"In {_apart(skill)}, not in yours"
+        whose = f"From {_apart(skill)}, left out of yours"
         names = [named(q.key, keys)[0] for q in run]
         if len(run) == 1:
             return Told(names[0], whose, "It's on the compost heap.", f"{label}: {_low(whose)}")
@@ -101,7 +108,11 @@ def told(name: str, skill: str, run: list[Part], on_stem: list[Part], keys: set[
         return Told(parts_left_out(len(run)), whose, where, f"{label}: {_low(whose)}")
 
     came = f"Came with {_apart(skill)}"
-    whose = {"upstream": came, "changed": f"{came}, changed by you", "yours": "Yours"}[p.whose]
+    whose = {
+        "upstream": came,
+        "changed": f"{came}, you edited it",
+        "yours": "You wrote it",
+    }[p.whose]
     what, under = named(p.key, keys)
     here = [q for q in on_stem if q.whose != "gone"]
     place = f"In {_apart(name)}{under}. {here.index(p) + 1} of {len(here)} {_kind(p, len(here))}"

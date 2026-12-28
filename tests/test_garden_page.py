@@ -8,22 +8,25 @@ import os
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import get_args
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from playwright.sync_api import Browser, Page, sync_playwright
+from playwright.sync_api import Browser, Page, ViewportSize, sync_playwright
 
 from compostskills import garden
 from compostskills.garden import Bed, Planted
 from compostskills.garden.vegetables import VEGETABLES
 from compostskills.whose import Part, Whose
+from tests.garden import contrast
 
 pytestmark = pytest.mark.browser
 
 PHONE = {"width": 390, "height": 844}
-LAPTOP = {"width": 1280, "height": 720}
+LAPTOP = {"width": 1280, "height": 800}
+BOTH = pytest.mark.parametrize("size", [PHONE, LAPTOP], ids=["phone", "laptop"])
 SCREENS = [(320, 568), (390, 844), (768, 1024), (1280, 720), (1920, 1080)]
 KEY = ["Leaf came with it", "Flower you edited", "Fruit you wrote", "Cut stem left out"]
 
@@ -92,6 +95,10 @@ class Visit:
         """The words marked as the person's own."""
         return self.page.locator(f"{where} mark:visible").all_inner_texts()
 
+    def taken_out(self, where: str = "#says") -> list[str]:
+        """The words marked as ones the person took out."""
+        return self.page.locator(f"{where} del:visible").all_inner_texts()
+
     def plant(self, name: str) -> str:
         return f'.plant[data-name="{name}"]'
 
@@ -133,7 +140,7 @@ class Visit:
     def faded(self, what: str) -> bool:
         """Whether something ends up faded, once it stops changing."""
         node = self.page.locator(what).first
-        node.evaluate("e => Promise.all(e.getAnimations({subtree: true}).map(a => a.finished))")
+        node.evaluate("() => Promise.allSettled(document.getAnimations().map(a => a.finished))")
         shown = node.evaluate(
             """e => { let all = 1; for (; e.id != "beds"; e = e.parentElement)
                 all *= +getComputedStyle(e).opacity; return all; }"""
@@ -284,6 +291,167 @@ def test_every_collection_makes_a_garden(
     assert seen.wrong == []
 
 
+def _bed(source: str, *sizes: int) -> Bed:
+    plants = [
+        planted(f"{source}-{n}", [part(f"Part {k}") for k in range(size)])
+        for n, size in enumerate(sizes)
+    ]
+    return Bed(source, "MIT license", "tomato", plants)
+
+
+def test_the_first_screen_shows_names(visit: Open) -> None:
+    seen = visit([_bed("a", 21, 9, 12, 7, 14)], LAPTOP)
+    key = seen.page.locator("#slip").bounding_box()
+    assert key
+    for tag in seen.page.locator(".plant .tag").all():
+        box = tag.bounding_box()
+        assert box and box["y"] >= 0 and box["y"] + box["height"] <= key["y"]
+    scale = "getComputedStyle(document.documentElement).getPropertyValue('--k')"
+    assert seen.page.evaluate(scale) == ".95"
+
+
+@pytest.mark.parametrize("width", [1280, 1920])
+@pytest.mark.parametrize(
+    "beds",
+    [
+        [_bed("a", 6)],
+        [_bed("a", 21, 9, 12, 7, 14)],
+        [_bed("a", 6, 6, 6, 6, 6, 6, 6)],
+        [_bed("a", 9, 9, 9), _bed("b", 5, 5, 5), _bed("c", *[8] * 8), _bed("d", 7, 7)],
+    ],
+    ids=["one", "five", "seven", "sixteen-from-four"],
+)
+def test_beds_use_the_width(visit: Open, beds: list[Bed], width: int) -> None:
+    seen = visit(beds, {"width": width, "height": 800})
+    left, right, found = seen.page.evaluate(
+        """() => {
+            const style = getComputedStyle(document.getElementById("beds"));
+            const rows = bed => new Set([...bed.querySelectorAll(".plant")]
+                .map(p => Math.round(p.getBoundingClientRect().bottom))).size;
+            return [parseFloat(style.paddingLeft), innerWidth - parseFloat(style.paddingRight),
+                [...document.querySelectorAll(".bed")].map(bed => {
+                    const r = bed.getBoundingClientRect();
+                    const sign = bed.querySelector(".sign").getBoundingClientRect().left;
+                    return [Math.round(r.top), r.left, r.right, rows(bed), sign]; })];
+        }"""
+    )
+    lines: dict[int, list] = {}
+    for top, *bed in found:
+        lines.setdefault(top, []).append(bed)
+    assert list(lines) == sorted(lines)
+    for line in lines.values():
+        assert (line[0][0], line[-1][1]) == pytest.approx((left, right), abs=1)
+        assert line[0][3] == pytest.approx(left, abs=1)
+        assert len(line) == 1 or [rows for _, _, rows, _ in line] == [1] * len(line)
+    if len(beds) == 1 and len(beds[0].plants) == 5:
+        assert found[0][3] == 1
+
+
+@BOTH
+def test_the_bar_stays_at_hand(visit: Open, size: dict) -> None:
+    seen = visit(grown(4, 9, 3), size, reduced_motion="reduce")
+    page = seen.page
+    for bed in page.locator(".bed").all():
+        bed.evaluate("e => e.scrollIntoView({block: 'start'})")
+        for control in (page.locator("#find summary"), page.locator("#views")):
+            box = control.bounding_box()
+            assert box and 0 <= box["y"] <= 60
+            middle = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
+            assert control.evaluate(
+                "(e, [x, y]) => e.contains(document.elementFromPoint(x, y))", middle
+            )
+    bar = page.locator("#views").bounding_box()
+    assert bar
+    seen.find("skill-6")
+    for _ in range(12):
+        page.keyboard.press("ArrowUp")
+        box = page.locator(".part.is").bounding_box()
+        assert box and box["y"] >= bar["y"] + bar["height"]
+
+
+@BOTH
+def test_the_top_says_how_old_the_garden_is(
+    visit: Open, browser: Browser, tmp_path: Path, size: ViewportSize
+) -> None:
+    visit(grown(1))
+    file = tmp_path / "garden.html"
+    day = datetime(2026, 12, 28, 23, 30).timestamp()
+    os.utime(file, (day, day))
+    page = browser.new_page(viewport=size)
+    page.goto(file.as_uri())
+    assert page.locator("#saved").inner_text() == "Saved Dec 28, 2026"
+    page.route("http://garden.test/", lambda route: route.fulfill(path=file))
+    page.goto("http://garden.test/")
+    assert page.locator("h1").inner_text() == "Your garden"
+    assert not page.locator("#saved").is_visible()
+    page.close()
+
+
+@BOTH
+def test_signs_line_up_with_the_page_and_the_keys_buttons_have_an_edge(
+    visit: Open, size: dict
+) -> None:
+    page = visit(grown(3, 2), size).page
+    title = page.locator("h1").bounding_box()
+    signs = [sign.bounding_box() for sign in page.locator(".sign").all()]
+    assert title and signs[0] and signs[0]["x"] == title["x"]
+    edge, ground = page.locator("#key button").first.evaluate(
+        """e => [getComputedStyle(e).borderTopColor,
+            getComputedStyle(document.getElementById("slip")).backgroundColor]
+            .map(c => c.match(/\\d+/g).map(n => (+n).toString(16).padStart(2, "0")))
+            .map(parts => "#" + parts.join(""))"""
+    )
+    assert contrast(edge, ground) >= 3
+
+
+@BOTH
+def test_the_top_leads_to_how_to_read_a_plant(visit: Open, size: dict) -> None:
+    pick = "Pick any part to read it."
+    seen = visit(grown(3), size)
+    assert pick in seen.page.locator("header").inner_text()
+    plain = visit(grown(3), size, java_script_enabled=False)
+    assert pick not in plain.page.locator("header").inner_text()
+    for page in (seen.page, plain.page):
+        page.get_by_role("link", name="How to read a plant").click()
+        box = page.locator("#read h2").bounding_box()
+        assert box and 0 <= box["y"] <= size["height"] / 2
+
+
+def test_a_bed_of_one_line_names_has_a_one_line_board(visit: Open) -> None:
+    names = ["writing-plans-xy", "brainstorming-a", "mmmmmmmm", "iiiiiiiiiiiiiiiiiiiiiiiiiii"]
+    beds = [Bed(name, "u", "tomato", [planted(name, DIAGNOSE[:2])]) for name in names]
+    seen = visit([*beds, Bed("two", "u", "tomato", [planted("mmmmmmmmmmmmmmm", DIAGNOSE[:2])])])
+    lines = seen.page.evaluate(
+        """() => [...document.querySelectorAll(".bed")].map(bed => {
+            const tag = bed.querySelector(".tag"), style = getComputedStyle(tag);
+            const text = tag.clientHeight - 3;
+            return [Math.round(text / parseFloat(style.lineHeight)),
+                +getComputedStyle(bed).getPropertyValue("--rows")];
+        })"""
+    )
+    assert lines == [[1, 1]] * len(names) + [[2, 2]]
+
+
+def test_the_bare_heap_ends_on_more_than_a_word(visit: Open) -> None:
+    bare = [Bed("a", "b", "tomato", [planted("a", [part("Came")])])]
+    for size in (PHONE, LAPTOP):
+        words = (
+            visit(bare, size)
+            .page.locator("#heap p")
+            .evaluate(
+                """e => { const text = e.firstChild, range = document.createRange(), lines = {};
+                for (const word of text.data.matchAll(/\\S+/g)) {
+                    range.setStart(text, word.index);
+                    range.setEnd(text, word.index + word[0].length);
+                    const y = Math.round(range.getBoundingClientRect().top);
+                    lines[y] = (lines[y] ?? 0) + 1;
+                }
+                return Object.values(lines).at(-1); }"""
+            )
+        )
+        assert words > 1
+
+
 @pytest.mark.parametrize("size", [24, 32])
 def test_larger_text_still_fits_its_boards(chrome, tmp_path: Path, size: int) -> None:
     """For somebody who set their browser's own text larger."""
@@ -375,14 +543,12 @@ def test_a_pictures_words_stay_on_it_and_off_each_other(browser: Browser, vegeta
 def test_choosing_a_part_says_what_it_is(visit: Open) -> None:
     seen = visit(grown(3, 2))
     assert seen.slip() == KEY
-    edited = seen.part(
-        "diagnose", "Steps > Reproduce it: came with diagnosing-bugs, changed by you"
-    )
+    edited = seen.part("diagnose", "Steps > Reproduce it: came with diagnosing-bugs, you edited it")
     for shape in (".flower", ".leaf"):
         seen.click(edited, shape)
         assert seen.slip() == [
             "Reproduce it",
-            "Came with diagnosing-bugs, changed by you",
+            "Came with diagnosing-bugs, you edited it",
             "In diagnose, under Steps. 3 of 5 sections, about 120 words.",
         ]
         beside = seen.page.locator("#whose svg")
@@ -390,7 +556,7 @@ def test_choosing_a_part_says_what_it_is(visit: Open) -> None:
         assert beside.get_attribute("class") == "mark tomato"
         assert beside.get_attribute("data-mark") == "changed"
         assert not seen.faded(edited)
-        assert seen.faded(seen.part("diagnose", "Mine: yours"))
+        assert seen.faded(seen.part("diagnose", "Mine: you wrote it"))
         assert seen.faded(f"{seen.plant('skill-1')} .part")
         seen.page.keyboard.press("Escape")
 
@@ -399,14 +565,14 @@ def test_choosing_a_part_says_what_it_is(visit: Open) -> None:
     ("title", "said"),
     [
         (
-            "Steps > Old: in diagnosing-bugs, not in yours",
-            ["Old", "In diagnosing-bugs, not in yours", "It's on the compost heap."],
+            "Steps > Old: from diagnosing-bugs, left out of yours",
+            ["Old", "From diagnosing-bugs, left out of yours", "It's on the compost heap."],
         ),
         (
-            "Minimise, Post-mortem: in diagnosing-bugs, not in yours",
+            "Minimise, Post-mortem: from diagnosing-bugs, left out of yours",
             [
                 "2 parts left out",
-                "In diagnosing-bugs, not in yours",
+                "From diagnosing-bugs, left out of yours",
                 "Minimise and Post-mortem. They're on the compost heap.",
             ],
         ),
@@ -435,6 +601,8 @@ def test_a_finger_near_a_part_is_enough(visit: Open) -> None:
     out = 1 if x > 195 else -1
     seen.page.touchscreen.tap(x + out * 22, y)
     assert seen.slip()[0] == "One"
+    seen.page.keyboard.press("Escape")
+    seen.page.evaluate("scrollTo(0, 0)")
     seen.page.touchscreen.tap(x + out * 28, y)
     assert seen.slip() == KEY
 
@@ -507,8 +675,8 @@ def test_a_name_tag_chooses_its_plant(visit: Open) -> None:
 @pytest.mark.parametrize("how", ["button", "escape", "ground", "title"])
 def test_letting_go(visit: Open, how: str) -> None:
     seen = visit(grown(3))
-    seen.click(seen.part("diagnose", "Mine: yours"))
-    assert seen.slip()[:2] == ["Mine", "Yours"]
+    seen.click(seen.part("diagnose", "Mine: you wrote it"))
+    assert seen.slip()[:2] == ["Mine", "You wrote it"]
     if how == "button":
         seen.page.get_by_role("button", name="Show the key").click()
     elif how == "escape":
@@ -555,8 +723,83 @@ def test_pressing_a_mark_lights_only_its_kind(visit: Open) -> None:
     seen.page.keyboard.press("Escape")
     assert lit() == everything and flower.get_attribute("aria-pressed") == "false"
     flower.click()
-    seen.click(seen.part("diagnose", "Mine: yours"))
+    seen.click(seen.part("diagnose", "Mine: you wrote it"))
     assert seen.slip()[0] == "Mine" and seen.page.locator("[data-only]").count() == 0
+
+
+def _lit(seen: Visit) -> str | None:
+    return seen.page.locator("#beds").get_attribute("data-only")
+
+
+@BOTH
+def test_a_lit_kind_stays_lit_while_its_parts_are_read(visit: Open, size: dict) -> None:
+    seen = visit(grown(3, 2), size, reduced_motion="reduce")
+    page = seen.page
+    edited = seen.part("diagnose", "Steps > Reproduce it: came with diagnosing-bugs, you edited it")
+    flower = page.get_by_role("button", name="Flower, you edited")
+    flower.click()
+    seen.click(edited)
+    assert (seen.slip()[0], _lit(seen)) == ("Reproduce it", "changed")
+    page.get_by_role("button", name="Show the key").click()
+    assert flower.get_attribute("aria-pressed") == "true" and not seen.faded(edited)
+    seen.click(edited)
+    page.locator("h1").click()
+    assert (seen.slip(), _lit(seen)) == (KEY, "changed")
+    page.locator(f"{seen.plant('diagnose')} svg").focus()
+    page.keyboard.press("ArrowRight")
+    page.locator(f"{seen.plant('skill-2')} .tag").click()
+    seen.find("diagnose")
+    assert (seen.slip()[0], _lit(seen)) == ("diagnose", "changed")
+    seen.click(edited)
+    page.keyboard.press("Escape")
+    assert (seen.slip(), _lit(seen)) == (KEY, None)
+    flower.click()
+    seen.click(seen.part("diagnose", "Mine: you wrote it"))
+    assert (seen.slip()[0], _lit(seen)) == ("Mine", None)
+
+
+@BOTH
+def test_up_and_down_go_through_one_kind(visit: Open, size: dict) -> None:
+    def edits(name: str, *flowers: str) -> Planted:
+        kinds = [
+            part(f"{name}{k}", "changed" if str(k) in flowers else "upstream") for k in range(9)
+        ]
+        return planted(name, kinds)
+
+    beds = [
+        Bed("a", "b", "tomato", [edits("a", "1", "6"), edits("b")]),
+        Bed("c", "d", "pea", [edits("c", "0")]),
+    ]
+    seen = visit(beds, size, reduced_motion="reduce")
+    page, press = seen.page, seen.page.keyboard.press
+    page.get_by_role("button", name="Flower, you edited").click()
+
+    def met(step: Callable[[], None]) -> str:
+        step()
+        slip, box = (page.locator(s).bounding_box() for s in ("#slip", ".part.is"))
+        assert slip and box and box["y"] >= 52 and box["y"] + box["height"] <= slip["y"]
+        assert _lit(seen) == "changed"
+        return seen.slip()[0]
+
+    def key(name: str) -> Callable[[], None]:
+        return lambda: press(name)
+
+    seen.click('.part[data-what="a1"]')
+    up = page.get_by_role("button", name="Next flower up")
+    down = page.get_by_role("button", name="Next flower down")
+    assert [met(up.click) for _ in range(3)] == ["a6", "c0", "a1"]
+    assert [met(down.click) for _ in range(3)] == ["c0", "a6", "a1"]
+    page.locator(f"{seen.plant('a')} svg").focus()
+    assert [met(key("ArrowUp")) for _ in range(2)] == ["a6", "c0"] and focused(seen) == "c"
+    press("ArrowLeft")
+    assert (seen.slip()[0], met(key("ArrowUp"))) == ("b", "c0")
+    press("ArrowLeft")
+    assert met(key("ArrowDown")) == "a6"
+    press("Escape")
+    assert focused(seen) == "a"
+    press("ArrowUp")
+    assert seen.slip()[0] == "a0"
+    assert page.get_by_role("button", name="Next part up").count() == 1
 
 
 def test_a_mark_that_is_out_of_view_is_brought_into_it(visit: Open) -> None:
@@ -595,7 +838,7 @@ def test_finding_a_plant(visit: Open) -> None:
     assert focused(seen) == "skill-16"
 
 
-@pytest.mark.parametrize("size", [PHONE, LAPTOP], ids=["phone", "laptop"])
+@BOTH
 def test_from_the_heap_to_the_cut_stem(visit: Open, size: dict) -> None:
     seen = visit(grown(3, 2, 12), size, reduced_motion="reduce")
     page = seen.page
@@ -606,7 +849,7 @@ def test_from_the_heap_to_the_cut_stem(visit: Open, size: dict) -> None:
     page.get_by_role("link", name="Post-mortem, from diagnose").click()
     assert seen.slip() == [
         "Post-mortem",
-        "In diagnosing-bugs, not in yours",
+        "From diagnosing-bugs, left out of yours",
         "Left out with 1 other beside it. They're on the compost heap.",
     ]
     assert seen.chosen() == "diagnose"
@@ -622,7 +865,11 @@ def test_from_the_cut_stem_back_to_the_heap(visit: Open) -> None:
     assert page.evaluate("document.activeElement.tagName") == "SUMMARY"
     picked = page.get_by_role("link", name="Old, from diagnose")
     picked.click()
-    assert seen.slip() == ["Old", "In diagnosing-bugs, not in yours", "It's on the compost heap."]
+    assert seen.slip() == [
+        "Old",
+        "From diagnosing-bugs, left out of yours",
+        "It's on the compost heap.",
+    ]
     page.get_by_role("button", name="Back to the heap").click()
     assert picked.evaluate("e => e == document.activeElement") and seen.chosen() is None
     box = picked.bounding_box()
@@ -651,7 +898,7 @@ def test_the_arrow_keys_walk_the_garden(visit: Open) -> None:
     beds = grown(2, 1, 3)
     seen = visit(beds, reduced_motion="reduce")
     press = seen.page.keyboard.press
-    for _ in range(5):  # past the heap, the two views and Find a plant
+    for _ in range(6):  # past how to read it, the heap, Find a plant and the two views
         press("Tab")
     names = [p.name for bed in beds for p in bed.plants]
     assert focused(seen) == names[0] and seen.slip() == KEY
@@ -679,7 +926,7 @@ def test_the_arrow_keys_walk_the_garden(visit: Open) -> None:
 def test_up_and_down_go_along_the_parts(visit: Open) -> None:
     seen = visit(grown(1))
     press = seen.page.keyboard.press
-    for _ in range(5):
+    for _ in range(6):
         press("Tab")
     walked = []
     for _ in range(9):
@@ -702,15 +949,177 @@ def test_up_and_down_go_along_the_parts(visit: Open) -> None:
     assert seen.slip() == KEY and focused(seen) == "diagnose"
 
 
-def test_the_page_stays_put_while_what_is_chosen_is_in_view(visit: Open) -> None:
-    seen = visit(grown(3, 3, 3), {"width": 1280, "height": 900}, reduced_motion="reduce")
-    seen.page.evaluate("scrollTo(0, 60)")
-    seen.page.locator(f"{seen.plant('diagnose')} .tag").click()
-    assert focused(seen) == "diagnose"  # a click brings the arrow keys along
-    for _ in range(9):
-        seen.page.keyboard.press("ArrowUp")
-    seen.page.wait_for_timeout(200)
-    assert seen.slip()[0] == "b.md" and seen.page.evaluate("scrollY") == 60
+@BOTH
+def test_walking_a_plant_moves_nothing(visit: Open, size: dict) -> None:
+    beds = [_bed("a", 8, 3), _bed("b", 9), _bed("c", 21)]
+    beds[0].plants[0].parts[2] = replace(part("Long"), text="A line.\n\n" * 90)
+    seen = visit(beds, size, reduced_motion="reduce")
+
+    def walk(plant: str, steps: int) -> list[tuple[float, float]]:
+        seen.page.locator(f"{seen.plant(plant)} .tag").click()
+        assert focused(seen) == plant  # a click brings the arrow keys along
+        met = []
+        for _ in range(steps):
+            seen.page.keyboard.press("ArrowUp")
+            slip = seen.page.locator("#slip").bounding_box()
+            box = seen.page.locator(".part.is").bounding_box()
+            assert slip and box and box["y"] >= 52 and box["y"] + box["height"] <= slip["y"]
+            met.append((slip["height"], seen.page.evaluate("scrollY")))
+        return met
+
+    assert len(set(walk("a-0", 8))) == 1
+    tall = walk("c-0", 21)
+    assert len({high for high, _ in tall}) == 1
+    assert 1 < len({y for _, y in tall}) < 8
+
+
+@BOTH
+def test_text_that_goes_on_fades(visit: Open, size: dict) -> None:
+    long = replace(part("Long"), text="A line.\n\n" * 90)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [part("Short"), long])])], size)
+    fades = "() => getComputedStyle(document.getElementById('slip'), '::after').content != 'none'"
+    seen.find("a")
+    seen.page.keyboard.press("ArrowUp")
+    assert not seen.page.evaluate(fades)
+    seen.page.keyboard.press("ArrowUp")
+    assert seen.page.evaluate(fades)
+    seen.page.locator("#told").evaluate("e => e.scrollTop = e.scrollHeight")
+    seen.page.wait_for_function(f"() => !({fades})()")
+
+
+@BOTH
+def test_a_mouse_is_shown_what_a_click_would_choose(visit: Open, size: dict) -> None:
+    seen = visit(grown(2), size, reduced_motion="reduce")
+    page, wanted = seen.page, seen.part("diagnose", "Mine: you wrote it")
+    rims = page.locator(".rim")
+    x, y = seen.on(wanted)
+    page.mouse.move(x, y)
+    assert rims.count() == 1
+    assert rims.evaluate("e => e.nextSibling.dataset.what") == "Mine"
+    stroke = "e => getComputedStyle(e.querySelector('path')).stroke"
+    assert rims.evaluate(stroke) == "rgb(29, 38, 29)"
+    box = page.locator(wanted).bounding_box()
+    assert box
+    page.mouse.move(box["x"] + box["width"] + 8, box["y"] + box["height"] / 2)
+    named = rims.evaluate("e => e.nextSibling.dataset.what")
+    page.mouse.down()
+    page.mouse.up()
+    assert seen.slip()[0] == named
+    page.mouse.move(5, 5)
+    assert rims.count() == 0
+    page.locator(f"{seen.plant('diagnose')} .tag").hover()
+    assert rims.count() == 0
+    seen.click(wanted)
+    page.mouse.wheel(0, 300)
+    page.wait_for_function("() => !document.querySelector('.rim + [data-what=Mine]')")
+
+    finger = visit(grown(2), PHONE, has_touch=True, is_mobile=True)
+    finger.page.touchscreen.tap(*finger.on(wanted))
+    assert finger.slip()[0] == "Mine" and finger.page.locator(".rim").count() == 0
+
+
+HIDDEN = """() => {
+    const e = document.activeElement;
+    if (e === document.body) return null;
+    const box = e.getBoundingClientRect(), name = e.id || e.textContent.slice(0, 30) || e.className;
+    for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) {
+        const x = box.left + box.width * i / 10, y = box.top + box.height * j / 10;
+        const top = document.elementFromPoint(x, y);
+        const drawn = e.tagName == "svg" && top?.closest("#beds");
+        if (top && (e.contains(top) || drawn)) return [name, true];
+    }
+    return [name, false];
+}"""
+
+
+@BOTH
+@pytest.mark.parametrize("state", ["finding", "picked", "list"])
+def test_what_has_focus_is_never_hidden(visit: Open, state: str, size: dict) -> None:
+    table = "a | b\n- | -\nc | d\n\n"
+    edited = replace(part("Table", "changed"), text=table * 9, before="Old.\n\n" + table * 9)
+    left = [part(f"Old {i}", "gone") for i in range(12)]
+    beds = [Bed("a", "b", "tomato", [planted("a", [part("One"), edited, *left])]), *grown(4)]
+    seen = visit(beds, size, reduced_motion="reduce")
+    page = seen.page
+    page.locator("#heap details").evaluate("e => e.open = true")
+    if state == "finding":
+        page.locator("#find summary").click()
+    elif state == "picked":
+        seen.click('.part[data-what="Table"]')
+    else:
+        page.get_by_role("button", name="List", exact=True).click()
+        page.locator(".skill summary").first.click()
+        page.get_by_role("button", name="Open every part").click()
+    page.evaluate("() => { document.activeElement.blur(); scrollTo(0, 0); }")
+    for key in ("Tab", "Shift+Tab"):
+        met = 0
+        for _ in range(150):
+            page.keyboard.press(key)
+            found = page.evaluate(HIDDEN)
+            if found is None:
+                break
+            assert found[1], (key, found)
+            met += 1
+        assert met > 15
+
+
+@pytest.mark.parametrize("vegetable", VEGETABLES)
+def test_the_focus_ring_is_whole(visit: Open, vegetable) -> None:
+    sizes = [21, 3, 3, 3, 3]
+    plants = [planted(f"p{n}", [part(f"P {k}") for k in range(s)]) for n, s in enumerate(sizes)]
+    seen = visit([Bed("a", "b", vegetable, plants)], {"width": 640, "height": 1000})
+    ring = seen.page.locator(".plant svg").first
+    seen.page.locator("#views button").last.focus()
+    seen.page.keyboard.press("Tab")
+    style = ring.evaluate(
+        """e => { const s = getComputedStyle(e);
+            return [s.outlineWidth, s.outlineOffset, s.boxShadow] }"""
+    )
+    assert style == ["3px", "-3px", "rgb(251, 251, 247) 0px 0px 0px 5px inset"]
+    inside = """e => {
+        const r = e.getBoundingClientRect(), u = e.closest("ul").getBoundingClientRect();
+        return r.left >= u.left && r.right <= u.right && r.top >= u.top && r.bottom <= u.bottom }"""
+    assert ring.evaluate(inside)
+
+
+def test_at_twice_the_size_there_is_room_to_read(visit: Open) -> None:
+    text = "".join(f"Line {i} of what it says.\n\n" for i in range(30))
+    edited = replace(part("Edited", "changed"), text=text, before="Old.\n\n" + text)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [edited])])], {"width": 640, "height": 400})
+    seen.click(".part")
+    page = seen.page
+    told = page.locator("#told")
+    assert told.evaluate("e => e.contains(document.getElementById('what'))")
+    told.evaluate("e => e.scrollTop = 400")
+    room = told.evaluate("e => e.clientHeight / parseFloat(getComputedStyle(e).lineHeight)")
+    assert room >= 4
+    for name in ("Show the key", "Next part up", "Next part down"):
+        box = page.get_by_role("button", name=name).bounding_box()
+        assert box and box["y"] >= 0 and box["y"] + box["height"] <= 400
+
+
+@BOTH
+@pytest.mark.parametrize("first", ["picked", "lit"])
+def test_escape_closes_find_a_plant_first(visit: Open, size: dict, first: str) -> None:
+    seen = visit(grown(2), size)
+    page = seen.page
+    if first == "picked":
+        seen.click(seen.part("diagnose", "Mine: you wrote it"))
+    else:
+        page.get_by_role("button", name="Fruit, you wrote").click()
+
+    def held() -> bool:
+        if first == "picked":
+            return seen.slip()[0] == "Mine"
+        return page.locator("#beds").get_attribute("data-only") == "yours"
+
+    page.locator("#find summary").click()
+    page.locator("#find a").first.focus()
+    page.keyboard.press("Escape")
+    assert page.locator("#find").get_attribute("open") is None and held()
+    assert page.evaluate("document.activeElement.textContent") == "Find a plant"
+    page.keyboard.press("Escape")
+    assert not held()
 
 
 def test_the_two_buttons_walk_a_plant(visit: Open) -> None:
@@ -779,7 +1188,7 @@ def test_a_screen_reader_pressing_a_plant_gets_the_plant(visit: Open) -> None:
     assert seen.slip() == ["skill-2", beds[0].plants[2].said]
 
 
-@pytest.mark.parametrize("size", [PHONE, LAPTOP], ids=["phone", "laptop"])
+@BOTH
 def test_an_accessibility_checker_finds_nothing(visit: Open, size: dict) -> None:
     beds = grown(3, 2, 8)
     seen = visit(beds, size, reduced_motion="reduce")
@@ -794,8 +1203,13 @@ def test_an_accessibility_checker_finds_nothing(visit: Open, size: dict) -> None
     seen.page.get_by_role("link", name="3 parts left out").click()
     check()
     seen.find("diagnose")
-    seen.page.get_by_role("button", name="Next part up").click()
+    seen.page.get_by_role("button", name="Next leaf up").click()
     check()
+    seen.page.get_by_role("button", name="See in list").click()
+    for words in ("says", "lichen"):
+        seen.page.get_by_label("Search every part").fill(words)
+        check()
+    switch(seen, "Garden")
     for bed in beds:
         assert seen.page.get_by_role("region", name=bed.title, exact=True).count() == 1
         for p in bed.plants:
@@ -934,22 +1348,170 @@ def test_an_edited_part_shows_whose_words_are_whose(visit: Open) -> None:
     for _ in range(3):
         seen.page.get_by_role("button", name="Next part up").click()
     ours, theirs = (
-        seen.page.get_by_role("button", name=n, exact=True) for n in ("Yours", "As it came")
+        seen.page.get_by_role("button", name=n, exact=True) for n in ("Your version", "As it came")
     )
-    assert seen.says() == ["Steps > Reproduce it says this."] and seen.marked() == ["says"]
+    assert seen.says() == [ALSO_OUT, "Steps > Reproduce it says this."]
+    assert seen.marked() == ["says"]
     assert ours.get_attribute("aria-pressed") == "true"
     theirs.click()
     assert seen.says() == ["Steps > Reproduce it said this."] and seen.marked() == []
+    assert seen.taken_out() == ["said"]
     assert [b.get_attribute("aria-pressed") for b in (ours, theirs)] == ["false", "true"]
     ours.click()
     assert seen.marked() == ["says"]
 
 
-def test_an_edit_that_only_took_words_out_says_so(visit: Open) -> None:
-    less = replace(part("Less", "changed"), text="One two.", before="One and two.")
-    seen = visit([Bed("a", "b", "tomato", [planted("a", [less])])])
+ONLY_OUT = "You only took words out. They're marked under “As it came”."
+ALSO_OUT = "You also took words out. They're marked under “As it came”."
+LONG = "A line.\n\n" * 9000
+
+
+@BOTH
+@pytest.mark.parametrize(
+    ("before", "text", "note", "added", "gone"),
+    [
+        pytest.param(
+            "One. Two. Three.", "One. Three.", ONLY_OUT, [], ["Two."], id="only-taken-out"
+        ),
+        pytest.param(
+            "One. Two. Three.", "One. Three. Four.", ALSO_OUT, ["Four."], ["Two."], id="both"
+        ),
+        pytest.param("One.", "One. Two.", None, ["Two."], [], id="only-added"),
+        pytest.param(
+            "Keep it dry, out of the wind, away from the cat and in the dark.",
+            "Keep it dry.",
+            ONLY_OUT,
+            [],
+            [", out of the wind, away from the cat and in the dark"],
+            id="nearly-all-taken-out",
+        ),
+        pytest.param(
+            LONG + "The end.",
+            LONG,
+            "You took words out, farther down than this page shows.",
+            [],
+            [],
+            id="past-what-the-page-shows",
+        ),
+        pytest.param(
+            "Out.\n\n" + LONG,
+            LONG,
+            "You took words out. They're marked under “As it came”.",
+            [],
+            ["Out."],
+            id="from-the-start-of-a-long-part",
+        ),
+        pytest.param(
+            "Out.\n\n" + LONG + "The end.",
+            LONG,
+            "You took words out. They're marked under “As it came”, apart from some farther down "
+            "than this page shows.",
+            [],
+            ["Out."],
+            id="from-both-ends-of-a-long-part",
+        ),
+    ],
+)
+def test_words_taken_out_are_marked_where_they_were(
+    visit: Open,
+    size: dict,
+    before: str,
+    text: str,
+    note: str | None,
+    added: list[str],
+    gone: list[str],
+) -> None:
+    edited = replace(part("Less", "changed"), text=text, before=before)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [edited])])], size)
     seen.click(".part")
-    assert seen.says() == ["You only took words out. They're under “As it came”.", "One two."]
+    notes = [said for said in seen.says() if "took words out" in said]
+    assert notes == ([note] if note else [])
+    assert (seen.marked(), seen.taken_out()) == (added, [])
+    seen.page.get_by_role("button", name="As it came").click()
+    assert (seen.marked(), seen.taken_out()) == ([], gone)
+    if gone:
+        line = seen.page.locator("#says del").evaluate(
+            "e => getComputedStyle(e).textDecorationLine"
+        )
+        assert line == "line-through"
+    if before.startswith(LONG):
+        assert seen.says()[-1] == "This is only the start of the original."
+
+
+STYLED = """# A **title**
+
+Some **bold**, *italic*, ***both*** and __more__ words, a snake_case_name, 2 * 3 * 4.
+
+- in `a **b** c` an [address](https://example.com/a_b_c) and \\*no style\\*
+1. ``a ` b`` and *open
+> said by **another**"""
+
+
+@BOTH
+@pytest.mark.parametrize("where", ["#says", "#list .says"])
+def test_markup_is_styled_and_every_character_stays(visit: Open, size: dict, where: str) -> None:
+    styled = replace(part("Styled"), text=STYLED)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [styled])])], size)
+    seen.click(".part")
+    if where != "#says":
+        seen.page.get_by_role("button", name="List", exact=True).click()
+
+    def looking(look: str) -> list[str]:
+        return seen.page.locator(f"{where} .{look}:not(.faint)").all_text_contents()
+
+    assert seen.page.locator(f"{where} .words").text_content() == STYLED
+    assert looking("bold") == [" A ", "title", "bold", "both", "more", "another"]
+    assert looking("italic") == ["italic", "both"]
+    assert looking("code") == ["a **b** c", "a ` b"]
+    faint = seen.page.locator(f"{where} .faint").all_text_contents()
+    assert "".join(faint) == "#****************____-``[](https://example.com/a_b_c)1.````>****"
+    assert seen.page.locator(f"{where} .words a").count() == 0
+    assert seen.wrong == []
+
+
+@BOTH
+@pytest.mark.parametrize("ends", ["| ", ""])
+def test_a_wide_table_scrolls_in_a_box_of_its_own(visit: Open, size: dict, ends: str) -> None:
+    rows = [" | ".join(f"{word} {i}" * 6 for i in range(9)) for word in ("name", "value")]
+    table = "\n".join(ends + row for row in [rows[0], " | ".join(["---"] * 9), rows[1]])
+    wide = replace(part("Wide"), text=f"Look:\n\n{table}\n")
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [wide])])], size)
+    seen.click(".part")
+    box = seen.page.get_by_role("region", name="Table")
+    assert box.inner_text() == table
+    assert box.evaluate("e => e.scrollWidth > e.clientWidth && e.tabIndex == 0")
+    line = "e => e.clientHeight < 5 * parseFloat(getComputedStyle(e).lineHeight)"
+    assert box.evaluate(line), "a row takes more than one line"
+    box.focus()
+    seen.page.keyboard.press("ArrowRight")
+    seen.page.wait_for_function("() => document.activeElement.scrollLeft > 0")
+    assert seen.page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<img src=x onerror=alert(1)><script>alert(2)</script>\n[go](javascript:alert(3))",
+        "*" * 39_999 + "a",
+        "*a" * 20_000,
+        "**a*b_c`" * 5_000,
+        "[" * 20_000 + "](" * 10_000,
+        "`" + " ``" * 13_000,
+        "* " * 19_999 + "a",
+    ],
+    ids=["tags", "asterisks", "pairs", "unclosed", "brackets", "backticks", "bullets"],
+)
+def test_markup_is_never_more_than_text(visit: Open, text: str) -> None:
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [replace(part("Odd"), text=text)])])])
+    began = seen.page.evaluate("performance.now()")
+    seen.click(".part")
+    took = seen.page.evaluate(
+        "began => { document.body.offsetHeight; return performance.now() - began }", began
+    )
+    assert took < 1000
+    assert seen.page.locator("#says .words").text_content() == text.rstrip()
+    assert seen.page.locator("#says :is(img, script, a)").count() == 0
+    assert (seen.wrong, seen.asked[1:]) == ([], [])
 
 
 def test_a_part_written_nearly_anew_is_not_marked_all_over(visit: Open) -> None:
@@ -979,7 +1541,7 @@ def _changed(key: str, original: str, text: str | None, before: str) -> Part:
         ),
         (
             _changed("file:b.md", "file:a.md", "Same it is.", "Same it was."),
-            ["Its name was “a.md”.", "Same it is."],
+            [ALSO_OUT, "Its name was “a.md”.", "Same it is."],
         ),
         (_changed("file:a.md", "file:a.md", None, "It was text."), []),
     ],
@@ -1056,10 +1618,10 @@ def test_the_list_has_every_skill_and_every_part(visit: Open, screen: tuple[int,
             [spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2],
         )
     rows.nth(2).click()
-    assert seen.says(".one") == ["Steps > Reproduce it says this."]
+    assert seen.says(".one") == [ALSO_OUT, "Steps > Reproduce it says this."]
     assert seen.marked(".one") == ["says"]
     rows.nth(3).click()
-    assert seen.says(".one")[1:] == ["Steps > Old says this."]
+    assert seen.says(".one")[2:] == ["Steps > Old says this."]
     assert page.evaluate("document.documentElement.scrollWidth") <= screen[0]
     found = Axe().run(page)
     assert found.violations_count == 0, found.generate_report()
@@ -1082,6 +1644,184 @@ def test_the_list_can_show_only_one_kind(visit: Open) -> None:
     assert page.locator(".one:visible").count() == 0
 
 
+def _sought() -> list[Bed]:
+    first = "Write the test\nfirst, always. Then write the TEST first again.\n"
+    odd = "Use `.*` or <b>.\n"
+    return [
+        Bed(
+            "a",
+            "b",
+            "tomato",
+            [
+                planted("tdd", [replace(part("Red"), text=first), replace(part("Odd"), text=odd)]),
+                planted(
+                    "own",
+                    [
+                        replace(part("Rule", "yours"), text="I write the test first."),
+                        replace(part("Edited", "changed"), text="Now.", before="Only then."),
+                        replace(part("Gone", "gone"), text="It said lichen."),
+                    ],
+                ),
+            ],
+        ),
+        Bed("c", "d", "pea", [planted("other", [part("Write the test first")])]),
+    ]
+
+
+def _listed(seen: Visit) -> list[str]:
+    return seen.page.locator(".one:visible > summary > span").all_text_contents()
+
+
+@BOTH
+def test_the_list_can_be_searched(visit: Open, size: dict) -> None:
+    seen = visit(_sought(), size)
+    page = seen.page
+    switch(seen, "List")
+    page.locator(".skill > summary").nth(1).click()
+    page.locator(".one > summary", has_text="Edited").click()
+    before = (_listed(seen), reading(seen))
+    field, said = page.get_by_label("Search every part"), page.locator("#list [role=status]")
+    field.fill("write the test first")
+    assert _listed(seen) == ["Red", "Rule", "Write the test first"]
+    assert page.locator(".source:visible").count() == 2
+    assert said.inner_text() == "3 parts in 3 skills hold “write the test first”."
+    page.locator(".one > summary", has_text="Red").click()
+    page.wait_for_function("() => CSS.highlights.get('found')?.size == 2")
+    found = page.evaluate("[...CSS.highlights.get('found')].map(String)")
+    assert found == ["Write the test first", "write the TEST first"]
+    page.get_by_role("button", name="You wrote (1)").click()
+    assert _listed(seen) == ["Rule"]
+    assert said.inner_text() == "1 part in 1 skill holds “write the test first”."
+    page.get_by_role("button", name="All parts").click()
+    field.fill("")
+    assert (_listed(seen), reading(seen)) == before
+    page.wait_for_function("() => CSS.highlights.get('found').size == 0")
+    assert seen.wrong == []
+
+
+@BOTH
+@pytest.mark.parametrize(
+    ("text", "listed"),
+    [
+        pytest.param(".*", ["Odd"], id="a-pattern"),
+        pytest.param("<b>", ["Odd"], id="a-tag"),
+        pytest.param("lichen", ["Gone"], id="left-out"),
+        pytest.param("Only then", [], id="only-in-the-original"),
+        pytest.param("n[o", [], id="an-open-bracket"),
+    ],
+)
+def test_a_search_reads_what_was_typed(
+    visit: Open, size: dict, text: str, listed: list[str]
+) -> None:
+    seen = visit(_sought(), size)
+    page = seen.page
+    switch(seen, "List")
+    field = page.get_by_label("Search every part")
+    field.fill(text)
+    assert _listed(seen) == listed
+    if not listed:
+        nothing = page.locator("#list [role=status]")
+        assert nothing.inner_text() == f"Nothing holds “{text}”."
+        page.get_by_role("button", name="You wrote (1)").click()
+        assert nothing.inner_text() == f"Nothing under “You wrote” holds “{text}”."
+        page.get_by_role("button", name="All parts").click()
+        page.get_by_role("button", name="Clear the search").click()
+        assert field.input_value() == "" and field.evaluate("e => e === document.activeElement")
+    field.fill("   ")
+    assert page.locator(".skill:visible").count() == 3 and _listed(seen) == []
+    assert not page.locator("#list [role=status]").is_visible()
+
+
+def test_a_kind_pressed_during_a_search_outlives_it(visit: Open) -> None:
+    seen = visit(_sought())
+    page = seen.page
+    switch(seen, "List")
+    field = page.get_by_label("Search every part")
+    field.fill("test")
+    page.get_by_role("button", name="You wrote (1)").click()
+    field.fill("")
+    assert _listed(seen) == ["Rule"]
+    page.get_by_role("button", name="All parts").click()
+    assert _listed(seen) == [] and page.locator(".skill:visible").count() == 3
+
+
+def test_going_to_a_part_the_search_hides_ends_the_search(visit: Open) -> None:
+    seen = visit(_sought(), reduced_motion="reduce")
+    switch(seen, "List")
+    field = seen.page.get_by_label("Search every part")
+    field.fill("lichen")
+    switch(seen, "Garden")
+    seen.click('.part[data-what="Red"]')
+    seen.page.get_by_role("button", name="See in list").click()
+    assert reading(seen) == ["Red"] and field.input_value() == ""
+
+
+def test_a_kind_pressed_again_during_a_search_keeps_what_was_open(visit: Open) -> None:
+    seen = visit(_sought())
+    page = seen.page
+    switch(seen, "List")
+    page.locator(".skill > summary").nth(2).click()
+    edited = page.get_by_role("button", name="You edited (1)")
+    everything = page.get_by_role("button", name="All parts")
+    edited.click()
+    page.get_by_label("Search every part").fill("now")
+    everything.click()
+    edited.click()
+    page.get_by_label("Search every part").fill("")
+    assert _listed(seen) == ["Edited"]
+    everything.click()
+    assert _listed(seen) == ["Write the test first"]
+
+
+def test_the_button_that_opens_every_part_says_what_it_does(visit: Open) -> None:
+    seen = visit(_sought())
+    page = seen.page
+    switch(seen, "List")
+    page.locator(".skill > summary").first.click()
+    page.get_by_role("button", name="Open every part").click()
+    page.get_by_role("button", name="Close every part").wait_for()
+    page.locator(".one > summary").first.click()
+    page.get_by_role("button", name="Open every part").click()
+    page.get_by_role("button", name="Close every part").click()
+    page.get_by_role("button", name="Open every part").wait_for()
+    assert page.locator(".one[open]").count() == 0
+
+
+@pytest.mark.parametrize("width", [1160, 1280, 1920])
+def test_the_switch_covers_nothing_of_the_list(visit: Open, width: int) -> None:
+    seen = visit(grown(3, 2), {"width": width, "height": 800})
+    switch(seen, "List")
+    views = seen.page.locator("#views").bounding_box()
+    row = seen.page.locator(".source").first.bounding_box()
+    assert views and row and row["x"] + row["width"] < views["x"]
+
+
+@pytest.mark.parametrize("width", [390, 1280, 1920])
+def test_the_switch_stays_put_when_it_is_pressed(visit: Open, width: int) -> None:
+    seen = visit(grown(3, 2), {"width": width, "height": 800})
+    views = seen.page.locator("#views")
+    before = views.bounding_box()
+    switch(seen, "List")
+    after = views.bounding_box()
+    assert before and after and abs(before["x"] - after["x"]) < 2
+
+
+def test_a_part_picked_on_the_heap_is_the_one_opened_in_the_list(visit: Open) -> None:
+    gone = [part("First", "gone"), part("Second", "gone")]
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [part("Kept"), *gone])])])
+    seen.page.locator("#heap summary").click()
+    seen.page.locator("#heap a", has_text="Second").click()
+    seen.page.get_by_role("button", name="See in list").click()
+    assert reading(seen) == ["Second"]
+
+
+def test_a_renamed_heading_with_no_words_gives_its_old_name(visit: Open) -> None:
+    renamed = replace(part("Now", "changed"), text="", before="", original="Then")
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [renamed])])])
+    seen.click(".part")
+    assert seen.page.get_by_text("You changed only its heading. It was “Then”.").is_visible()
+
+
 def switch(seen: Visit, name: str) -> None:
     seen.page.get_by_role("button", name=name, exact=True).click()
 
@@ -1093,7 +1833,7 @@ def reading(seen: Visit) -> list[str]:
 def test_the_other_view_opens_on_what_was_being_read(visit: Open) -> None:
     seen = visit(grown(3, 2, 12), PHONE, reduced_motion="reduce")
     page = seen.page
-    seen.click(seen.part("diagnose", "Mine: yours"))
+    seen.click(seen.part("diagnose", "Mine: you wrote it"))
     page.get_by_role("button", name="See in list").click()
     assert reading(seen) == ["Mine"]
     row = page.locator(".one[open]")

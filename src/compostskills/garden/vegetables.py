@@ -165,7 +165,7 @@ def _tomato_flower() -> Shape:
 
 def _pepper_flower() -> Shape:
     d = "M0 0C-6 -4 -5 -12 0 -15C5 -12 6 -4 0 0Z"
-    look = 'fill="#fffdf4" stroke="#b9bfa4" stroke-width=".8"'
+    look = 'fill="#fffdf4" stroke="#6f7a5c" stroke-width="1.2"'
     return _star("#5f8a45", _petals(d, 6, look), "#8aa84c")
 
 
