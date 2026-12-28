@@ -22,7 +22,6 @@ _TOO_MANY_MEETINGS = 200_000
 # One that meets itself more often than this, like the commas of a long row, only goes with its
 # neighbors
 _COMMON = 2_500
-_A_SENTENCE = 20  # characters: a shorter line can be in another by chance
 # A line and what became of it are told apart word by word, unless no more than this of either is
 # in the other: then all of it is marked
 _ALIKE = 0.3
@@ -178,43 +177,53 @@ def _cells(row: str) -> int:
 
 def _compared(was: list[str], now: list[str]) -> list[list[_Run]]:
     """Each line of `now`, with the words that aren't in `was` told from the others."""
-    if _meetings(was, now) > _TOO_MANY_MEETINGS:
+    if _meetings(_written(was), _written(now)) > _TOO_MANY_MEETINGS:
         known = set(was)
         return [[(line, bool(line.strip()) and line not in known)] for line in now]
-    ways = [_lined_up(was, now, across) for across in (False, True)]
-    return min(
-        ways, key=lambda told: sum(len(words) for line in told for words, apart in line if apart)
-    )
+    ways = [_lined_up(was, now, across=True)]
+    if _meetings(was, now) <= _TOO_MANY_MEETINGS:
+        ways.insert(0, _lined_up(was, now, across=False))
+    return min(ways, key=_marked)
 
 
 def _lined_up(was: list[str], now: list[str], across: bool) -> list[list[_Run]]:
     """The lines of `now` compared with those of `was`: `across` a blank line, for a paragraph that
     joined another, or with every blank line where it stands."""
-    told: list[list[_Run]] = []
-    passed_over = (lambda line: not line.strip()) if across else None
-    match = SequenceMatcher(passed_over, was, now, autojunk=False)
+    there = [n for n, line in enumerate(was) if line.strip() or not across]
+    here = [n for n, line in enumerate(now) if line.strip() or not across]
+    told: list[list[_Run]] = [[(line, False)] for line in now]
+    match = SequenceMatcher(None, [was[n] for n in there], [now[n] for n in here], autojunk=False)
     for how, i, j, k, end in match.get_opcodes():
-        old, new = "\n".join(was[i:j]), "\n".join(now[k:end])
-        one_by_one = j - i == end - k and not (across and _joined(was[i:j], now[k:end]))
-        if how == "replace" and (one_by_one or _too_many(old, new)):
-            # as many lines, or too many to tell: each is taken for what became of one
-            for a, b in zip_longest(was[i : i + end - k], now[k:end], fillvalue=""):
-                told += _words_compared(a, b)
+        if how == "insert":
+            for n in here[k:end]:
+                told[n] = [(now[n], bool(now[n].strip()))]
         elif how == "replace":
-            told += _words_compared(old, new)
-        else:
-            told += [[(line, how == "insert" and bool(line.strip()))] for line in now[k:end]]
+            first, last = here[k], here[end - 1] + 1
+            told[first:last] = _replaced(was[there[i] : there[j - 1] + 1], now[first:last])
     return told
 
 
-def _joined(was: list[str], now: list[str]) -> bool:
-    """Whether a paragraph of one went into a longer one of the other."""
+def _replaced(was: list[str], now: list[str]) -> list[list[_Run]]:
+    """The lines of `now` that stand where those of `was` did, each taken for what became of one
+    or all of them compared together, whichever marks less."""
+    old, new = "\n".join(was), "\n".join(now)
+    too_many = _too_many(old, new)
+    ways = []
+    if len(was) == len(now) or too_many:
+        pairs = zip_longest(was[: len(now)], now, fillvalue="")
+        ways.append([line for a, b in pairs for line in _words_compared(a, b)])
+    if not too_many:
+        ways.append(_words_compared(old, new))
+    return min(ways, key=_marked)
 
-    def within(lines: list[str], others: list[str]) -> bool:
-        whole = "\n".join(others)
-        return any(len(line) >= _A_SENTENCE and line in whole for line in lines)
 
-    return within(was, now) or within(now, was)
+def _marked(told: list[list[_Run]]) -> int:
+    """How many characters are told apart."""
+    return sum(len(words) for line in told for words, apart in line if apart)
+
+
+def _written(lines: list[str]) -> list[str]:
+    return [line for line in lines if line.strip()]
 
 
 def _words_compared(was: str, now: str) -> list[list[_Run]]:

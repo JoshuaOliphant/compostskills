@@ -136,6 +136,25 @@ def test_a_longer_paragraph_among_rewritten_ones_keeps_its_words() -> None:
     assert runs[1].rstrip(".") == "Fix failures now"
 
 
+@pytest.mark.parametrize("beside", ["{joined}\n\n{added}", "{added}\n\n{joined}"])
+def test_short_paragraphs_that_joined_stay_unmarked_beside_an_added_one(beside: str) -> None:
+    before = "Run the tests.\n\nFix what fails.\n\n" + _FOUR[3]
+    added = "Ask before you push anything."
+    now = beside.format(joined="Run the tests. Fix what fails.", added=added) + "\n\n" + _FOUR[3]
+    [(_, runs)] = blocks(now, before)
+    assert runs[1::2] == [added]
+    assert taken_out(before, now) == []
+
+
+def test_blank_lines_dont_make_a_text_too_long_to_compare() -> None:
+    steps = [f"Step {n} says to do thing {n}. Then rest a bit." for n in range(900)]
+    before = "\n\n".join(steps)
+    now = before.replace("thing 2. Then rest a bit.", "thing 2.", 1)
+    [(_, runs)] = blocks(now, before)
+    assert len(runs) == 1
+    assert taken_out(before, now) == ["Then rest a bit."]
+
+
 def taken_out(before: str, now: str, key: str = "Steps") -> list[str]:
     return [run for b in original(key, before, key, now).blocks for run in b.runs[1::2]]
 
