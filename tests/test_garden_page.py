@@ -8,6 +8,7 @@ import os
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import get_args
 
@@ -286,6 +287,146 @@ def test_every_collection_makes_a_garden(
         fits = box["height"] <= slip["y"] - 10
         assert box["y"] >= 0 if fits else box["y"] + box["height"] >= slip["y"] - 20
     assert seen.wrong == []
+
+
+def _bed(source: str, *sizes: int) -> Bed:
+    plants = [
+        planted(f"{source}-{n}", [part(f"Part {k}") for k in range(size)])
+        for n, size in enumerate(sizes)
+    ]
+    return Bed(source, "MIT license", "tomato", plants)
+
+
+def test_the_first_screen_shows_names(visit: Open) -> None:
+    seen = visit([_bed("a", 21, 9, 12, 7, 14)], {"width": 1280, "height": 800})
+    key = seen.page.locator("#slip").bounding_box()
+    assert key
+    for tag in seen.page.locator(".plant .tag").all():
+        box = tag.bounding_box()
+        assert box and box["y"] >= 0 and box["y"] + box["height"] <= key["y"]
+    scale = "getComputedStyle(document.documentElement).getPropertyValue('--k')"
+    assert seen.page.evaluate(scale) == ".95"
+
+
+@pytest.mark.parametrize("width", [1280, 1920])
+@pytest.mark.parametrize(
+    "beds",
+    [
+        [_bed("a", 6)],
+        [_bed("a", 21, 9, 12, 7, 14)],
+        [_bed("a", 6, 6, 6, 6, 6, 6, 6)],
+        [_bed("a", 9, 9, 9), _bed("b", 5, 5, 5), _bed("c", *[8] * 8), _bed("d", 7, 7)],
+    ],
+    ids=["one", "five", "seven", "sixteen-from-four"],
+)
+def test_beds_use_the_width(visit: Open, beds: list[Bed], width: int) -> None:
+    seen = visit(beds, {"width": width, "height": 800})
+    left, right, found = seen.page.evaluate(
+        """() => {
+            const style = getComputedStyle(document.getElementById("beds"));
+            const rows = bed => new Set([...bed.querySelectorAll(".plant")]
+                .map(p => Math.round(p.getBoundingClientRect().bottom))).size;
+            return [parseFloat(style.paddingLeft), innerWidth - parseFloat(style.paddingRight),
+                [...document.querySelectorAll(".bed")].map(bed => {
+                    const r = bed.getBoundingClientRect();
+                    const sign = bed.querySelector(".sign").getBoundingClientRect().left;
+                    return [Math.round(r.top), r.left, r.right, rows(bed), sign]; })];
+        }"""
+    )
+    lines: dict[int, list] = {}
+    for top, *bed in found:
+        lines.setdefault(top, []).append(bed)
+    assert list(lines) == sorted(lines)
+    for line in lines.values():
+        assert (line[0][0], line[-1][1]) == pytest.approx((left, right), abs=1)
+        assert line[0][3] == pytest.approx(left, abs=1)
+        assert len(line) == 1 or [rows for _, _, rows, _ in line] == [1] * len(line)
+    if len(beds) == 1 and len(beds[0].plants) == 5:
+        assert found[0][3] == 1
+
+
+@pytest.mark.parametrize("size", [LAPTOP, PHONE], ids=["laptop", "phone"])
+def test_the_bar_stays_at_hand(visit: Open, size: dict) -> None:
+    seen = visit(grown(4, 9, 3), size, reduced_motion="reduce")
+    page = seen.page
+    for bed in page.locator(".bed").all():
+        bed.evaluate("e => e.scrollIntoView({block: 'start'})")
+        for control in (page.locator("#find summary"), page.locator("#views")):
+            box = control.bounding_box()
+            assert box and 0 <= box["y"] <= 60
+            middle = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
+            assert control.evaluate(
+                "(e, [x, y]) => e.contains(document.elementFromPoint(x, y))", middle
+            )
+    bar = page.locator("#views").bounding_box()
+    assert bar
+    seen.find("skill-6")
+    for _ in range(12):
+        page.keyboard.press("ArrowUp")
+        box = page.locator(".part.is").bounding_box()
+        assert box and box["y"] >= bar["y"] + bar["height"]
+
+
+def test_the_top_says_how_old_the_garden_is(visit: Open, browser: Browser, tmp_path: Path) -> None:
+    visit(grown(1))
+    file = tmp_path / "garden.html"
+    day = datetime(2026, 12, 28, 23, 30).timestamp()
+    os.utime(file, (day, day))
+    page = browser.new_page()
+    page.goto(file.as_uri())
+    assert page.locator("#saved").inner_text() == "Saved Dec 28, 2026"
+    page.route("http://garden.test/", lambda route: route.fulfill(path=file))
+    page.goto("http://garden.test/")
+    assert page.locator("h1").inner_text() == "Your garden"
+    assert not page.locator("#saved").is_visible()
+    page.close()
+
+
+def test_the_top_leads_to_how_to_read_a_plant(visit: Open) -> None:
+    pick = "Pick any part to read it."
+    seen = visit(grown(3))
+    assert pick in seen.page.locator("header").inner_text()
+    plain = visit(grown(3), java_script_enabled=False)
+    assert pick not in plain.page.locator("header").inner_text()
+    for page in (seen.page, plain.page):
+        page.get_by_role("link", name="How to read a plant").click()
+        box = page.locator("#read h2").bounding_box()
+        assert box and 0 <= box["y"] <= LAPTOP["height"] / 2
+
+
+def test_a_bed_of_one_line_names_has_a_one_line_board(visit: Open) -> None:
+    names = ["writing-plans-xy", "brainstorming-a", "mmmmmmmm", "iiiiiiiiiiiiiiiiiiiiiiiiiii"]
+    beds = [Bed(name, "u", "tomato", [planted(name, DIAGNOSE[:2])]) for name in names]
+    seen = visit([*beds, Bed("two", "u", "tomato", [planted("mmmmmmmmmmmmmmm", DIAGNOSE[:2])])])
+    lines = seen.page.evaluate(
+        """() => [...document.querySelectorAll(".bed")].map(bed => {
+            const tag = bed.querySelector(".tag"), style = getComputedStyle(tag);
+            const text = tag.clientHeight - 3;
+            return [Math.round(text / parseFloat(style.lineHeight)),
+                +getComputedStyle(bed).getPropertyValue("--rows")];
+        })"""
+    )
+    assert lines == [[1, 1]] * len(names) + [[2, 2]]
+
+
+def test_the_bare_heap_ends_on_more_than_a_word(visit: Open) -> None:
+    bare = [Bed("a", "b", "tomato", [planted("a", [part("Came")])])]
+    for size in (PHONE, {"width": 1280, "height": 800}):
+        words = (
+            visit(bare, size)
+            .page.locator("#heap p")
+            .evaluate(
+                """e => { const text = e.firstChild, range = document.createRange(), lines = {};
+                for (const word of text.data.matchAll(/\\S+/g)) {
+                    range.setStart(text, word.index);
+                    range.setEnd(text, word.index + word[0].length);
+                    const y = Math.round(range.getBoundingClientRect().top);
+                    lines[y] = (lines[y] ?? 0) + 1;
+                }
+                return Object.values(lines).at(-1); }"""
+            )
+        )
+        assert words > 1
 
 
 @pytest.mark.parametrize("size", [24, 32])
@@ -657,7 +798,7 @@ def test_the_arrow_keys_walk_the_garden(visit: Open) -> None:
     beds = grown(2, 1, 3)
     seen = visit(beds, reduced_motion="reduce")
     press = seen.page.keyboard.press
-    for _ in range(5):  # past the heap, the two views and Find a plant
+    for _ in range(6):  # past how to read it, the heap, Find a plant and the two views
         press("Tab")
     names = [p.name for bed in beds for p in bed.plants]
     assert focused(seen) == names[0] and seen.slip() == KEY
@@ -685,7 +826,7 @@ def test_the_arrow_keys_walk_the_garden(visit: Open) -> None:
 def test_up_and_down_go_along_the_parts(visit: Open) -> None:
     seen = visit(grown(1))
     press = seen.page.keyboard.press
-    for _ in range(5):
+    for _ in range(6):
         press("Tab")
     walked = []
     for _ in range(9):

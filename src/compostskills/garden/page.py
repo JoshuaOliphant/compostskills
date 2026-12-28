@@ -12,6 +12,7 @@ import base64
 import hashlib
 import json
 import math
+import shlex
 from dataclasses import dataclass
 from importlib import resources
 
@@ -27,8 +28,7 @@ from compostskills.sections import FILE_PREFIX
 from compostskills.whose import Part, stem_of
 
 _SCRIPTS = ("read.js", "page.js", "list.js")  # one script: each uses what the ones before it name
-_FULL = 6  # plants: a bed with more takes the whole width
-_TAG = (16, 128)  # the size of the words on a name tag, and the room for them
+_TAG = (16, 134)  # the size of the words on a name tag, and the room for them
 
 
 @dataclass(frozen=True)
@@ -72,21 +72,25 @@ def page(beds: list[Bed], missing: list[str]) -> str:
 <main>
 <header>
 <div>
+<div id="title">
 <h1><span class="in-garden">Your garden</span><span class="in-list">Your skills</span></h1>
+<p id="saved" hidden></p>
+</div>
 <p>{len(plants)} skill{"" if len(plants) == 1 else "s"}.<span class="in-garden"> Leaves came with \
-a skill, and flowers and fruit are yours.</span></p>
+a skill, and flowers and fruit are yours.<span class="in-awake"> Pick any part to read it.</span> \
+<a href="#read">How to read a plant</a></span></p>
 {_missing(missing)}</div>
 {_to_heap(bin_, len(left_out))}
 </header>
 <div id="bar">
+<details id="find">
+<summary>Find a plant</summary>
+<div><ul>{_names(plants)}</ul></div>
+</details>
 <div id="views" role="group" aria-label="How to see your skills" hidden>
 <button type="button" data-view="garden">Garden</button>
 <button type="button" data-view="list">List</button>
 </div>
-<details id="find">
-<summary>Find a plant</summary>
-<ul>{_names(plants)}</ul>
-</details>
 </div>
 <section id="list" aria-label="Your skills" hidden></section>
 <div id="beds">{_beds(beds, plants)}</div>
@@ -126,6 +130,10 @@ a skill, and flowers and fruit are yours.</span></p>
 <p><b>Each bed is a place skills came from,</b> planted with one vegetable.</p>
 </div>
 </section>
+<section id="next" aria-labelledby="next-title">
+<h2 id="next-title">What to do next</h2>
+<ul>{_next()}</ul>
+</section>
 </main>
 <script type="application/json" id="words">{_words([p for _, p, _ in plants])}</script>
 <script>{script}</script>
@@ -141,7 +149,11 @@ def _missing(names: list[str]) -> str:
     if not names:
         return ""
     verb = "isn't here: it" if len(names) == 1 else "aren't here: they"
-    return f'<p id="missing">{as_text(listed(names))} {verb} couldn\'t be read.</p>\n'
+    command = as_text(f"compostskills garden {shlex.quote(names[0])}")
+    return (
+        f'<p id="missing">{as_text(listed(names))} {verb} couldn\'t be read. '
+        f"Run <code>{command}</code> to see why.</p>\n"
+    )
 
 
 def _to_heap(bin_: str, count: int) -> str:
@@ -178,9 +190,8 @@ def _beds(beds: list[Bed], plants: list[tuple[Bed, Planted, Plant]]) -> str:
             for n, (_, p, plant) in enumerate(plants[first : first + len(bed.plants)], first)
         )
         first += len(bed.plants)
-        full = " full" if len(bed.plants) > _FULL else ""
         drawn += (
-            f'<section class="bed{full}" id="bed-{i}" data-vegetable="{bed.vegetable}" '
+            f'<section class="bed" id="bed-{i}" data-vegetable="{bed.vegetable}" '
             f'aria-labelledby="sign-{i}"><div class="sign"><h2 id="sign-{i}">{as_text(bed.title)}'
             f"</h2><p>{as_text(bed.under)}</p></div><ul>{items}</ul></section>\n"
         )
@@ -280,7 +291,10 @@ def _legend() -> str:
 
 def _heap(left_out: list[_LeftOut]) -> str:
     if not left_out:
-        return "<p>Nothing left out yet. When you leave out a part of a skill, it's named here.</p>"
+        return (
+            "<p>Nothing left out yet. Take a part out of your version, draw the garden again, and "
+            "it's named here.</p>"
+        )
 
     def item(one: _LeftOut) -> str:
         what = as_text(named(one.part.key, {q.key for q in one.planted.parts})[0])
@@ -297,6 +311,28 @@ def _heap(left_out: list[_LeftOut]) -> str:
         f"said and where it grew.</p>\n<details><summary>{parts_left_out(len(left_out))}</summary>"
         f"<ul>{''.join(map(item, left_out))}</ul></details>"
     )
+
+
+# The foot
+
+_NEXT = (
+    (
+        "Bring in another skill,",
+        "then make a copy of your own to edit.",
+        "compostskills add owner/repo",
+        "compostskills remix <skill> --as <name>",
+    ),
+    ("See what changed upstream", "since you last looked.", "compostskills status"),
+    ("Draw this garden again", "after you edit a skill or make another.", "compostskills garden"),
+)
+
+
+def _next() -> str:
+    def item(what: str, why: str, *commands: str) -> str:
+        typed = "".join(f"<code>{as_text(command)}</code>" for command in commands)
+        return f"<li><p><b>{what}</b> {why}</p>{typed}</li>"
+
+    return "".join(item(*one) for one in _NEXT)
 
 
 # What every part says

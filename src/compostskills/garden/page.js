@@ -68,17 +68,20 @@ function walk(step) {
   bring();
 }
 
+// How much of the view's top the bar takes
+const ceiling = () => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+
 // Bring what is chosen into view above the slip: the plant's foot and name with as much of it as
 // fits, or as much of that as leaves the chosen part in view
 function bring() {
   const { node, parts } = plants[chosen];
   const box = node.getBoundingClientRect();
-  const room = innerHeight - slip.offsetHeight;
-  const seen = (r) => r.top >= 4 && r.bottom <= room - 4;
+  const top = ceiling(), room = innerHeight - slip.offsetHeight;
+  const seen = (r) => r.top >= top + 4 && r.bottom <= room - 4;
   const part = parts[at]?.getBoundingClientRect();
   if (part ? seen(part) : seen(box)) return;
-  let by = box.height < room - 8 ? (box.top + box.bottom - room) / 2 : box.bottom - room + 12;
-  if (part && part.top - by < 12) by = part.top - 12;
+  let by = box.height < room - top - 8 ? (box.top + box.bottom - room - top) / 2 : box.bottom - room + 12;
+  if (part && part.top - by < top + 12) by = part.top - top - 12;
   scrollBy({ top: by, behavior: still.matches ? "auto" : "smooth" });
 }
 
@@ -158,7 +161,8 @@ beds.addEventListener("click", (event) => {
 });
 
 document.addEventListener("click", (event) => {
-  if (chosen >= 0 && !event.target.closest("#beds,#slip,#views,a,summary")) choose(-1);
+  if (!event.target.closest("#find")) $("find").open = false;
+  if (chosen >= 0 && !event.target.closest("#beds,#slip,#bar,a,summary")) choose(-1);
 });
 
 beds.addEventListener("keydown", (event) => {
@@ -208,14 +212,14 @@ function only(kind) {
 
 // Scroll to the nearest part of a kind, when none is in view to light
 function show(kind) {
-  const room = innerHeight - slip.offsetHeight;
+  const top = ceiling(), room = innerHeight - slip.offsetHeight;
   let by = 0, least = Infinity;
   for (const part of beds.querySelectorAll(`[data-owner=${kind}]`)) {
     const box = part.getBoundingClientRect();
-    const far = Math.max(-box.top, box.bottom - room, 0);
+    const far = Math.max(top - box.top, box.bottom - room, 0);
     if (far < least) {
       least = far;
-      by = (box.top + box.bottom - room) / 2;
+      by = (box.top + box.bottom - room - top) / 2;
     }
   }
   if (least > 0) scrollBy({ top: by, behavior: still.matches ? "auto" : "smooth" });
@@ -255,7 +259,7 @@ const plantOf = (link) => +link.hash.slice("#plant-".length);
 for (const link of document.querySelectorAll("#find a")) {
   link.addEventListener("click", (event) => {
     event.preventDefault();
-    $("find").open = false; // it stands above the garden, and would keep the plant out of view
+    $("find").open = false; // it stands over the garden, and would hide the plant
     go(plantOf(link));
   });
 }
@@ -294,6 +298,13 @@ $("to-heap").addEventListener("click", (event) => {
   $("heap").scrollIntoView({ behavior: still.matches ? "auto" : "smooth" });
   list.querySelector("summary").focus({ preventScroll: true });
 });
+
+// The file is as old as the garden on it. One read from a web address has a date of its own.
+if (location.protocol === "file:") {
+  const day = { month: "short", day: "numeric", year: "numeric" };
+  $("saved").textContent = `Saved ${new Date(document.lastModified).toLocaleDateString("en-US", day)}`;
+  $("saved").hidden = false;
+}
 
 // Wake the page: until here it is a picture, with nothing on it that asks to be pressed
 

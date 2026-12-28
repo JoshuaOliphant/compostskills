@@ -16,22 +16,23 @@ def face() -> str:
     )
 
 
-_NARROW, _MIDDLING, _WIDE = frozenset(" !'(),.:;I[]`ijl|\"-\\{}"), frozenset("/Jfrt*?"), "mwMW%@&N"
+# How wide each character from " " to "~" is, in thousandths of the size of the text. Each is its
+# width in plain text or in a name's bold, whichever is more.
+# fmt: off
+_WIDTHS = (
+    254, 279, 339, 619, 635, 962, 757, 168, 313, 303, 416, 522, 180, 345, 214, 357,
+    660, 334, 593, 601, 609, 605, 652, 501, 651, 646, 226, 204, 522, 522, 522, 417,
+    970, 684, 674, 675, 695, 610, 585, 713, 716, 285, 366, 677, 509, 924, 762, 719,
+    638, 721, 669, 646, 561, 723, 666, 971, 675, 620, 565, 319, 349, 309, 559, 590,
+    283, 577, 628, 560, 627, 575, 389, 595, 619, 268, 274, 575, 265, 929, 619, 606,
+    628, 627, 422, 539, 388, 610, 559, 845, 551, 596, 513, 355, 265, 337, 522,
+)
+# fmt: on
 
 
 def width(words: str, size: float) -> float:
-    """About how wide `words` are, never less than they are: pictures break their own lines."""
-
-    def share(c: str) -> float:
-        if c in _NARROW:
-            return 0.36
-        if c in _MIDDLING:
-            return 0.45
-        if c in _WIDE or not c.isascii():
-            return 1
-        return 0.78 if c.isupper() else 0.66
-
-    return size * sum(map(share, words))
+    """How wide `words` are, never less than they are: pictures break their own lines."""
+    return size * sum(_WIDTHS[ord(c) - 32] if " " <= c <= "~" else 1000 for c in words) / 1000
 
 
 def wrapped(words: str, size: float, room: float) -> list[str]:

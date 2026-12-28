@@ -3,6 +3,7 @@ parser. What the page does when somebody uses it is in `test_garden_page.py`."""
 
 import json
 import re
+import shlex
 import shutil
 import time
 from collections.abc import Callable
@@ -799,8 +800,8 @@ def test_a_picture_has_the_vegetable_of_the_page_and_a_key_to_its_marks(
     ("words", "room", "lines"),
     [
         ("one two three", 60, ["one two", "three"]),
-        ("subagent-driven-development", 90, ["subagent-", "driven-", "development"]),
-        ("a" * 24, 80, ["a" * 12, "a" * 12]),
+        ("subagent-driven-development", 90, ["subagent-driven-", "development"]),
+        ("a" * 24, 80, ["a" * 13, "a" * 11]),
         ("", 80, [""]),
         ("WWW", 1, ["W", "W", "W"]),
     ],
@@ -810,7 +811,7 @@ def test_a_picture_breaks_its_own_lines(words: str, room: float, lines: list[str
 
 
 def test_a_bed_makes_room_for_its_longest_name(remixed, grown) -> None:
-    remixed(BODY, None, "a-name-that-takes-three-lines")
+    remixed(BODY, None, "a-name-that-is-long-enough-to-take-three-lines")
     assert "#bed-0{--rows:3}" in grown()
 
 
@@ -845,14 +846,6 @@ def test_a_full_heap_holds_only_so_many_leaves() -> None:
         return len(first.findall(f"{SVG}g"))
 
     assert [leaves(n) for n in (0, 3, 40, 300)] == [0, 3, 40, 40]
-
-
-def test_a_bed_of_more_than_six_takes_the_whole_width() -> None:
-    def full(count: int) -> bool:
-        plants = [Planted(f"r{i}", "x", "said", []) for i in range(count)]
-        return 'class="bed full"' in garden.page([Bed("s", "u", "tomato", plants)], [])
-
-    assert [full(n) for n in (1, 6, 7, 23)] == [False, False, True, True]
 
 
 def test_a_bare_heap_leads_nowhere(remixed, grown) -> None:
@@ -1054,7 +1047,7 @@ def test_the_page_holds_what_every_part_says(run: RunCli, remixed, home: Path, g
     assert said_on(page)["mine"] == {
         "Name and description": (["name: x\ndescription: x skill"], None),
         "Opening words": (["Read me first."], None),
-        "Steps": ([steps, "blue", " pot for it."], [steps + "third pot for it."]),
+        "Steps": ([steps, "blue", " pot for it."], [steps, "third", " pot for it."]),
         "Ferns": (["Keep them damp, out of the wind and away from the afternoon sun."], None),
         "Moss": (["Leave it alone; it does well enough on the north side of anything."], None),
         "a.bin": (None, None),
@@ -1069,7 +1062,9 @@ def test_a_part_renamed_is_told_by_the_name_it_came_with(remixed, grown) -> None
     [data] = re.findall(r'id="words">(.*?)</script>', grown())
     [part] = [p for p in json.loads(data)[0] if p["what"] == "Below"]
     assert (part["whose"], part["was"], part["deep"]) == ("changed", "Under", 1)
-    assert part["says"]["blocks"] == [[0, "", "Stroll", " to the very end of the garden path."]]
+    assert part["says"]["blocks"] == [
+        ["prose", "", "Stroll", " to the very end of the garden path."]
+    ]
 
 
 def test_an_edited_part_is_told_from_the_version_the_remix_follows(
@@ -1080,7 +1075,10 @@ def test_an_edited_part_is_told_from_the_version_the_remix_follows(
     edit(home / "remixes" / "myx" / "SKILL.md", "Do it.", "Do it with care.")
     commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Do it.", "Do it twice, slowly.")})
     ok(run, "status")
-    assert said_on(grown())["myx"]["Steps"] == (["", "Do it with care."], ["Do it."])
+    assert said_on(grown())["myx"]["Steps"] == (
+        ["Do it ", "with care", "."],
+        ["Do it."],
+    )
 
 
 # Predictable
@@ -1125,7 +1123,7 @@ def test_one_damaged_skill_doesnt_empty_the_garden(
     assert result.err == f"'a' isn't in the garden. {why}\n"
     assert result.out.splitlines()[1] == "2 plants."
     page = read((home / "garden" / "garden.html").read_text("utf-8"))
-    assert "a isn't here: it couldn't be read." in page.text
+    assert "a isn't here: it couldn't be read. Run compostskills garden a to see why." in page.text
     assert page.beds == whole.beds[1:] and page.names() == [["b"], ["c"]]
     for plant in page.plants:
         assert drawn(plant) == drawn(whole.plant(plant.name))
@@ -1138,7 +1136,31 @@ def test_two_that_cant_be_read_are_both_named(run: RunCli, remixed, home: Path) 
     result = run("garden")
     assert (result.code, len(result.err.splitlines())) == (PARTIAL, 2)
     page = read((home / "garden" / "garden.html").read_text("utf-8"))
-    assert "mine and b aren't here: they couldn't be read." in page.text
+    said = (
+        "mine and b aren't here: they couldn't be read. Run compostskills garden mine to see why."
+    )
+    assert said in page.text
+
+
+def test_a_name_a_shell_would_read_as_more_is_quoted() -> None:
+    page = garden.page([Bed("s", "u", "tomato", [Planted("a", "x", "said", [])])], ["b; ls 'c'"])
+    command = shlex.quote("b; ls 'c'")
+    assert f"Run compostskills garden {command} to see why." in read(page).text
+
+
+def test_the_foot_says_what_to_do_next(remixed, home: Path, grown) -> None:
+    remixed(BODY)
+    page = grown()
+    code = [e.text for e in _Tree(page).root.iter("code")]
+    assert code == [
+        "compostskills add owner/repo",
+        "compostskills remix <skill> --as <name>",
+        "compostskills status",
+        "compostskills garden",
+    ]
+    said = "Nothing left out yet. Take a part out of your version, draw the garden again, and"
+    assert f"{said} it's named here." in read(page).text
+    assert str(home) not in page
 
 
 def test_a_skill_the_computer_wont_open_is_left_out(
