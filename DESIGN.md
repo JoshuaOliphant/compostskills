@@ -17,6 +17,23 @@ colors:
   stamp-press: "#38265a"
   add: "#2f5a2a"
   del: "#8a3a2c"
+  sky: "#e2ebee"
+  horizon: "#e9eedd"
+  grass: "#dfe6cd"
+  soil: "#3b2d1d"
+  heap: "#4a3a28"
+  heap-line: "#6d5a40"
+  bed-board: "#b8955f"
+  bed-board-lit: "#cfae78"
+  bed-board-shade: "#8f7044"
+  on-wood: "#2b2415"
+  tag: "#fbf4e0"
+  tag-heap: "#e9dcb8"
+  edge: "#7f8a75"
+  words-yours: "#f7e3a0"
+  words-taken-out: "#f3ddd3"
+  words-sought: "#e6def2"
+  focus-on-soil: "#cdb9ee"
 typography:
   display:
     fontFamily: "Bricolage Grotesque, ui-sans-serif, sans-serif"
@@ -39,6 +56,15 @@ typography:
     lineHeight: 1.6
   small:
     fontSize: "0.95rem"
+  garden-title:
+    fontSize: "clamp(2.1rem, 4.4vw, 3.2rem)"
+    fontWeight: 700
+    lineHeight: 1.1
+    letterSpacing: "-0.03em"
+  garden-heading:
+    fontSize: "1.4rem"
+  garden-control:
+    fontSize: "1rem"
   caption:
     fontSize: "0.85rem"
   slip:
@@ -129,9 +155,17 @@ typeface, the ink and the slip. `src/compostskills/garden/` holds its drawings, 
   (lilac, purple). One to a bed, always in that order.
 - **Bed:** soil and one board to a row, name tags on the board, and a sign above with the source and
   its license. Every plant on a screen is drawn at one scale, and stands in its soil.
+- **Bar:** Find a plant and the Garden and List switch, at the top wherever the page is scrolled to.
+  They float over the garden with no band behind them.
 - **Key:** always at the bottom while the garden is in view, drawn as the vegetable in view. The slip
-  takes its place while a part is chosen, with the part's own words under its name, in prose or in a
-  code block. In an edited part the person's words have the flower's yellow behind them.
+  takes its place while a part is chosen, with the part's own words under its name. It is one height
+  for every part, and fades at its lower edge while there is more below.
+- **A part's words:** every character stays, markup too, but the markup is fainter and what it does
+  shows: bold is bold. Code and tables stand in monospace on `cabinet`, and a wide table scrolls in
+  its own box. In an edited part the person's words have the flower's yellow behind them. Under "As
+  it came", the words they took out are struck through as well as tinted.
+- **Pointing:** the part a click would choose has an ink rim. The focus ring is a violet line and a
+  light one, so that one of them shows on grass, soil and board.
 - **List:** the same skills with no drawing, for whoever wants to read or look something up. Plain
   rows on the slip's color, one to a part, each with whose it is in words. The switch is in the same
   corner in both views, and changing over keeps what was being read.
@@ -140,3 +174,27 @@ typeface, the ink and the slip. `src/compostskills/garden/` holds its drawings, 
 - **No game and no dashboard:** no watering, wilting, streaks or praise for more fruit. A plant that
   is all leaves is a healthy plant. The page itself counts only skills and parts on the heap; other
   counts wait on the slip until a plant or a part is picked.
+
+What each value is for in the garden:
+
+| Value | For |
+|---|---|
+| `sky`, `horizon`, `grass` | the page behind the beds, from the top down |
+| `soil` | the strip plants stand in, and past the page's end |
+| `bed-board`, `bed-board-lit`, `bed-board-shade` | the board and the sign, their upper edge, their lower edge and posts |
+| `tag`, `on-wood` | a name tag, and text on tags and signs; `tag` is also the text on the heap |
+| `heap`, `heap-line`, `tag-heap` | the compost heap, its rules, its tag and quieter text |
+| `slip`, `hair` | the slip, the list and the foot, and the rules between rows |
+| `edge` | the border of anything to press or type in, 3:1 on the slip |
+| `cabinet` | a pressed control, code and tables |
+| `ink`, `ink-soft` | text, and quieter text and markup |
+| `words-yours`, `words-taken-out` with `del` | what the person put in, and what they took out |
+| `words-sought` | behind a match in the list's search |
+| `frond-deep` | the label "You wrote" in the list |
+| `stamp`, `focus-on-soil` | the focus ring, and the ring on the heap |
+| `garden-title`, `garden-heading`, `lead` | the page's title; a section, a source in the list and the arrows; a sign, a skill and what was chosen |
+| `body`, `garden-control`, `small` | text; tags, controls and counts; licenses, code and the key on a phone |
+| 2px, 4px, 6px corners | marked words; wood, tags, labels and code; controls |
+
+The colors of the vegetables are in `vegetables.py`. The pepper's white petals have an outline of 3:1
+on the grass.

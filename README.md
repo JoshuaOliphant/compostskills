@@ -94,21 +94,25 @@ browser. Skills from the same source share a bed, planted with one vegetable.
 - A **fruit** is a part you wrote.
 - A **cut stem** is a part of the original that yours leaves out. It goes on the compost heap.
 
-<img src="https://raw.githubusercontent.com/JoshuaOliphant/compostskills/main/docs/garden.png" width="720" alt="A page called Your garden. In one raised bed stand three tomato plants with yellow flowers, two of them with red tomatoes and cut stems too. In the next, two tall pea plants are all leaves. Each bed has a wooden sign with its source and license, and each plant a name tag. A key along the bottom says what a leaf, a flower, a fruit and a cut stem mean.">
+<img src="https://raw.githubusercontent.com/JoshuaOliphant/compostskills/main/docs/garden.png" width="720" alt="A page called Your garden. Five tomato plants stand in a raised bed, most of them leaves. Three have yellow flowers, two of those have red tomatoes, and four have cut stems. The bed has a wooden sign with its source and license, and each plant a name tag. A key along the bottom says what a leaf, a flower, a fruit and a cut stem mean.">
 
 Pick any of them, with a tap, the mouse or the arrow keys, and the page shows what it says. In a part
-you edited, your words are marked, and one press shows how it came. Each plant keeps its place as you
-add more.
+you edited, the words you put in are marked. Press **As it came** to see the original, with the words
+you took out struck through. Each plant keeps its place as you add more.
 
-Would you rather read a list? Press **List** at the top. It has the same skills and parts, and can
-show only what you edited, wrote or left out. The page remembers which view you used last.
+Press **Flower** in the key to light only the parts you edited, then go from one to the next with the
+up and down arrows. The other three marks do the same.
+
+Would you rather read a list? Press **List** at the top. It has the same skills and parts, can show
+only what you edited, wrote or left out, and has a search over the words in every part. The page
+remembers which view you used last.
 
 The page is one file and needs no network. It holds what your skills say, so whoever you send it to
 can read them.
 
 `compostskills garden tdd` draws one plant as a picture:
 
-<img src="https://raw.githubusercontent.com/JoshuaOliphant/compostskills/main/docs/garden.svg" width="360" alt="A tomato plant in a short raised bed, named tdd. Most of it is leaves, one leaf has a yellow flower, a red tomato hangs near the top, and one stem is cut. Under it a sentence counts the parts, and a key says what each mark means.">
+<img src="https://raw.githubusercontent.com/JoshuaOliphant/compostskills/main/docs/garden.svg" width="360" alt="A tall tomato plant in a short raised bed, named tdd. Most of it is leaves, two leaves have a yellow flower, a red tomato hangs near the top, and two stems are cut. Under it a sentence counts the parts, and a key says what each mark means.">
 
 Did you write a skill yourself? `compostskills garden --mine <remix>` makes every part of its plant a
 fruit.

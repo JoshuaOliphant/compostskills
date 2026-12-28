@@ -1304,6 +1304,30 @@ def test_a_folder_that_cant_be_written_keeps_the_last_one(
     assert tree_state(home) == before
 
 
+def contrast(one: str, other: str) -> float:
+    """How far apart two colors are, as WCAG 2 counts it."""
+
+    def light(color: str) -> float:
+        channels = [c / 255 for c in bytes.fromhex(color[1:])]
+        red, green, blue = [
+            c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels
+        ]
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    dark, bright = sorted([light(one), light(other)])
+    return (bright + 0.05) / (dark + 0.05)
+
+
+def test_a_white_flower_stands_out_from_the_grass_and_its_leaf() -> None:
+    [flower] = [m for m in marks(picture_of(ALL_FOUR, "pepper")) if m.looks == "flower"]
+    white = FLOWERS["pepper"]
+    outlines = {e.attrib["stroke"] for e in flower.node.iter() if e.get("fill") == white}
+    assert outlines and white in fills(flower.node, "flower")
+    for ground in ("#e2ebee", "#e9eedd", "#dfe6cd"):
+        assert all(contrast(outline, ground) >= 3 for outline in outlines)
+    assert all(contrast(white, leaf) >= 3 for leaf in fills(flower.node, "leaf"))
+
+
 @pytest.mark.parametrize("vegetable", VEGETABLES)
 def test_the_key_draws_what_the_plants_have(vegetable: Vegetable) -> None:
     for whose in ("upstream", "changed", "yours", "gone"):

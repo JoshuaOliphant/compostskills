@@ -1,5 +1,26 @@
 # Changelog
 
+## Not released yet
+
+The garden page shows your edits both ways. In a part you edited, **As it came** now has the words
+you took out struck through, and a line tells you when words are gone. Only a real change is marked,
+down to the word. Bold, italics, code and tables look like what they are, with every character still
+there.
+
+- **Go through one kind of part.** Press Flower, Leaf, Fruit or Cut stem in the key, pick one, and
+  the up and down arrows take you to the next of that kind anywhere in the garden.
+- **Search the list.** Type in **Search every part** to see only the parts that hold those words.
+- **More of the garden on the first screen.** The plants start higher, several beds share a row where
+  they fit, and Find a plant and the Garden and List switch stay in reach as you scroll.
+- The mark under the mouse is outlined before you press it, the panel at the bottom keeps one height,
+  and Escape closes one thing at a time.
+- The page says when it was saved, and at the end what to run next: to bring in another skill, see
+  what changed upstream, or draw the garden again. An empty garden, and skills that could not be read, say what to run.
+- The pepper's white flower has a darker outline.
+
+The words are plainer everywhere the garden counts parts: "you edited" and "you wrote", in the page,
+in one plant's picture and at the terminal.
+
 ## 0.6.0 - 2026-12-27
 
 `garden` grows all your remixes as vegetables on one page, and saves it to open in your browser. The
