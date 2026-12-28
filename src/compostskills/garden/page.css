@@ -141,7 +141,7 @@ pre+.prose{margin-top:4px}
 .table.words:focus-visible{outline-offset:-3px}
 .bold{font-weight:700}
 .italic{font-style:italic}
-.words .code{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.95em;background:#1d261d12;border-radius:4px}
+.words .code{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.95em;background:var(--press);border-radius:4px}
 .faint{color:var(--ink-soft)}
 .note{margin-top:10px;color:var(--ink-soft)}
 #says h3{font-size:1.0625rem;margin:18px 0 0;overflow-wrap:anywhere}
@@ -174,7 +174,7 @@ button.kind[aria-pressed=true]{background:var(--press);border-color:var(--ink);b
 
 #heap{background:#4a3a28;color:var(--tag);padding:32px 20px 26px;display:grid;gap:14px;--focus:#cdb9ee;--gap:#4a3a28}
 #heap .bin{display:block;width:min(100%,380px);margin:auto}
-#heap h2,#read h2{font-size:1.4rem}
+#heap h2,#read h2,#next h2{font-size:1.4rem}
 #heap p{margin-top:6px;color:var(--tag-heap);max-width:50ch;text-wrap:balance}
 #heap a{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:48px;padding:6px 0;color:inherit;text-decoration:none;border-top:1px solid #6d5a40;overflow-wrap:anywhere}
 #heap small{color:var(--tag-heap);font-size:.95rem;flex:none;max-width:55%;text-align:right}
@@ -186,7 +186,7 @@ button.kind[aria-pressed=true]{background:var(--press);border-color:var(--ink);b
 #read li b{display:block}
 #read p{color:var(--ink-soft);max-width:44ch}
 #next{background:var(--slip);padding:0 20px 44px}
-#next h2{font-size:1.2rem;padding-top:26px;border-top:1px solid var(--hair)}
+#next h2{padding-top:26px;border-top:1px solid var(--hair)}
 #next ul{display:grid;gap:22px;margin-top:14px}
 #next p{color:var(--ink-soft);max-width:44ch}
 #next b{color:var(--ink)}

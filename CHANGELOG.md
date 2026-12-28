@@ -15,7 +15,8 @@ there.
 - The mark under the mouse is outlined before you press it, the panel at the bottom keeps one height,
   and Escape closes one thing at a time.
 - The page says when it was saved, and at the end what to run next: to bring in another skill, see
-  what changed upstream, or draw the garden again. An empty garden, and skills that could not be read, say what to run.
+  what changed upstream, or draw the garden again. When a skill can't be read, it says what to run to
+  see why.
 - The pepper's white flower has a darker outline.
 
 The words are plainer everywhere the garden counts parts: "you edited" and "you wrote", in the page,
