@@ -105,6 +105,9 @@ def test_what_the_person_put_in_is_told_from_the_rest() -> None:
 def test_words_that_were_only_taken_out_leave_no_mark() -> None:
     assert blocks("One two four.", "One two three four.") == [("prose", ["One two four."])]
     assert blocks("", "All of it.") == []
+    fuller = "Keep them damp and out the of and the of wind until May."
+    kept = "Keep them damp and out of the wind until May."
+    assert blocks(kept, fuller) == [("prose", [kept])]
 
 
 def taken_out(before: str, now: str, key: str = "Steps") -> list[str]:
@@ -123,6 +126,12 @@ def taken_out(before: str, now: str, key: str = "Steps") -> list[str]:
         ),
         pytest.param("a b a b c", "a b c", ["a b"], id="words-said-twice"),
         pytest.param("Dry.", "Keep it dry. Dry.", [], id="words-only-added"),
+        pytest.param(
+            "Keep them damp and out of the wind until May.",
+            "Keep them damp and out the of and the of wind until May.",
+            [],
+            id="common-words-only-added",
+        ),
         pytest.param("One. Two.", "One. Six.", ["Two"], id="a-word-for-a-word"),
         pytest.param(
             "Keep them damp and out of the wind.",

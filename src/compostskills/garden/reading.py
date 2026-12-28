@@ -198,8 +198,12 @@ def _compared(was: list[str], now: list[str]) -> list[list[_Run]]:
 def _words_compared(was: str, now: str) -> list[list[_Run]]:
     """The lines of `now` where some of them changed, compared word by word."""
     a, b = _words(was), _words(now)
-    whole = [[(line, bool(line.strip()))] for line in now.split("\n")]
-    if not b or _too_many(was, now):
+    lines = now.split("\n")
+    rest = iter(a)
+    if all(word in rest for word in b):  # the other has them all, in this order
+        return [[(line, False)] for line in lines]
+    whole = [[(line, bool(line.strip()))] for line in lines]
+    if _too_many(was, now):
         return whole
     only_now = [True] * len(b)
     often = Counter(a)

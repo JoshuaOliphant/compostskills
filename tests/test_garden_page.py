@@ -1676,6 +1676,7 @@ def test_the_list_can_be_searched(visit: Open, size: dict) -> None:
     assert seen.wrong == []
 
 
+@BOTH
 @pytest.mark.parametrize(
     ("text", "listed"),
     [
@@ -1686,8 +1687,10 @@ def test_the_list_can_be_searched(visit: Open, size: dict) -> None:
         pytest.param("n[o", [], id="an-open-bracket"),
     ],
 )
-def test_a_search_reads_what_was_typed(visit: Open, text: str, listed: list[str]) -> None:
-    seen = visit(_sought())
+def test_a_search_reads_what_was_typed(
+    visit: Open, size: dict, text: str, listed: list[str]
+) -> None:
+    seen = visit(_sought(), size)
     page = seen.page
     switch(seen, "List")
     field = page.get_by_label("Search every part")
