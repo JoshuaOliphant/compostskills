@@ -51,13 +51,15 @@ You can also start it by name with `/compostskills:remix`.
 - **The plugin** is one text file that Claude reads. It has no scripts, hooks or servers. It collects
   nothing and sends nothing.
 - **The tool**, when Claude runs it, uses your own git to download the GitHub repos you name, and to
-  check them for changes later. It has no account and no tracking, and it doesn't run what it
+  check them for changes later. It has no account and no tracking, and it doesn't run the skills it
   downloads. The exception is its `fit` command, which tries a skill on your own tasks. That runs
   Claude Code many times, on your plan or your money, so Claude leaves it alone unless you ask for it
   by name.
+- **To update the tool**, newer versions have `compostskills update`, which downloads the newest
+  compostskills with the uv or pipx you installed it with. Claude runs it only when you ask.
 - **On your computer**, the tool keeps its copies in `~/.compostskills`, or the folder you name in
-  `COMPOSTSKILLS_HOME`. It writes to a skills folder only when you install a remix there. When it replaces something of yours, because you said to, it
-  keeps a snapshot first.
+  `COMPOSTSKILLS_HOME`. It writes to a skills folder only when you install a remix there. When it
+  replaces something of yours, because you said to, it keeps a snapshot first.
 
 A skill is instructions your agent will follow, so read one before you install it. compostskills
 doesn't judge whether a skill is safe. Its

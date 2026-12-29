@@ -22,6 +22,10 @@ Everything the tool keeps is in `~/.compostskills`, or the folder `COMPOSTSKILLS
 first `add` makes it. Each remix is a folder in `remixes/` there, and that's where to look when you
 need to know which ones exist, since no command lists them.
 
+Newer versions have `compostskills update`. It replaces the tool itself with its newest version and
+touches none of their skills, so it's not how to bring a skill up to date. `status` is where that
+starts. Run `update` only when they ask for a newer compostskills.
+
 ## Rules that always hold
 
 - **They decide.** Suggest a ruling for each card and say why. Run `rule`, `advance`, `install` and
