@@ -1,8 +1,9 @@
 """Turn the two fit reports into the metrics prereg.toml bars on.
 
 Usage: python3 score.py <results folder>  (prints results.json there, and a short summary)
-       python3 score.py --finished <report>  (exits 1 when the fit test stopped on a sign-in or
-                                              counted no run, so it is rerun and not scored)
+       python3 score.py --finished <report>  (exits 1 when the fit test couldn't sign in or
+                                              counted no run, so it is rerun and not scored;
+                                              one that reached its ceiling is a result)
 """
 
 import json
@@ -52,7 +53,10 @@ def one(report: dict) -> dict:
 
 
 def finished(report: dict) -> bool:
-    signed_out = "sign in" in (report["stopped"] or "")
+    stopped = report["stopped"] or ""
+    if "ceiling" in stopped:
+        return True
+    signed_out = "sign in" in stopped
     return not signed_out and any(r["result"] in ("pass", "fail") for r in report["runs"])
 
 

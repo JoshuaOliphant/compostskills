@@ -78,10 +78,12 @@ for skill in systematic-debugging brand-guidelines; do
     exit "$status"
   fi
   # A fit test that couldn't sign in, or counted no run, is no result: keep it aside so the next
-  # start runs it again, and don't start the other one.
+  # start runs it again, and don't start the other one. One that reached its ceiling is a result.
   if ! python3 "$KIT/score.py" --finished "$RESULTS/$skill.json"; then
-    mv "$RESULTS/$skill.json" "$RESULTS/$skill.stopped-$(date +%Y%m%d-%H%M%S).json"
-    echo "The $skill fit test stopped before it had a result. Fix what it says above, then start this again." >&2
+    aside="$RESULTS/$skill.stopped-$(date +%Y%m%d-%H%M%S).json"
+    mv "$RESULTS/$skill.json" "$aside"
+    echo "The $skill fit test stopped before it had a result. $aside says why, run by run." >&2
+    echo "Fix that, then start this again. prereg.toml allows one rerun." >&2
     exit 1
   fi
 done
@@ -89,4 +91,4 @@ done
 echo
 python3 "$KIT/score.py" "$RESULTS" | tee "$RESULTS/summary.txt"
 echo
-echo "Send $RESULTS (the two JSON files and summary.txt) back to Claude to score it."
+echo "Send everything in $RESULTS back to Claude to score it."

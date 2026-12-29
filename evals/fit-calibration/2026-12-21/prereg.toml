@@ -23,8 +23,9 @@ decoys = [
 pass = "Post the result, the cost per run and the time per run on OLI-533 and OLI-539, and mark AC-17's decoy half met. The blog post can describe a fit test that ran, with these numbers. If no-skill passes 5 or 6 of 6, file a follow-up to test sensitivity on harder tasks."
 miss = "Post the miss on OLI-533 and OLI-539 with the bar it missed, file the cause as an issue before anyone relies on fit verdicts, and keep the fit test out of the blog post until a rerun passes."
 
-# Changed on Dec 28, before any real run. The question, prediction, bars, tasks, skills, n and budget
-# are as first registered at 1411419a8b288998512ef77e92ca0d52abd280aa.
+# Changed on Dec 28, before any real run. The prediction, bars, tasks, skills, n and budget are as
+# first registered at 1411419a8b288998512ef77e92ca0d52abd280aa, and so is the question, apart from the
+# version it names. Score against the commit `prereg.py check` prints for this file, not that one.
 [[deviations]]
 what = "The subject moves from compostskills 0.4.4 (d73ec3619cc989896160f302eb5a1384ad61bbd1) to 0.7.0."
 why = "0.7.0 runs each task's check in a sandbox. Before it, a check ran with the person's own access, on files the agent may have changed."
@@ -36,7 +37,7 @@ why = "A Mac's temp folder is reached through a link. On a folder linked the sam
 effect = "The agent can use its file tools, as the fit test means it to. With the change every right fix in the same dry run passed."
 
 [[deviations]]
-what = "run.sh stops before anything runs on a Mac with no sign-in a run can use, and a fit test that couldn't sign in, or counted no run, is set aside and run again instead of kept as finished."
+what = "run.sh stops before anything runs on a Mac with no sign-in a run can use, and a fit test that couldn't sign in, or counted no run, is set aside and run again instead of kept as finished. One that reached its ceiling is kept."
 why = "The first start on a Mac would have failed to sign in, and the next start would have skipped that fit test."
 effect = "None on a fit test that has a result."
 
@@ -89,7 +90,7 @@ aggregate = "each"
 
 [[basis]]
 claim = "The verdict rule gives helps only with at least 2 more passes in total and no task behind the base."
-evidence = "src/compostskills/fit/verdicts.py:3-5 and MARGIN = 2 at verdicts.py:19, read Dec 21 at 0.4.4; the file is unchanged at the subject ref."
+evidence = "src/compostskills/fit/verdicts.py:3-5 and MARGIN = 2 at verdicts.py:18, read Dec 21 at 0.4.4; the file is unchanged at the subject ref."
 
 [[basis]]
 claim = "Each check fails at its task's start version and passes once the real fix is in, so no task is dropped and a correct fix passes."
@@ -109,7 +110,7 @@ evidence = "unchecked: no real run exists yet; each prompt names the failing cal
 
 [[basis]]
 claim = "A run costs $0.10 to $0.40, so 12 runs fit in $5."
-evidence = "unchecked: no fit test has run against a real Claude Code; this run measures it. A run that reports no cost counts as the whole ceiling (README, fit section)."
+evidence = "unchecked: no fit test has run with a real model; this run measures it. A run that reports no cost counts as the whole ceiling (README, fit section)."
 
 [[basis]]
 claim = "Claude Code signs in and starts its sandboxed shell from the fresh settings folder each run gets on macOS."

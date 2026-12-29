@@ -30,15 +30,18 @@ Run this, paste the token (nothing shows as you paste) and press Return:
 read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN
 ```
 
-If `ANTHROPIC_API_KEY` is set too, Claude Code uses that key instead and bills it. `unset` it to use
-your plan.
+If `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set too, Claude Code uses that instead and may
+bill it. `unset` it to use your plan.
 
 Then, in the same terminal:
 
 ```sh
-git clone https://github.com/JoshuaOliphant/compostskills ~/compostskills-kit
-~/compostskills-kit/evals/fit-calibration/2026-12-21/run.sh
+git clone https://github.com/JoshuaOliphant/compostskills ~/compostskills-kit &&
+  ~/compostskills-kit/evals/fit-calibration/2026-12-21/run.sh
 ```
+
+If you cloned it before, bring it up to date first, since an older copy runs an older version:
+`git -C ~/compostskills-kit pull`, then the second line above.
 
 Each fit test shows a preview (arms, tasks, 12 runs, the $5 ceiling, the skill's code) and asks
 before it starts. Answer `y` both times. It works in `~/compostskills-calibration` with its own
