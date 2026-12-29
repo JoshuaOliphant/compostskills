@@ -57,6 +57,18 @@ release with that entry (`scripts/github-release`). A push whose version is alre
 publishes nothing. Nobody pushes tags by hand: if the Tag job fails after a publish, re-run that
 failed job from the Actions page, since later pushes skip it.
 
+## Claude plugin
+
+`plugin/` is the plugin for Claude's plugin directory: one skill that teaches Claude to use the CLI.
+The directory refuses hooks, scripts and package installs from an organization without its Verified
+status (its portal's report on compost, Dec 19, 2026), so nothing in it runs or installs anything, and
+the skill sends people to the install steps for the CLI. `tests/test_plugin.py` holds it to that, and
+checks that the CLI takes every command it names. When a command changes what it does or says, read
+the skill again. The plugin has its own `version` in
+`plugin.json`: raise it with each change to `plugin/` once the plugin is listed. It has nothing to do
+with a release of the CLI. `claude plugin validate ./plugin --profile directory --strict` runs some of
+the directory's checks. Only its portal runs them all.
+
 ## Website
 
 `website/` is compostskills.com, static files with no build step, served by the Cloudflare Pages
