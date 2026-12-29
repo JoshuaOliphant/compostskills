@@ -1,5 +1,19 @@
 # Changelog
 
+## Not released yet
+
+Reading an edit on the garden page takes less scrolling and less guessing.
+
+- **Change below** takes you to a change that is farther down in a long part, and says so when the
+  next one is above, or along a wide table. In the list, a button does the same, and takes you to a
+  match of your search too.
+- Going from part to part shows where you are, such as "3 of 13", between two arrows.
+- The way out of a part is a button that says **Close**.
+- **As it came** says so when you took no words out.
+- In the list, the count beside each kind of part follows your search.
+- Find a plant and the Garden and List switch stand on a plain band once you scroll, so the garden no
+  longer shows through between them.
+
 ## 0.7.0 - 2026-12-29
 
 `fit` now runs each task's check in a sandbox. The check has no network, writes only in its copy of
@@ -23,9 +37,7 @@ down to the word. Bold, italics, code and tables look like what they are, with e
 there.
 
 - **Go through one kind of part.** Press Flower, Leaf, Fruit or Cut stem in the key, pick one, and
-  the arrows beside "3 of 13" take you through all of that kind in the garden.
-- **Change below** takes you to a change that is farther down in a long part. In the list, a button does
-  the same, for a match of your search too.
+  the up and down arrows take you to the next of that kind anywhere in the garden.
 - **Search the list.** Type in **Search every part** to see only the parts that hold those words.
 - **More of the garden on the first screen.** The plants start higher, several beds share a row where
   they fit, and Find a plant and the Garden and List switch stay in reach as you scroll.
