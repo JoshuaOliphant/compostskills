@@ -1,10 +1,13 @@
 # Changelog
 
-## Not released yet
+## 0.8.0 - 2026-12-29
 
 `compostskills update` updates compostskills itself to its newest version, with the uv or pipx you
-installed it with. It also moves a copy you installed at a fixed version with uv. Your skills and
-remixes stay as they are.
+installed it with. It also moves a copy you installed at a fixed version. Your skills and remixes
+stay as they are.
+
+Versions before this one don't have the command, so get this one with `uv tool install
+compostskills@latest` or `pipx upgrade compostskills`.
 
 ## 0.7.2 - 2026-12-29
 
