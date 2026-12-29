@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released yet
+
+`compostskills update` updates compostskills itself to its newest version, with the uv or pipx you
+installed it with. It also moves a copy you installed at a fixed version with uv. Your skills and
+remixes stay as they are.
+
 ## 0.7.2 - 2026-12-29
 
 This release closes two security holes. Update before you next add a skill on a Mac, or run `fit` on
