@@ -108,6 +108,7 @@ $("to-change").addEventListener("click", () => {
   aside(mark);
   told.scrollBy({ top: mark.getBoundingClientRect().top - box.top - box.height / 3, behavior: still.matches ? "auto" : "smooth" });
 });
+$("says").addEventListener("click", overflow); // "Your version" and "As it came"
 $("says").addEventListener("scroll", overflow, { passive: true, capture: true }); // a table's own
 $("told").addEventListener("scroll", overflow, { passive: true });
 const sized = new ResizeObserver(() => {

@@ -1563,6 +1563,23 @@ def test_changes_along_a_wide_table_are_led_to(visit: Open, size: dict) -> None:
     assert seen.wrong == []
 
 
+@BOTH
+def test_no_change_is_offered_where_none_is_marked(visit: Open, size: dict) -> None:
+    row = "| " + " | ".join(f"a long cell {n}" for n in range(30)) + " |"
+    table = f"{row}\n|{'---|' * 30}\n{row}"
+    text = table.replace("cell 0", "cell 0 mine", 1).replace("cell 29", "cell 29 mine", 1)
+    edited = replace(part("Table", "changed"), text=text, before=table)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [edited])])], size, reduced_motion="reduce")
+    seen.click(".part")
+    to = seen.page.locator("#to-change")
+    to.wait_for()
+    seen.page.get_by_role("button", name="As it came").click()
+    to.wait_for(state="hidden")
+    seen.page.get_by_role("button", name="Your version").click()
+    to.wait_for()
+    assert seen.wrong == []
+
+
 STYLED = """# A **title**
 
 Some **bold**, *italic*, ***both*** and __more__ words, a snake_case_name, 2 * 3 * 4.
