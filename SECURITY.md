@@ -39,8 +39,9 @@ What would hurt most, worst first:
 ## What compostskills does
 
 - **It doesn't run what it brings in.** Apart from `fit` (below), its commands copy and compare
-  files, and the only programs they start are your `git` and, for `scan`, your `claude`. A script in
-  a skill is installed as it came, able to run if it was before, and compostskills never runs it.
+  files, and the only programs they start are your `git`, for `scan` your `claude`, and for `update`
+  the `uv` or `pipx` you installed compostskills with, which fetches and runs its newest version from
+  where that tool gets its packages (PyPI, unless you set another place). A script in a skill is installed as it came, able to run if it was before, and compostskills never runs it.
 - **It keeps a skill's files inside the skill's folder.** A skill holding a link that leads outside
   it, a link to a folder, or anything that isn't a plain file is refused, and nothing is added.
   Anything named `.git` or `.DS_Store` is left out.

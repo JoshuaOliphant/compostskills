@@ -19,6 +19,9 @@ uv tool install compostskills
 Or `pipx install compostskills`, or run any command once with `uvx compostskills <command>`. It
 needs Python 3.12 or newer, and git 2.41 or newer to bring skills in from GitHub.
 
+`compostskills update` moves it to the newest version later. From 0.7.2 or earlier, which don't have that
+command yet, run `uv tool install compostskills@latest` or `pipx upgrade compostskills` once.
+
 The [changelog](https://github.com/JoshuaOliphant/compostskills/blob/main/CHANGELOG.md) says what
 each release changed.
 
@@ -273,6 +276,10 @@ checkout, run `uv run compostskills <command>`.
   that can run are copied like any other file and never run. An unknown tool is refused with the
   list of supported tools. Copying `~/.compostskills` to another computer and installing there
   gives the same folder.
+- `compostskills update` replaces this copy of compostskills with the newest version, using the uv or
+  pipx it was installed with, and says which version it was and is. Your skills, remixes and
+  `pile.toml` stay as they are. It also moves a copy installed at a fixed version, except one kept
+  there with `pipx pin`. A copy installed any other way is refused, and nothing changes.
 - `compostskills fit <remix or skill> --project <folder> [--sections] [--ceiling <dollars>] [--yes] [--json]`
   runs a fit test of a remix or skill on your own tasks: no skill, the upstream version, and your remix
   when you name one, each on every task twice. The tasks live in
