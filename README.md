@@ -100,8 +100,8 @@ Pick any of them, with a tap, the mouse or the arrow keys, and the page shows wh
 you edited, the words you put in are marked. Press **As it came** to see the original, with the words
 you took out struck through. Each plant keeps its place as you add more.
 
-Press **Flower** in the key to light only the parts you edited, then go from one to the next with the
-up and down arrows. The other three marks do the same.
+Press **Flower** in the key to light only the parts you edited, pick one, then go from one to the next
+with the arrows beside the count. The other three marks do the same.
 
 Would you rather read a list? Press **List** at the top. It has the same skills and parts, can show
 only what you edited, wrote or left out, and has a search over the words in every part. The page

@@ -56,6 +56,7 @@ function choose(plant, part = -1) {
   $("says").replaceChildren(...(one ? wordsOf(plant, one.dataset.parts.split(" ")) : []));
   $("says").hidden = !one || (one.dataset.owner !== "gone" && $("says").children.length < 2 && !$("says").querySelector(".words")); // it's said above
   $("told").scrollTop = 0;
+  tally();
   overflow();
 }
 
@@ -64,9 +65,51 @@ function choose(plant, part = -1) {
 function overflow() {
   const told = $("told");
   if (told.scrollHeight > told.clientHeight + 1) told.tabIndex = 0;
-  else told.removeAttribute("tabindex");
-  slip.classList.toggle("more", told.scrollTop + told.clientHeight < told.scrollHeight - 1);
+  else told.tabIndex = -1;
+  slip.classList.toggle("more", goesOn());
+  const to = nextChange();
+  if (to) $("to-change").textContent = `Change ${to.way}`;
+  else if (document.activeElement === $("to-change")) told.focus({ preventScroll: true });
+  $("to-change").hidden = !to;
 }
+const goesOn = () => $("told").scrollTop + $("told").clientHeight < $("told").scrollHeight - 1;
+
+// Which way some words are from a view, or "" when their start can be read there: a wide table shows
+// only some of its columns
+const tableOf = (words) => (words.startContainer?.parentElement ?? words).closest(".table");
+function wayTo(words, { top, bottom }) {
+  const start = words.getBoundingClientRect(), table = tableOf(words)?.getBoundingClientRect();
+  if (start.top >= bottom) return "below";
+  if (start.top < top - 1) return "above";
+  if (table && start.left >= table.right) return "to the right";
+  return table && start.left < table.left - 1 ? "to the left" : "";
+}
+function aside(words) {
+  const table = tableOf(words);
+  if (table) table.scrollLeft += words.getBoundingClientRect().left - table.getBoundingClientRect().left - table.clientWidth / 3;
+}
+
+// The change to go to: the next after the one last gone to or, once that is out of view, after those
+// in view. Past the last, the first
+let reached = null;
+function nextChange() {
+  const { top, bottom } = $("told").getBoundingClientRect();
+  const view = { top, bottom: bottom - (goesOn() ? 24 : 0) }; // less what is faded
+  const marks = [...$("says").querySelectorAll("mark,del")].filter((mark) => mark.checkVisibility())
+    .map((mark) => ({ mark, way: wayTo(mark, view) }));
+  const from = marks.findIndex(({ mark, way }) => mark === reached && !way);
+  const last = from >= 0 ? from : marks.findLastIndex(({ way }) => !way);
+  const after = marks.slice(last + 1).find(({ way }) => (last >= 0 ? way : way === "below"));
+  return after ?? marks.find(({ way }) => way);
+}
+$("to-change").addEventListener("click", () => {
+  const { mark } = nextChange(), told = $("told"), box = told.getBoundingClientRect();
+  reached = mark;
+  aside(mark);
+  told.scrollBy({ top: mark.getBoundingClientRect().top - box.top - box.height / 3, behavior: still.matches ? "auto" : "smooth" });
+});
+$("says").addEventListener("click", overflow); // "Your version" and "As it came"
+$("says").addEventListener("scroll", overflow, { passive: true, capture: true }); // a table's own
 $("told").addEventListener("scroll", overflow, { passive: true });
 const sized = new ResizeObserver(() => {
   overflow();
@@ -74,12 +117,22 @@ const sized = new ResizeObserver(() => {
 });
 for (const node of [slip, $("told"), $("says")]) sized.observe(node);
 
-// Go to the next part along the plant or, with a kind lit, to the next of that kind in the garden
-function walk(step) {
+// The parts that can be gone through: a plant's or, with a kind lit, all of that kind in the garden
+function stopsNow() {
   const lit = beds.dataset.only;
-  const stops = plants.flatMap(({ parts }, plant) => parts.map((part, i) => ({ plant, i, part })))
+  return plants.flatMap(({ parts }, plant) => parts.map((part, i) => ({ plant, i, part })))
     .filter(({ plant, part }) => (lit ? part.dataset.owner === lit : plant === chosen));
-  const count = stops.length;
+}
+
+// Which of them is chosen, and how many there are
+function tally() {
+  const stops = stopsNow(), nth = stops.findIndex((s) => s.plant === chosen && s.i === at) + 1;
+  $("count").textContent = nth ? `${nth} of ${stops.length}` : `${stops.length} in all`;
+}
+
+// Go to the next of them, or the one before
+function walk(step) {
+  const stops = stopsNow(), count = stops.length;
   if (!count) return;
   let next;
   if (at >= 0) next = (stops.findIndex((s) => s.plant === chosen && s.i === at) + step + count) % count;
@@ -118,9 +171,10 @@ function go(plant, part) {
 }
 
 function quietly(act) {
-  $("about").setAttribute("aria-live", "off");
+  const spoken = [$("about"), $("count")];
+  for (const node of spoken) node.setAttribute("aria-live", "off");
   act();
-  requestAnimationFrame(() => $("about").setAttribute("aria-live", "polite"));
+  requestAnimationFrame(() => spoken.forEach((node) => node.setAttribute("aria-live", "polite")));
 }
 
 // The part nearest a point on the screen, no farther than a finger is wide
@@ -263,8 +317,9 @@ function only(kind) {
   else delete beds.dataset.only;
   for (const b of kinds) b.setAttribute("aria-pressed", String(b.dataset.show === kind));
   const what = kind ? key.querySelector(`[data-show=${kind}] b`).textContent.toLowerCase() : "part";
-  $("up").setAttribute("aria-label", `Next ${what} up`);
-  $("down").setAttribute("aria-label", `Next ${what} down`);
+  $("previous").setAttribute("aria-label", `Previous ${what}`);
+  $("following").setAttribute("aria-label", `Next ${what}`);
+  tally();
 }
 
 // Scroll to the nearest part of a kind, when none is in view to light
@@ -298,8 +353,17 @@ function wear() {
   }
 }
 addEventListener("scroll", wear, { passive: true });
+
+// Once the bar is held at the top it stands on a strip, so that nothing is read through it
+const bar = $("bar");
+function hold() {
+  const { position, top } = getComputedStyle(bar);
+  bar.classList.toggle("held", position === "sticky" && scrollY > 0 && bar.getBoundingClientRect().top <= parseFloat(top) + 0.5);
+}
+addEventListener("scroll", hold, { passive: true });
 addEventListener("resize", () => {
   wear();
+  hold();
   if (chosen >= 0) overflow();
 });
 
@@ -314,8 +378,8 @@ addEventListener("keydown", (event) => {
   only(null);
 });
 $("back").addEventListener("click", () => choose(-1));
-$("up").addEventListener("click", () => walk(1));
-$("down").addEventListener("click", () => walk(-1));
+$("following").addEventListener("click", () => walk(1));
+$("previous").addEventListener("click", () => walk(-1));
 
 $("find").addEventListener("focusout", (event) => {
   if (event.relatedTarget && !$("find").contains(event.relatedTarget)) $("find").open = false;
@@ -375,6 +439,7 @@ if (location.protocol === "file:") {
 
 document.documentElement.classList.add("awake");
 $("about").setAttribute("aria-live", "polite");
+$("count").setAttribute("aria-live", "polite");
 key.setAttribute("role", "group");
 key.setAttribute("aria-label", "What each mark means. Press one to light only those.");
 beds.setAttribute("role", "group");

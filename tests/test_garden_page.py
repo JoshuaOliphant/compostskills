@@ -351,7 +351,7 @@ def test_beds_use_the_width(visit: Open, beds: list[Bed], width: int) -> None:
 def test_the_bar_stays_at_hand(visit: Open, size: dict) -> None:
     seen = visit(grown(4, 9, 3), size, reduced_motion="reduce")
     page = seen.page
-    for bed in page.locator(".bed").all():
+    for n, bed in enumerate(page.locator(".bed").all()):
         bed.evaluate("e => e.scrollIntoView({block: 'start'})")
         for control in (page.locator("#find summary"), page.locator("#views")):
             box = control.bounding_box()
@@ -360,6 +360,9 @@ def test_the_bar_stays_at_hand(visit: Open, size: dict) -> None:
             assert control.evaluate(
                 "(e, [x, y]) => e.contains(document.elementFromPoint(x, y))", middle
             )
+        for x in (4, size["width"] - 4) if n else ():  # beside them nothing shows through
+            over = page.evaluate("x => document.elementFromPoint(x, 20).id", x)
+            assert over == "bar"
     bar = page.locator("#views").bounding_box()
     assert bar
     seen.find("skill-6")
@@ -678,7 +681,7 @@ def test_letting_go(visit: Open, how: str) -> None:
     seen.click(seen.part("diagnose", "Mine: you wrote it"))
     assert seen.slip()[:2] == ["Mine", "You wrote it"]
     if how == "button":
-        seen.page.get_by_role("button", name="Show the key").click()
+        seen.page.get_by_role("button", name="Close").click()
     elif how == "escape":
         seen.page.keyboard.press("Escape")
     elif how == "title":
@@ -740,7 +743,7 @@ def test_a_lit_kind_stays_lit_while_its_parts_are_read(visit: Open, size: dict) 
     flower.click()
     seen.click(edited)
     assert (seen.slip()[0], _lit(seen)) == ("Reproduce it", "changed")
-    page.get_by_role("button", name="Show the key").click()
+    page.get_by_role("button", name="Close").click()
     assert flower.get_attribute("aria-pressed") == "true" and not seen.faded(edited)
     seen.click(edited)
     page.locator("h1").click()
@@ -785,9 +788,15 @@ def test_up_and_down_go_through_one_kind(visit: Open, size: dict) -> None:
         return lambda: press(name)
 
     seen.click('.part[data-what="a1"]')
-    up = page.get_by_role("button", name="Next flower up")
-    down = page.get_by_role("button", name="Next flower down")
-    assert [met(up.click) for _ in range(3)] == ["a6", "c0", "a1"]
+    up = page.get_by_role("button", name="Next flower")
+    down = page.get_by_role("button", name="Previous flower")
+    count = page.locator("#count")
+    assert count.inner_text() == "1 of 3"
+    assert [(met(up.click), count.inner_text()) for _ in range(3)] == [
+        ("a6", "2 of 3"),
+        ("c0", "3 of 3"),
+        ("a1", "1 of 3"),
+    ]
     assert [met(down.click) for _ in range(3)] == ["c0", "a6", "a1"]
     page.locator(f"{seen.plant('a')} svg").focus()
     assert [met(key("ArrowUp")) for _ in range(2)] == ["a6", "c0"] and focused(seen) == "c"
@@ -797,9 +806,11 @@ def test_up_and_down_go_through_one_kind(visit: Open, size: dict) -> None:
     assert met(key("ArrowDown")) == "a6"
     press("Escape")
     assert focused(seen) == "a"
+    page.locator(f"{seen.plant('a')} .tag").click()
+    assert count.inner_text() == "9 in all"
     press("ArrowUp")
-    assert seen.slip()[0] == "a0"
-    assert page.get_by_role("button", name="Next part up").count() == 1
+    assert (seen.slip()[0], count.inner_text()) == ("a0", "1 of 9")
+    assert page.get_by_role("button", name="Next part").count() == 1
 
 
 def test_a_mark_that_is_out_of_view_is_brought_into_it(visit: Open) -> None:
@@ -1093,7 +1104,7 @@ def test_at_twice_the_size_there_is_room_to_read(visit: Open) -> None:
     told.evaluate("e => e.scrollTop = 400")
     room = told.evaluate("e => e.clientHeight / parseFloat(getComputedStyle(e).lineHeight)")
     assert room >= 4
-    for name in ("Show the key", "Next part up", "Next part down"):
+    for name in ("Close", "Next part", "Previous part"):
         box = page.get_by_role("button", name=name).bounding_box()
         assert box and box["y"] >= 0 and box["y"] + box["height"] <= 400
 
@@ -1124,8 +1135,8 @@ def test_escape_closes_find_a_plant_first(visit: Open, size: dict, first: str) -
 
 def test_the_two_buttons_walk_a_plant(visit: Open) -> None:
     seen = visit(grown(2), PHONE)
-    up = seen.page.get_by_role("button", name="Next part up")
-    down = seen.page.get_by_role("button", name="Next part down")
+    up = seen.page.get_by_role("button", name="Next part")
+    down = seen.page.get_by_role("button", name="Previous part")
     assert up.count() == down.count() == 0
     seen.find("diagnose")
     up.click()
@@ -1142,7 +1153,7 @@ def test_walking_a_tall_plant_keeps_the_part_in_view(visit: Open) -> None:
     seen = visit([Bed("a", "b", "tomato", [planted("huge", HUGE)])], PHONE, reduced_motion="reduce")
     seen.find("huge")
     for _ in range(100):
-        seen.page.get_by_role("button", name="Next part up").click()
+        seen.page.get_by_role("button", name="Next part").click()
     assert seen.slip()[0] == "Section 99"
     box, slip = (seen.page.locator(s).bounding_box() for s in (".part.is", "#slip"))
     assert box and slip and box["y"] >= 0 and box["y"] + box["height"] <= slip["y"]
@@ -1152,7 +1163,7 @@ def test_a_skill_with_nothing_in_it_can_be_chosen(visit: Open) -> None:
     seen = visit([Bed("a", "b", "pea", [planted("bare", [])])])
     seen.find("bare")
     assert seen.slip() == ["bare", "It has no text."]
-    seen.page.get_by_role("button", name="Next part up").click()
+    seen.page.get_by_role("button", name="Next part").click()
     assert seen.slip() == ["bare", "It has no text."]
     assert seen.wrong == []
 
@@ -1203,7 +1214,7 @@ def test_an_accessibility_checker_finds_nothing(visit: Open, size: dict) -> None
     seen.page.get_by_role("link", name="3 parts left out").click()
     check()
     seen.find("diagnose")
-    seen.page.get_by_role("button", name="Next leaf up").click()
+    seen.page.get_by_role("button", name="Next leaf").click()
     check()
     seen.page.get_by_role("button", name="See in list").click()
     for words in ("says", "lichen"):
@@ -1223,13 +1234,13 @@ def test_a_long_slip_can_be_scrolled_from_the_keyboard(visit: Open) -> None:
     seen = visit([bed], {"width": 320, "height": 568}, reduced_motion="reduce")
     told = seen.page.locator("#told")
     seen.find("a")
-    assert told.get_attribute("tabindex") is None
-    seen.page.get_by_role("button", name="Next part down").click()
+    assert told.get_attribute("tabindex") == "-1"
+    seen.page.get_by_role("button", name="Previous part").click()
     assert seen.slip()[0] == "22 parts left out" and told.get_attribute("tabindex") == "0"
     found = Axe().run(seen.page)
     assert found.violations_count == 0, found.generate_report()
     told.evaluate("e => e.scrollTop = 99")
-    seen.page.get_by_role("button", name="Next part down").click()
+    seen.page.get_by_role("button", name="Previous part").click()
     assert seen.slip()[0] == "One" and told.evaluate("e => e.scrollTop") == 0
 
 
@@ -1263,7 +1274,7 @@ def test_a_strangers_names_are_shown_and_never_run(visit: Open) -> None:
     page.locator("#find summary").click()
     page.locator("#find a").click()
     for name in names:
-        page.get_by_role("button", name="Next part up").click()
+        page.get_by_role("button", name="Next part").click()
         assert page.locator("#what").text_content() == re.sub("[\x07\udcff]", "\ufffd", name)
         assert page.locator("#whose span").text_content() == "Came with <svg onload=alert(5)>"
     page.locator("#to-heap").click()
@@ -1332,7 +1343,7 @@ def test_choosing_a_part_shows_its_words(visit: Open) -> None:
     seen = visit([Bed("a", "b", "tomato", [planted("a", [part("Came"), code, odd])])])
     seen.find("a")
     assert seen.says() == []
-    up = seen.page.get_by_role("button", name="Next part up")
+    up = seen.page.get_by_role("button", name="Next part")
     up.click()
     assert seen.says() == ["Came says this."] and seen.marked() == []
     up.click()
@@ -1346,7 +1357,7 @@ def test_an_edited_part_shows_whose_words_are_whose(visit: Open) -> None:
     seen = visit(grown(1))
     seen.find("diagnose")
     for _ in range(3):
-        seen.page.get_by_role("button", name="Next part up").click()
+        seen.page.get_by_role("button", name="Next part").click()
     ours, theirs = (
         seen.page.get_by_role("button", name=n, exact=True) for n in ("Your version", "As it came")
     )
@@ -1429,6 +1440,7 @@ def test_words_taken_out_are_marked_where_they_were(
     assert (seen.marked(), seen.taken_out()) == (added, [])
     seen.page.get_by_role("button", name="As it came").click()
     assert (seen.marked(), seen.taken_out()) == ([], gone)
+    assert ("You took no words out." in seen.says()) == (note is None)
     if gone:
         line = seen.page.locator("#says del").evaluate(
             "e => getComputedStyle(e).textDecorationLine"
@@ -1436,6 +1448,136 @@ def test_words_taken_out_are_marked_where_they_were(
         assert line == "line-through"
     if before.startswith(LONG):
         assert seen.says()[-1] == "This is only the start of the original."
+
+
+def _in_box(page: Page, words: str) -> bool:
+    """Whether some words can be read in the slip, without a scroll."""
+    return page.locator("#says :is(mark, del):visible", has_text=words).evaluate(
+        """e => { const [mark, box] = [e, document.getElementById("told")]
+            .map(n => n.getBoundingClientRect());
+            return mark.top >= box.top && mark.bottom <= box.bottom; }"""
+    )
+
+
+@BOTH
+def test_a_change_out_of_view_is_one_press_away(visit: Open, size: dict) -> None:
+    filler = "".join(f"Line {n} of the steps.\n\n" for n in range(40))
+    before = filler + "The old end. " + filler + "Last."
+    text = filler + "Mine in the middle. " + filler + "Last. Mine at the end."
+    beds = [
+        replace(part("Long", "changed"), text=text, before=before),
+        replace(part("Short", "changed"), text="One. Two.", before="One."),
+    ]
+    seen = visit([Bed("a", "b", "tomato", [planted("a", beds)])], size, reduced_motion="reduce")
+    page = seen.page
+    seen.click('.part[data-what="Long"]')
+    on = page.locator("#to-change")
+    assert on.inner_text() == "Change below"
+    for words in ("Mine in the middle", "Mine at the end", "Mine in the middle"):
+        assert not _in_box(page, words)
+        there = page.evaluate("scrollY")
+        on.evaluate("e => e.click()")
+        assert _in_box(page, words) and page.evaluate("scrollY") == there
+    page.get_by_role("button", name="As it came").click()
+    assert not _in_box(page, "The old end")
+    on.focus()
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => document.activeElement.id == 'told'")
+    assert _in_box(page, "The old end")
+    page.keyboard.press("Escape")
+    seen.click('.part[data-what="Short"]')
+    assert seen.marked() == ["Two."] and not page.locator("#to-change").is_visible()
+
+
+@BOTH
+def test_the_list_leads_to_what_is_far_down_in_a_part(visit: Open, size: dict) -> None:
+    filler = "".join(f"Line {n} of the steps.\n\n" for n in range(60))
+    long = replace(
+        part("Long", "changed"),
+        text=filler + "Mine. " + filler + "Lichen.",
+        before=filler * 2 + "Old. Lichen.",
+    )
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [long])])], size, reduced_motion="reduce")
+    page = seen.page
+    switch(seen, "List")
+    page.locator(".skill > summary").click()
+    page.locator(".one > summary").click()
+
+    def led(kind: str) -> bool:
+        page.get_by_role("button", name="Go to the change").click()
+        mark = page.locator(f"#list {kind}").bounding_box()
+        return bool(mark and 0 < mark["y"] < size["height"])
+
+    assert led("mark")
+    page.get_by_role("button", name="As it came").click()
+    assert led("del")
+    page.get_by_role("button", name="Your version").click()
+    page.get_by_label("Search every part").fill("lichen")
+    top = "[...CSS.highlights.get('found')][0].getBoundingClientRect().top"
+    page.get_by_role("button", name="Go to the first match").wait_for()
+    page.evaluate("scrollTo(0, 0)")
+    assert page.evaluate(top) > size["height"]
+    page.get_by_role("button", name="Go to the first match").click()
+    assert 0 < page.evaluate(top) < size["height"]
+
+
+@BOTH
+def test_a_part_opened_near_the_bottom_leads_to_its_change(visit: Open, size: dict) -> None:
+    first = [part(f"Part {n}") for n in range(9)]
+    text = "".join(f"Line {n} of the steps.\n\n" for n in range(4))
+    last = [
+        replace(part("Low", "changed"), text=text + "Mine.", before=text),
+        part("After"),
+    ]
+    seen = visit([Bed("a", "b", "tomato", [planted("a", first + last)])], size)
+    page = seen.page
+    switch(seen, "List")
+    page.locator(".skill > summary").click()
+    row = page.locator(".one > summary", has_text="Low")
+    row.evaluate("e => scrollBy(0, e.getBoundingClientRect().top - innerHeight + 130)")
+    box = row.bounding_box()
+    assert box
+    page.mouse.click(box["x"] + 20, box["y"] + 20)
+    to = page.get_by_role("button", name="Go to the change")
+    to.wait_for()
+    page.get_by_role("button", name="As it came").click()
+    to.wait_for(state="hidden")
+    assert seen.says("#list .says")[0] == "You took no words out." and seen.wrong == []
+
+
+@BOTH
+def test_changes_along_a_wide_table_are_led_to(visit: Open, size: dict) -> None:
+    row = "| " + " | ".join(f"a long cell {n}" for n in range(30)) + " |"
+    table = f"{row}\n|{'---|' * 30}\n{row}"
+    text = table.replace("cell 0", "first", 1).replace("cell 15", "middle", 1)
+    text = text.replace("cell 29", "last", 1) + "\n\nUnder it."
+    edited = replace(part("Table", "changed"), text=text, before=table)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [edited])])], size, reduced_motion="reduce")
+    seen.click(".part")
+    page, box = seen.page, seen.page.locator("#says .table:visible").bounding_box()
+    assert box
+    for way, word in [("right", "middle"), ("right", "last"), ("left", "first")] * 2:
+        page.get_by_role("button", name=f"Change to the {way}").press("Enter")
+        mark = page.locator("#says mark", has_text=word).bounding_box()
+        assert mark and box["x"] <= mark["x"] < box["x"] + box["width"]
+    assert seen.wrong == []
+
+
+@BOTH
+def test_no_change_is_offered_where_none_is_marked(visit: Open, size: dict) -> None:
+    row = "| " + " | ".join(f"a long cell {n}" for n in range(30)) + " |"
+    table = f"{row}\n|{'---|' * 30}\n{row}"
+    text = table.replace("cell 0", "cell 0 mine", 1).replace("cell 29", "cell 29 mine", 1)
+    edited = replace(part("Table", "changed"), text=text, before=table)
+    seen = visit([Bed("a", "b", "tomato", [planted("a", [edited])])], size, reduced_motion="reduce")
+    seen.click(".part")
+    to = seen.page.locator("#to-change")
+    to.wait_for()
+    seen.page.get_by_role("button", name="As it came").click()
+    to.wait_for(state="hidden")
+    seen.page.get_by_role("button", name="Your version").click()
+    to.wait_for()
+    assert seen.wrong == []
 
 
 STYLED = """# A **title**
@@ -1683,6 +1825,14 @@ def test_the_list_can_be_searched(visit: Open, size: dict) -> None:
     field, said = page.get_by_label("Search every part"), page.locator("#list [role=status]")
     field.fill("write the test first")
     assert _listed(seen) == ["Red", "Rule", "Write the test first"]
+    kinds = page.locator("#list [data-whose]").all_inner_texts()
+    assert kinds == [
+        "All parts",
+        "Came with it (2)",
+        "You edited (0)",
+        "You wrote (1)",
+        "Left out (0)",
+    ]
     assert page.locator(".source:visible").count() == 2
     assert said.inner_text() == "3 parts in 3 skills hold “write the test first”."
     page.locator(".one > summary", has_text="Red").click()
@@ -1722,7 +1872,7 @@ def test_a_search_reads_what_was_typed(
     if not listed:
         nothing = page.locator("#list [role=status]")
         assert nothing.inner_text() == f"Nothing holds “{text}”."
-        page.get_by_role("button", name="You wrote (1)").click()
+        page.get_by_role("button", name="You wrote (0)").click()
         assert nothing.inner_text() == f"Nothing under “You wrote” holds “{text}”."
         page.get_by_role("button", name="All parts").click()
         page.get_by_role("button", name="Clear the search").click()

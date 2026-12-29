@@ -156,11 +156,13 @@ typeface, the ink and the slip. `src/compostskills/garden/` holds its drawings, 
 - **Bed:** soil and one board to a row, name tags on the board, and a sign above with the source and
   its license. Every plant on a screen is drawn at one scale, and stands in its soil.
 - **Bar:** Find a plant and the Garden and List switch, at the top wherever the page is scrolled to.
-  They float over the garden with no band behind them, and scroll away with it in a window under 600
-  pixels high.
+  Once the garden passes behind them they stand on a band of the slip's color. They scroll away with
+  the page in a window under 600 pixels high.
 - **Key:** always at the bottom while the garden is in view, drawn as the vegetable in view. The slip
   takes its place while a part is chosen, with the part's own words under its name. It is one height
-  for every part, and fades at its lower edge while there is more below.
+  for every part, and fades at its lower edge while there is more below. Along its foot are the way
+  out, a way to a change that is out of view, and which part this is of how many: the plant's or,
+  with a kind lit, all of that kind.
 - **A part's words:** every character stays, markup too, but the markup is fainter and what it does
   shows: bold is bold. Code and tables stand in monospace on `cabinet`, and a wide table scrolls in
   its own box. In an edited part the person's words have the flower's yellow behind them. Under "As

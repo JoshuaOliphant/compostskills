@@ -49,6 +49,7 @@ function wordsOf(plant, numbers) {
   if (p.was) now.append(make("p", `Its ${kind} was “${p.was}”.`, "note"));
   if (rewritten) now.append(make("p", "You wrote nearly all of this anew.", "note"));
   now.append(...text(p.says, p, rewritten ? "" : "mark"));
+  if (!rewritten && !gone && !p.before.more) before.append(make("p", "You took no words out.", "note"));
   before.append(...text(p.before, null, rewritten ? "" : "del"));
   before.hidden = true;
   const choice = make("div", "", "choice");

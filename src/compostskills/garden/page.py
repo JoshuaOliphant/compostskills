@@ -105,13 +105,15 @@ a skill, and flowers and fruit are yours.<span class="in-awake"> Pick any part t
 <div id="says"></div>
 </div>
 <div id="leave" hidden>
-<button type="button" id="back">Show the key</button>
+<button type="button" id="back">Close</button>
 <button type="button" id="again" hidden>Back to the heap</button>
 <button type="button" id="to-list">See in list</button>
+<button type="button" id="to-change" hidden>Change below</button>
 </div>
-<div id="walk" role="group" aria-label="Along this plant" hidden>
-<button type="button" id="up" aria-label="Next part up">\N{UPWARDS ARROW}</button>
-<button type="button" id="down" aria-label="Next part down">\N{DOWNWARDS ARROW}</button>
+<div id="walk" role="group" aria-label="From part to part" hidden>
+<button type="button" id="previous" aria-label="Previous part">&lsaquo;</button>
+<span id="count"></span>
+<button type="button" id="following" aria-label="Next part">&rsaquo;</button>
 </div>
 </div>
 <section id="heap" aria-labelledby="heap-title">
