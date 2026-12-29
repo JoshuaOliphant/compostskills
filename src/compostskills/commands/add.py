@@ -103,6 +103,7 @@ def _fetch(args: argparse.Namespace, ctx: Context, repo: str) -> tuple[sources.S
     try:
         version = adapter.current_version(repo)
         tree = adapter.fetch(repo, version)
+        adapter.check_whole(repo, version)
     except upstream.UpstreamUnreachable as unreachable:
         raise Refusal(f"{unreachable.message} Nothing was added.") from unreachable
     source = _source(args.name or repo, repo, version, tree)
@@ -205,6 +206,7 @@ def _link(args: argparse.Namespace, ctx: Context) -> int:
                 "Nothing was added."
             )
         tree = adapter.fetch(repo, version)
+        adapter.check_whole(repo, version, [inside])
     except upstream.UpstreamUnreachable as unreachable:
         raise Refusal(f"{unreachable.message} Nothing was added.") from unreachable
     top = tree.resolve()

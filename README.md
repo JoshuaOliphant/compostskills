@@ -19,6 +19,9 @@ uv tool install compostskills
 Or `pipx install compostskills`, or run any command once with `uvx compostskills <command>`. It
 needs Python 3.12 or newer, and git 2.41 or newer to bring skills in from GitHub.
 
+`compostskills update` moves it to the newest version later. From 0.7.2 or earlier, which don't have that
+command yet, run `uv tool install compostskills@latest` or `pipx upgrade compostskills` once.
+
 The [changelog](https://github.com/JoshuaOliphant/compostskills/blob/main/CHANGELOG.md) says what
 each release changed.
 
@@ -121,8 +124,8 @@ fruit.
 
 Most of compostskills only reads and writes its own folder, so it works with any agent:
 
-- **Any agent:** `add`, `remix`, `lineage`, `garden`, `status`, `rule`, `advance`, and `install
-  --to <folder>`.
+- **Any agent:** `add`, `remix`, `lineage`, `garden`, `status`, `rule`, `advance`, `update`, and
+  `install --to <folder>`.
 - **Claude Code only:** `scan` (lists the skills Claude Code can see, including its plugins),
   `install --tool claude-code`, and `fit` (runs each trial through Claude Code).
 
@@ -273,6 +276,12 @@ checkout, run `uv run compostskills <command>`.
   that can run are copied like any other file and never run. An unknown tool is refused with the
   list of supported tools. Copying `~/.compostskills` to another computer and installing there
   gives the same folder.
+- `compostskills update` replaces this copy of compostskills with the newest version, using the uv or
+  pipx it was installed with, and says which version it was and is. Your skills, remixes and
+  `pile.toml` stay as they are. It also moves a copy installed at a fixed version, except one kept
+  there with `pipx pin`. A copy installed any other way, or by uv or pipx from a folder or a repo's
+  address, is refused, and nothing changes. Ctrl-C stops the wait, not the update: uv or pipx finishes
+  it, so you're never left with half a copy.
 - `compostskills fit <remix or skill> --project <folder> [--sections] [--ceiling <dollars>] [--yes] [--json]`
   runs a fit test of a remix or skill on your own tasks: no skill, the upstream version, and your remix
   when you name one, each on every task twice. The tasks live in

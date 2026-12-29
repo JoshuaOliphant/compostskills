@@ -12,9 +12,10 @@ import shutil
 import stat
 import subprocess
 import tempfile
-from collections.abc import Mapping
+import unicodedata
+from collections.abc import Iterable, Mapping
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from compostskills.errors import Refusal
 from compostskills.files import INCOMING
@@ -44,6 +45,7 @@ REPO_ENV = frozenset(
         "GIT_DISCOVERY_ACROSS_FILESYSTEM",
     }
 )
+MOST_PLACES = 200  # that a path is followed through: links can lead round in a circle
 _VERSION = re.compile(r"^[0-9a-f]{40}$")
 # A version as a person is shown it (12 characters) up to in full.
 VERSION_START = re.compile(r"^[0-9a-f]{12,40}$")
@@ -93,6 +95,20 @@ def _text(said: bytes) -> str:
     return said.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
 
 
+def _identity(path: Path) -> tuple[int, int] | None:
+    """What the disk holds at `path`, so two names for one thing can be told; None for nothing."""
+    try:
+        found = path.lstat()
+    except OSError:
+        return None
+    return found.st_dev, found.st_ino
+
+
+def _at[T](path: Path, things: Mapping[tuple[int, int], T]) -> T | None:
+    thing = _identity(path)
+    return None if thing is None else things.get(thing)
+
+
 def _read_only(tree: Path) -> None:
     """Take the write bits off every file, so a version read once can't be changed by hand."""
     for here, _, files in os.walk(tree):
@@ -101,6 +117,42 @@ def _read_only(tree: Path) -> None:
             if not path.is_symlink():
                 mode = path.stat().st_mode
                 path.chmod(stat.S_IMODE(mode) & ~(stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH))
+
+
+def _held(tree: Path, names: Iterable[str]) -> dict[str, tuple[int, int]]:
+    """What the disk holds for each of a version's `names`, folders before what is in them. A name
+    inside a folder the disk put a file or a link in place of has nothing of its own."""
+    held: dict[str, tuple[int, int]] = {}
+    folders = {"."}
+    for name in names:
+        thing = _identity(tree / name)
+        if thing is None or str(PurePosixPath(name).parent) not in folders:
+            continue
+        held[name] = thing
+        if stat.S_ISDIR((tree / name).lstat().st_mode):
+            folders.add(name)
+    return held
+
+
+def _passed(tree: Path, path: str) -> list[Path]:
+    """Every place in `tree` that `path` goes through, the links in it followed one at a time, and
+    last where it ends."""
+    ahead = list(reversed(PurePosixPath(path).parts))
+    here, passed = tree, [tree]
+    while ahead and len(passed) < MOST_PLACES:
+        part = ahead.pop()
+        here = here.parent if part == ".." else here / part
+        passed.append(here)
+        if here.is_symlink():
+            ahead.extend(reversed(PurePosixPath(os.readlink(here)).parts))
+            here = here.parent
+    return passed
+
+
+def _cannot_hold(one: str, other: str) -> str:
+    alike = unicodedata.normalize("NFC", one) == unicodedata.normalize("NFC", other)
+    names = f"two names that both read {one!r}" if alike else f"both {one!r} and {other!r}"
+    return f"this computer's disk can't hold {names}, so a skill would not come in as it is there"
 
 
 class GitHubAdapter:
@@ -203,6 +255,57 @@ class GitHubAdapter:
             )
             raise UpstreamUnreachable(repo, reason) from None
         return tree
+
+    def check_whole(self, repo: str, version: str, paths: Iterable[str] | None = None) -> None:
+        """Refuse if this disk changed a skill at `paths`, or any skill when None, in writing
+        `version` out. A version that isn't written out has nothing to check.
+
+        A disk that takes SKILL.md and skill.md for one name, as a Mac's usually does, keeps only
+        the last of them, and puts the files of folders x and X together.
+        """
+        tree = self._place(repo) / "versions" / version
+        if not tree.is_dir():
+            return
+        copy = self._copy(repo, refresh=False)
+        try:
+            said = self._git_bytes(
+                repo, "-C", str(copy), "ls-tree", "-r", "-t", "-z", "--full-tree", version
+            )
+        except _GitFailed:
+            raise UpstreamUnreachable(repo, f"version {version[:12]} could not be read") from None
+        entries = [entry.partition("\t") for entry in os.fsdecode(said).split("\0") if entry]
+        kinds = {name: about.split(" ")[1] for about, _, name in entries}
+        held = _held(tree, kinds)
+        first: dict[tuple[int, int], str] = {}
+        merged = [
+            (first[thing], name)
+            for name, thing in held.items()
+            if first.setdefault(thing, name) != name
+        ]
+        if not merged:
+            return
+        if paths is None:
+            files = [PurePosixPath(name) for name in kinds]
+            paths = [str(file.parent) for file in files if file.name.casefold() == "skill.md"]
+        # By what the disk holds; where two pairs meet, the outermost one, listed first, stands.
+        clash = {held[pair[0]]: pair for pair in reversed(merged)}
+        holds_clash = {
+            held[folder]: pair
+            for pair in reversed(merged)
+            for name in pair
+            for folder in (name, *map(str, PurePosixPath(name).parents))
+            if folder in held
+        }
+        for path in paths:
+            *leading, end = _passed(tree, path)
+            found = merged[0] if end == tree else _at(end, holds_clash)
+            gone = path in kinds and path not in held
+            for place in leading:
+                name = place.relative_to(tree).as_posix() if place.is_relative_to(tree) else ""
+                whole = place.is_dir() and not place.is_symlink() and kinds.get(name) != "blob"
+                found = found or (None if whole and not gone else _at(place, clash))
+            if found:
+                raise UpstreamUnreachable(repo, _cannot_hold(*found))
 
     def changed_paths(self, repo: str, old: str, new: str) -> list[str]:
         """Every file that differs between versions `old` and `new`, sorted.

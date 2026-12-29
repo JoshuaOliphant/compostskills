@@ -2,8 +2,30 @@
 
 ## Not released yet
 
-Reading an edit on the garden page takes less scrolling and less guessing. The repo also holds a
-plugin that teaches Claude to use compostskills with you.
+`compostskills update` updates compostskills itself to its newest version, with the uv or pipx you
+installed it with. It also moves a copy you installed at a fixed version with uv. Your skills and
+remixes stay as they are.
+
+The repo also holds a plugin that teaches Claude to use compostskills with you. It is in the repo's
+`plugin` folder. It has one skill, `/compostskills:remix`, and no scripts. Claude shows you each
+update card, suggests a ruling and waits for your yes. You install the `compostskills` command
+yourself, as before.
+
+## 0.7.2 - 2026-12-29
+
+This release closes two security holes. Update before you next add a skill on a Mac, or run `fit` on
+Linux.
+
+- **A skill could come in changed on a Mac.** Most Mac disks take `SKILL.md` and `skill.md` for one
+  file, so a skill holding both came in with one put in place of the other, and nothing said so.
+  `add` and `status` now refuse a skill this computer's disk can't keep as it is upstream. On a Mac,
+  run `status` before your next `rule`. It names a skill that came in changed for as long as upstream
+  holds both names.
+- **A check could send a message out of `fit`'s sandbox on Linux.** In 0.7.0 and 0.7.1 it could use a
+  raw pair of Unix sockets to reach a program outside that listens on a Unix datagram socket. Files
+  and the network were still closed to it. The sandbox now refuses such a pair.
+
+Reading an edit on the garden page takes less scrolling and less guessing.
 
 - **Change below** takes you to a change that is farther down in a long part, and says so when the
   next one is above, or along a wide table. In the list, a button does the same, and takes you to a
@@ -14,10 +36,6 @@ plugin that teaches Claude to use compostskills with you.
 - In the list, the count beside each kind of part follows your search.
 - Find a plant and the Garden and List switch stand on a plain band once you scroll, so the garden no
   longer shows through between them.
-
-The plugin is in the repo's `plugin` folder. It has one skill, `/compostskills:remix`, and no scripts.
-Claude shows you each update card, suggests a ruling and waits for your yes. You install the
-`compostskills` command yourself, as before.
 
 ## 0.7.1 - 2026-12-29
 
