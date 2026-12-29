@@ -1,0 +1,8 @@
+{
+  "name": "compostskills",
+  "displayName": "compostskills",
+  "version": "0.1.0",
+  "description": "Make your own version of any agent skill and still see what changed upstream. Claude walks you through each change with the compostskills command-line tool, and you decide what to take.",
+  "author": { "name": "Joshua Oliphant", "url": "https://compostskills.com" },
+  "license": "MIT"
+}

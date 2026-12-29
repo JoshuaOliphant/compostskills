@@ -9,6 +9,11 @@ stay as they are.
 Versions before this one don't have the command, so get this one with `uv tool install
 compostskills@latest` or `pipx upgrade compostskills`.
 
+The repo also holds a plugin that teaches Claude to use compostskills with you. It is in the repo's
+`plugin` folder. It has one skill, `/compostskills:remix`, and no scripts. Claude shows you each
+update card, suggests a ruling and waits for your yes. You install the `compostskills` command
+yourself, as before.
+
 ## 0.7.2 - 2026-12-29
 
 This release closes two security holes. Update before you next add a skill on a Mac, or run `fit` on
