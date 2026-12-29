@@ -2,6 +2,11 @@
 
 ## Not released yet
 
+`add` and `status` now stop at a skill this computer's disk can't keep as it is upstream. Most Mac
+disks take `SKILL.md` and `skill.md` for one file, so a skill holding both came in with one put in
+place of the other, and nothing said so. On a Mac, run `status` before your next `rule`. It names a
+skill that came in changed for as long as upstream holds both names.
+
 Reading an edit on the garden page takes less scrolling and less guessing.
 
 - **Change below** takes you to a change that is farther down in a long part, and says so when the
