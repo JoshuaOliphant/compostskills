@@ -105,9 +105,10 @@ def _ask(tool: str, command: list[str], env: dict[str, str]) -> None:
         if code != 0:
             said.seek(0)
             lines = said.read().strip().splitlines()
-            reasons = ("error", "caused by")  # pipx puts its own traceback around these
-            errors = [n for n in lines if n.strip().casefold().startswith(reasons)] or lines
-            raise Refusal(f"{tool} could not update compostskills. It said:\n" + "\n".join(errors))
+            if tool == "pipx":  # it puts its own traceback around the reasons
+                reasons = ("error", "caused by")
+                lines = [n for n in lines if n.strip().casefold().startswith(reasons)] or lines
+            raise Refusal(f"{tool} could not update compostskills. It said:\n" + "\n".join(lines))
 
 
 def run(args: argparse.Namespace, ctx: Context) -> int:

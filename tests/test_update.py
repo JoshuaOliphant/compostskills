@@ -30,7 +30,9 @@ def tool(tmp_path: Path) -> Callable[..., dict[str, str]]:
     """Puts a stand-in for uv or pipx on the PATH; gives the environment that finds it."""
 
     def make(name: str, body: str) -> dict[str, str]:
-        noted = '{ echo "$@"; echo "$UV_TOOL_DIR|$UV_TOOL_BIN_DIR|$PIPX_HOME|$PIPX_BIN_DIR"; }'
+        folders = "$UV_TOOL_DIR|$UV_TOOL_BIN_DIR|$PIPX_HOME|$PIPX_BIN_DIR"
+        pip = "$PIP_FORCE_REINSTALL|$PIP_NO_CACHE_DIR"
+        noted = f'{{ echo "$@"; echo "{folders}"; echo "{pip}"; }}'
         script(tmp_path / "path" / name, f"{noted} > '{tmp_path}/asked'\n{body}")
         return {"PATH": f"{tmp_path / 'path'}{os.pathsep}/usr/bin{os.pathsep}/bin"}
 
@@ -72,6 +74,7 @@ def test_a_copy_uv_installed_is_updated_where_it_is(
     assert (tmp_path / "asked").read_text().splitlines() == [
         "tool install --quiet --refresh-package compostskills compostskills@latest",
         f"{copy.parent}|/my/bin||",
+        "|",
     ]
 
 
@@ -93,6 +96,7 @@ def test_a_copy_pipx_installed_is_updated_where_it_is(
     assert (tmp_path / "asked").read_text().splitlines() == [
         "upgrade --quiet compostskills",
         f"||{copy.parent.parent}|{link.parent}",
+        "1|1",
     ]
 
 
@@ -105,20 +109,32 @@ def test_the_newest_version_says_so(
 
 
 @pytest.mark.parametrize(
-    ("said", "shown"),
+    ("name", "installed", "said", "shown"),
     [
-        ("Trying\nERROR: no\n  Caused by: that\n  at line 1", "ERROR: no\n  Caused by: that"),
-        ("Not\nnow", "Not\nnow"),
+        (
+            "pipx",
+            by_pipx,
+            "Trying\nERROR: no\n  Caused by: it\n  line 1",
+            "ERROR: no\n  Caused by: it",
+        ),
+        ("pipx", by_pipx, "Not\nnow", "Not\nnow"),
+        ("uv", by_uv, "error: no\nhint: try this", "error: no\nhint: try this"),
     ],
-    ids=["its-errors", "all-when-none-is-marked"],
+    ids=["pipx-its-errors", "pipx-all-when-none-is-marked", "uv-all"],
 )
 def test_what_the_tool_says_when_it_fails_is_passed_on(
-    run_cli: RunCli, copy: Path, tool: Callable[..., dict[str, str]], said: str, shown: str
+    run_cli: RunCli,
+    copy: Path,
+    tool: Callable[..., dict[str, str]],
+    name: str,
+    installed: Callable[[Path], None],
+    said: str,
+    shown: str,
 ) -> None:
-    by_pipx(copy)
-    result = run_cli("update", env=tool("pipx", f"echo '{said}' >&2; exit 2"))
+    installed(copy)
+    result = run_cli("update", env=tool(name, f"echo '{said}' >&2; exit 2"))
     assert (result.code, result.out) == (REFUSED, "")
-    assert result.err == f"pipx could not update compostskills. It said:\n{shown}\n"
+    assert result.err == f"{name} could not update compostskills. It said:\n{shown}\n"
 
 
 @pytest.mark.parametrize("stop", ["kill -INT $PPID", ""], ids=["ctrl-c", "too-long"])
@@ -131,12 +147,14 @@ def test_an_update_no_longer_waited_for_still_finishes(
 ) -> None:
     by_uv(copy)
     monkeypatch.setattr(update, "TIMEOUT_SECONDS", 20 if stop else 0.2)
-    body = f"{stop}\nsleep 0.6\necho said\necho 1.1 > '{copy}/version'"
+    group = copy / "group"  # a terminal sends Ctrl-C to every program in ours
+    body = f"ps -o pgid= -p $$ > '{group}'\n{stop}\nsleep 0.6\necho 1.1 > '{copy}/version'"
 
     result = run_cli("update", env=tool("uv", body))
 
     assert result.code == REFUSED and result.err.startswith("Stopped waiting for uv")
     assert (copy / "version").read_text() == "1.0\n"
+    assert int(group.read_text()) != os.getpgrp()
     ends = time.monotonic() + 10
     while (copy / "version").read_text() != "1.1\n":
         assert time.monotonic() < ends

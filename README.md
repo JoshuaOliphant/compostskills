@@ -124,8 +124,8 @@ fruit.
 
 Most of compostskills only reads and writes its own folder, so it works with any agent:
 
-- **Any agent:** `add`, `remix`, `lineage`, `garden`, `status`, `rule`, `advance`, and `install
-  --to <folder>`.
+- **Any agent:** `add`, `remix`, `lineage`, `garden`, `status`, `rule`, `advance`, `update`, and
+  `install --to <folder>`.
 - **Claude Code only:** `scan` (lists the skills Claude Code can see, including its plugins),
   `install --tool claude-code`, and `fit` (runs each trial through Claude Code).
 
@@ -279,7 +279,9 @@ checkout, run `uv run compostskills <command>`.
 - `compostskills update` replaces this copy of compostskills with the newest version, using the uv or
   pipx it was installed with, and says which version it was and is. Your skills, remixes and
   `pile.toml` stay as they are. It also moves a copy installed at a fixed version, except one kept
-  there with `pipx pin`. A copy installed any other way is refused, and nothing changes.
+  there with `pipx pin`. A copy installed any other way, or by uv or pipx from a folder or a repo's
+  address, is refused, and nothing changes. Ctrl-C stops the wait, not the update: uv or pipx finishes
+  it, so you're never left with half a copy.
 - `compostskills fit <remix or skill> --project <folder> [--sections] [--ceiling <dollars>] [--yes] [--json]`
   runs a fit test of a remix or skill on your own tasks: no skill, the upstream version, and your remix
   when you name one, each on every task twice. The tasks live in
