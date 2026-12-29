@@ -1,13 +1,16 @@
 """Turn the two fit reports into the metrics prereg.toml bars on.
 
 Usage: python3 score.py <results folder>  (prints results.json there, and a short summary)
+       python3 score.py --finished <report>  (exits 1 when the fit test couldn't sign in or
+                                              counted no run, so it is rerun and not scored;
+                                              one that reached its ceiling is a result)
 """
 
 import json
 import sys
 from pathlib import Path
 
-SUBJECT = "d73ec3619cc989896160f302eb5a1384ad61bbd1"  # compostskills 0.4.4
+SUBJECT = "77636e410029491b0f52c8503ec06e4eab6482d5"  # compostskills 0.7.0
 HELPFUL = "systematic-debugging"
 DECOY = "brand-guidelines"
 
@@ -49,6 +52,14 @@ def one(report: dict) -> dict:
     }
 
 
+def finished(report: dict) -> bool:
+    stopped = report["stopped"] or ""
+    if "ceiling" in stopped:
+        return True
+    signed_out = "sign in" in stopped
+    return not signed_out and any(r["result"] in ("pass", "fail") for r in report["runs"])
+
+
 def main(folder: Path) -> None:
     helpful = one(json.loads((folder / f"{HELPFUL}.json").read_text()))
     decoy = one(json.loads((folder / f"{DECOY}.json").read_text()))
@@ -73,4 +84,6 @@ def main(folder: Path) -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--finished":
+        sys.exit(0 if finished(json.loads(Path(sys.argv[2]).read_text())) else 1)
     main(Path(sys.argv[1]))

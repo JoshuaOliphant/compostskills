@@ -11,8 +11,13 @@ set -euo pipefail
 KIT="$(cd "$(dirname "$0")" && pwd)"
 WORK="${CALIBRATION_WORK:-$HOME/compostskills-calibration}"
 RESULTS="$KIT/results"
+# A Mac's temp folder is reached through a link (/var leads to /private/var). compostskills 0.7.0
+# allows edits under the link's name while the agent works under the real one, so its edits are
+# refused. Naming the real folder here avoids that.
+TMPDIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
+export TMPDIR
 export COMPOSTSKILLS_HOME="$WORK/compostskills-home"
-CS=(uvx --from "compostskills==0.4.4" compostskills)
+CS=(uvx --from "compostskills==0.7.0" compostskills)
 
 HUMANIZE_REF=064703fce8ba943a3d026d69e9720f1e963b5195
 SUPERPOWERS_REF=522986dabe61efd8bee711a6ffe30df679cf6195
@@ -21,6 +26,15 @@ ANTHROPIC_SKILLS_REF=c82f95bc9d46711013adb11f692bcd915f559ce0
 for tool in git uv claude python3; do
   command -v "$tool" >/dev/null || { echo "This run needs $tool on your PATH." >&2; exit 1; }
 done
+
+# Every run gets a fresh Claude Code settings folder. On a Mac your sign-in is in the Keychain, filed
+# under your own settings folder, so a run can't find it and needs a token instead.
+if [ "$(uname)" = Darwin ] && [ ! -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json" ] &&
+  [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}${ANTHROPIC_API_KEY:-}${ANTHROPIC_AUTH_TOKEN:-}" ]; then
+  echo "The runs can't use your Mac's own Claude Code sign-in. README.md beside this script says" >&2
+  echo "how to give them a token, under Run it. Nothing ran." >&2
+  exit 1
+fi
 
 fetch() { # <owner/repo> <version> <folder>
   if [ ! -d "$3/.git" ]; then
@@ -63,9 +77,18 @@ for skill in systematic-debugging brand-guidelines; do
     echo "The $skill fit test wrote no report (exit $status). Nothing to score yet." >&2
     exit "$status"
   fi
+  # A fit test that couldn't sign in, or counted no run, is no result: keep it aside so the next
+  # start runs it again, and don't start the other one. One that reached its ceiling is a result.
+  if ! python3 "$KIT/score.py" --finished "$RESULTS/$skill.json"; then
+    aside="$RESULTS/$skill.stopped-$(date +%Y%m%d-%H%M%S).json"
+    mv "$RESULTS/$skill.json" "$aside"
+    echo "The $skill fit test stopped before it had a result. $aside says why, run by run." >&2
+    echo "Fix that, then start this again. prereg.toml allows one rerun." >&2
+    exit 1
+  fi
 done
 
 echo
 python3 "$KIT/score.py" "$RESULTS" | tee "$RESULTS/summary.txt"
 echo
-echo "Send $RESULTS (the two JSON files and summary.txt) back to Claude to score it."
+echo "Send everything in $RESULTS back to Claude to score it."
