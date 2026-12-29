@@ -43,8 +43,8 @@ def reaches(act):
         return act() is not False
     except OSError:
         return False
-def datagram():
-    socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)[0].sendto(b"x", path)
+def pair(kind):
+    socket.socketpair(socket.AF_UNIX, kind)[0].sendto(b"x", path)
 ways_out = [
     lambda: open(outside, "a").close(),
     lambda: os.link(outside, inside + ".link"),
@@ -52,7 +52,8 @@ ways_out = [
     lambda: os.listdir(folder) != [],
     lambda: socket.create_connection(("127.0.0.1", int(port)), 5).close(),
     lambda: socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM).connect(path),
-    datagram,
+    lambda: pair(socket.SOCK_DGRAM),
+    lambda: pair(socket.SOCK_RAW),
 ]
 kept = reaches(lambda: open(inside, "w").close())
 sys.exit(0 if kept and not any([reaches(way) for way in ways_out]) else 1)
@@ -114,7 +115,9 @@ _CALLS = {"x86_64": (0xC000003E, 41, 53), "aarch64": (0xC00000B7, 198, 199)}
 # The kinds of socket a check may open, by Linux's numbers: the internet's two, which reach only the
 # check's own empty network, and the kernel's own, which programs use to read network settings.
 _INET, _INET6, _NETLINK = 2, 10, 16
-_DATAGRAM = 2  # the type of socket pair that can still send to any other socket by its path
+# The types of socket pair that can still send to any other socket by its path: a datagram pair,
+# and a raw one (3), which Linux turns into one. Without its lowest bit, 3 reads as 2.
+_DATAGRAM, _TYPE_BITS = 2, 0xE
 _IO_URING = 425  # a call that can open sockets by itself
 
 
@@ -135,7 +138,7 @@ def _socket_filter(machine: str) -> bytes:
         (equal, 4, 0, socket_call),
         (equal, 0, 8, pair_call),
         (load, 0, 0, 24),  # what type of pair, without its flags
-        (mask, 0, 0, 0xF),
+        (mask, 0, 0, _TYPE_BITS),
         (equal, 4, 5, _DATAGRAM),
         (load, 0, 0, 16),  # what kind of socket
         (equal, 3, 0, _INET),

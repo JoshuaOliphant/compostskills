@@ -2,6 +2,10 @@
 
 ## Not released yet
 
+On Linux, `fit`'s sandbox now also refuses raw pairs of Unix sockets. In 0.7.0 and 0.7.1 a check could
+use one to send a message to a program outside the sandbox that listens on a Unix datagram socket.
+Files and the network were still closed to it.
+
 Reading an edit on the garden page takes less scrolling and less guessing.
 
 - **Change below** takes you to a change that is farther down in a long part, and says so when the
