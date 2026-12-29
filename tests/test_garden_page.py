@@ -1234,7 +1234,7 @@ def test_a_long_slip_can_be_scrolled_from_the_keyboard(visit: Open) -> None:
     seen = visit([bed], {"width": 320, "height": 568}, reduced_motion="reduce")
     told = seen.page.locator("#told")
     seen.find("a")
-    assert told.get_attribute("tabindex") is None
+    assert told.get_attribute("tabindex") == "-1"
     seen.page.get_by_role("button", name="Previous part").click()
     assert seen.slip()[0] == "22 parts left out" and told.get_attribute("tabindex") == "0"
     found = Axe().run(seen.page)
@@ -1549,14 +1549,15 @@ def test_a_part_opened_near_the_bottom_leads_to_its_change(visit: Open, size: di
 def test_changes_along_a_wide_table_are_led_to(visit: Open, size: dict) -> None:
     row = "| " + " | ".join(f"a long cell {n}" for n in range(30)) + " |"
     table = f"{row}\n|{'---|' * 30}\n{row}"
-    text = table.replace("cell 0", "mine", 1).replace("cell 29", "yours", 1)
+    text = table.replace("cell 0", "first", 1).replace("cell 15", "middle", 1)
+    text = text.replace("cell 29", "last", 1) + "\n\nUnder it."
     edited = replace(part("Table", "changed"), text=text, before=table)
     seen = visit([Bed("a", "b", "tomato", [planted("a", [edited])])], size, reduced_motion="reduce")
     seen.click(".part")
     page, box = seen.page, seen.page.locator("#says .table:visible").bounding_box()
     assert box
-    for way, word in (("right", "yours"), ("left", "mine"), ("right", "yours")):
-        page.get_by_role("button", name=f"Change to the {way}").evaluate("e => e.click()")
+    for way, word in [("right", "middle"), ("right", "last"), ("left", "first")] * 2:
+        page.get_by_role("button", name=f"Change to the {way}").press("Enter")
         mark = page.locator("#says mark", has_text=word).bounding_box()
         assert mark and box["x"] <= mark["x"] < box["x"] + box["width"]
     assert seen.wrong == []

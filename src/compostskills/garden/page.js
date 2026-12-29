@@ -65,7 +65,7 @@ function choose(plant, part = -1) {
 function overflow() {
   const told = $("told");
   if (told.scrollHeight > told.clientHeight + 1) told.tabIndex = 0;
-  else told.removeAttribute("tabindex");
+  else told.tabIndex = -1;
   slip.classList.toggle("more", goesOn());
   const to = nextChange();
   if (to) $("to-change").textContent = `Change ${to.way}`;
@@ -89,18 +89,22 @@ function aside(words) {
   if (table) table.scrollLeft += words.getBoundingClientRect().left - table.getBoundingClientRect().left - table.clientWidth / 3;
 }
 
-// The change to go to: the next after those in view or, past the last, the first
+// The change to go to: the next after the one last gone to or, once that is out of view, after those
+// in view. Past the last, the first
+let reached = null;
 function nextChange() {
   const { top, bottom } = $("told").getBoundingClientRect();
   const view = { top, bottom: bottom - (goesOn() ? 24 : 0) }; // less what is faded
   const marks = [...$("says").querySelectorAll("mark,del")].filter((mark) => mark.checkVisibility())
     .map((mark) => ({ mark, way: wayTo(mark, view) }));
-  const last = marks.findLastIndex(({ way }) => !way);
-  const after = marks.slice(last + 1).find(({ way }) => last >= 0 || way === "below");
+  const from = marks.findIndex(({ mark, way }) => mark === reached && !way);
+  const last = from >= 0 ? from : marks.findLastIndex(({ way }) => !way);
+  const after = marks.slice(last + 1).find(({ way }) => (last >= 0 ? way : way === "below"));
   return after ?? marks.find(({ way }) => way);
 }
 $("to-change").addEventListener("click", () => {
   const { mark } = nextChange(), told = $("told"), box = told.getBoundingClientRect();
+  reached = mark;
   aside(mark);
   told.scrollBy({ top: mark.getBoundingClientRect().top - box.top - box.height / 3, behavior: still.matches ? "auto" : "smooth" });
 });
