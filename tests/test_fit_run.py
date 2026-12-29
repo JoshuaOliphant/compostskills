@@ -5,6 +5,7 @@ AC-8 to AC-15, built in OLI-536). Nothing here spends money."""
 import json
 import os
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -180,6 +181,28 @@ def test_ac9_each_arm_gets_its_own_skill_and_nothing_personal(
         assert str(user_home) not in shell["denyRead"]  # toolchains under home still run
         assert call["cwd"] in shell["allowRead"] and call["cwd"] in shell["allowWrite"]
         assert call["prompt"] == "Do t1."
+
+
+def test_ac9_a_temp_folder_reached_through_a_link_still_takes_the_agents_edits(
+    remix_marked: Path,
+    run: RunCli,
+    tmp_path: Path,
+    fake: Fake,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """As a Mac's is: Claude Code matches its rules against the folder's real address."""
+    (tmp_path / "real").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "link"))
+    go(run, one_task(tmp_path), fake)
+    real = str((tmp_path / "real").resolve())
+    for call in fake.calls():
+        assert call["cwd"].startswith(real)
+        assert f"Edit(/{call['cwd']}/**)" in call["settings"]["permissions"]["allow"]
+        assert f"Write(/{call['cwd']}/**)" in call["settings"]["permissions"]["allow"]
+        written = call["settings"]["sandbox"]["filesystem"]["allowWrite"]
+        assert all(folder.startswith(real) for folder in written)
+    assert fake.calls()
 
 
 def test_ac9_the_arms_skill_goes_by_the_upstream_name_in_every_arm(

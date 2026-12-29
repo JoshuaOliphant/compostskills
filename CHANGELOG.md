@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1 - 2026-12-29
+
+On a Mac, `fit` now lets the agent edit files in its copy of your project. In 0.7.0 and earlier, Claude
+Code could refuse those edits, because a Mac's temp folder goes by two names and `fit` allowed only
+one of them. A run whose fix was right could then count as a fail, so run again any fit test you did
+on a Mac.
+
 ## 0.7.0 - 2026-12-29
 
 `fit` now runs each task's check in a sandbox. The check has no network, writes only in its copy of
