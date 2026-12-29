@@ -27,11 +27,13 @@ Product, not prose about it: never pruned, never scanned. One pattern per line:
 
 ```
 tests/fixtures/**
+plugin/**
 PRODUCT.md
 DESIGN.md
 .impeccable/**
 ```
 
+`plugin/` is what the Claude plugin directory lists: its README is the listing's text.
 Skill files under `tests/fixtures/` are sample input for the scanner and the diff, not docs.
 `PRODUCT.md`, `DESIGN.md` and `.impeccable/` are the impeccable skill's design inputs for
 `website/`, read by impeccable when the page changes.

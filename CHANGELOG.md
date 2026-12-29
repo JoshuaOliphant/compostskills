@@ -2,7 +2,8 @@
 
 ## Not released yet
 
-Reading an edit on the garden page takes less scrolling and less guessing.
+Reading an edit on the garden page takes less scrolling and less guessing. The repo also holds a
+plugin that teaches Claude to use compostskills with you.
 
 - **Change below** takes you to a change that is farther down in a long part, and says so when the
   next one is above, or along a wide table. In the list, a button does the same, and takes you to a
@@ -13,6 +14,10 @@ Reading an edit on the garden page takes less scrolling and less guessing.
 - In the list, the count beside each kind of part follows your search.
 - Find a plant and the Garden and List switch stand on a plain band once you scroll, so the garden no
   longer shows through between them.
+
+The plugin is in the repo's `plugin` folder. It has one skill, `/compostskills:remix`, and no scripts.
+Claude shows you each update card, suggests a ruling and waits for your yes. You install the
+`compostskills` command yourself, as before.
 
 ## 0.7.1 - 2026-12-29
 

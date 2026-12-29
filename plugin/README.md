@@ -10,8 +10,8 @@ edited a section, your words stay unless you say otherwise.
 
 ## Install the tool first
 
-The plugin is instructions for Claude and nothing else. The tool is separate, and you install it
-yourself, once, on the computer where your skills live:
+The plugin holds instructions for Claude. The tool is separate, and you install it yourself, once, on
+the computer where your skills live:
 
 ```sh
 uv tool install compostskills
@@ -27,19 +27,22 @@ gives you the commands to run and works from what you paste back.
 ## Try it with compost
 
 [compost](https://github.com/JoshuaOliphant/compost) is my own set of skills, and a good one to
-practice on. Ask Claude:
+practice on. Start by asking Claude:
 
-1. **"Remix the reframe skill from JoshuaOliphant/compost. Call it my-reframe, and have it stop after
-   five terms."** Claude brings in compost's skills, makes your copy, edits it and offers to install it.
-2. **"Has anything changed upstream in the skills I remixed?"** Claude goes through each change that
-   touches your version, says whether you edited that part, and suggests a ruling: adopt, adapt or
-   ignore.
-3. **"Take the update, but keep my five-term limit."** Claude writes a version that holds both, and
-   changes your copy once you say yes.
+- **"Remix the reframe skill from JoshuaOliphant/compost. Call it my-reframe, and have it stop after
+  five terms."** Claude brings in compost's skills, makes your copy, edits it and offers to install it.
 
-Already keep an edited copy of somebody's skill? Say **"I copied this skill from owner/repo in
-November and changed it. What have I missed?"** Claude links your copy to where it came from. Your
-own folder stays as it is.
+Later, once compost has changed, ask:
+
+- **"Has anything changed upstream in the skills I remixed?"** Claude goes through each change that
+  touches your version, says whether you edited that part, and suggests a ruling: adopt, adapt or
+  ignore.
+- **"Take the update, but keep my five-term limit."** Claude writes a version that holds both, and
+  changes your copy once you say yes.
+
+Already keep an edited copy of somebody's skill? You may have updates waiting now. Say **"I copied
+this skill from owner/repo in November and changed it. What have I missed?"** Claude links your copy
+to where it came from. Your own folder stays as it is until you say to install over it.
 
 You can also start it by name with `/compostskills:remix`.
 
@@ -48,10 +51,12 @@ You can also start it by name with `/compostskills:remix`.
 - **The plugin** is one text file that Claude reads. It has no scripts, hooks or servers. It collects
   nothing and sends nothing.
 - **The tool**, when Claude runs it, uses your own git to download the GitHub repos you name, and to
-  check them for changes later. It has no account and no tracking, and it never runs what it
-  downloads.
-- **On your computer**, the tool keeps its copies in `~/.compostskills`. It writes to a skills folder
-  only when you install a remix there. When it replaces something of yours, because you said to, it
+  check them for changes later. It has no account and no tracking, and it doesn't run what it
+  downloads. The exception is its `fit` command, which tries a skill on your own tasks. That runs
+  Claude Code many times, on your plan or your money, so Claude leaves it alone unless you ask for it
+  by name.
+- **On your computer**, the tool keeps its copies in `~/.compostskills`, or the folder you name in
+  `COMPOSTSKILLS_HOME`. It writes to a skills folder only when you install a remix there. When it replaces something of yours, because you said to, it
   keeps a snapshot first.
 
 A skill is instructions your agent will follow, so read one before you install it. compostskills

@@ -1,8 +1,8 @@
 """The plugin in `plugin/`, as Claude's plugin directory takes it (OLI-750).
 
-The directory's own checks run only in its portal. These hold what it said about compost: from an
-organization without Verified status it takes text, JSON and images, and nothing that runs or
-installs. They also keep the plugin's words true to the commands the CLI has.
+The directory's own checks run only in its portal. These hold what its report on compost said:
+from an organization without Verified status it refuses hooks, scripts and package installs. They
+also keep the plugin's words true to the commands the CLI has.
 """
 
 import json
@@ -36,9 +36,15 @@ def page_id(page: Path) -> str:
 
 
 def test_holds_only_files_the_directory_takes() -> None:
+    """A new file goes here once the tests below read it too."""
     files = {p.relative_to(PLUGIN).as_posix() for p in PLUGIN.rglob("*") if not p.is_dir()}
-    others = {f for f in files if not f.endswith(".md")}
-    assert others == {".claude-plugin/plugin.json", ".claude-plugin/icon.png", "LICENSE"}
+    assert files == {
+        ".claude-plugin/icon.png",
+        ".claude-plugin/plugin.json",
+        "LICENSE",
+        "README.md",
+        "skills/remix/SKILL.md",
+    }
     assert not [p for p in PLUGIN.rglob("*") if p.is_symlink()]
 
 
@@ -67,6 +73,12 @@ def test_skill_header_reads_as_yaml_and_runs_nothing(skill: Path) -> None:
     assert json.loads(header["description"])  # in double quotes, so a colon or a # can't break it
     assert "!`" not in text  # a line Claude Code would run as the skill loads
     assert INSTALLS.findall(text) == []
+
+
+def test_rule_quotes_the_section_so_the_shell_runs_nothing_in_it() -> None:
+    """A section's name is upstream's text: in double quotes a shell runs a backtick in it."""
+    rules = [c for s in SKILLS for c in commands(s.read_text()) if c.split()[1] == "rule"]
+    assert rules and not [c for c in rules if '"' in c]
 
 
 @pytest.mark.parametrize("page", PAGES, ids=page_id)
