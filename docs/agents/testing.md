@@ -77,6 +77,7 @@ show an unchanged and an added section, garden doesn't count them or draw the ad
 
 | Feature | How to reach it | Expected result |
 |---|---|---|
+| help | `uv run compostskills`, or with `--help` | the same help page either way, ending with the command to start with; nothing on stderr, exit 0 |
 | scan | `HOME=<tmp> uv run compostskills scan` | each skill listed with its place and origin |
 | add | `COMPOSTSKILLS_HOME=<tmp> uv run compostskills add --path <folder>` | each skill listed with its snapshot id; `pile.toml` records the source |
 | add from GitHub | `COMPOSTSKILLS_HOME=<tmp> COMPOSTSKILLS_GITHUB_BASE=file://<folder of owner/repo.git> uv run compostskills add owner/repo` | each skill listed; the source records its version and license |
