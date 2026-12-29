@@ -106,7 +106,10 @@ def test_the_newest_version_says_so(
 
 @pytest.mark.parametrize(
     ("said", "shown"),
-    [("Trying\nERROR: no network\n  at line 1", "ERROR: no network"), ("Not\nnow", "Not\nnow")],
+    [
+        ("Trying\nERROR: no\n  Caused by: that\n  at line 1", "ERROR: no\n  Caused by: that"),
+        ("Not\nnow", "Not\nnow"),
+    ],
     ids=["its-errors", "all-when-none-is-marked"],
 )
 def test_what_the_tool_says_when_it_fails_is_passed_on(

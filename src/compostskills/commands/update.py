@@ -105,7 +105,8 @@ def _ask(tool: str, command: list[str], env: dict[str, str]) -> None:
         if code != 0:
             said.seek(0)
             lines = said.read().strip().splitlines()
-            errors = [line for line in lines if line.casefold().startswith("error")] or lines
+            reasons = ("error", "caused by")  # pipx puts its own traceback around these
+            errors = [n for n in lines if n.strip().casefold().startswith(reasons)] or lines
             raise Refusal(f"{tool} could not update compostskills. It said:\n" + "\n".join(errors))
 
 
