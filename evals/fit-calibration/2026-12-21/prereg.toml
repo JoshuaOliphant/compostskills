@@ -1,7 +1,7 @@
 # Preregistration for the fit test's calibration run (OLI-539, AC-17 of OLI-533).
 # Checked with compost's prereg.py and committed before any real run.
 
-question = "Run for real on Joshua's Mac, does compostskills 0.4.4's fit test keep an unrelated decoy skill from reading as helps, load the skill it tests, and reach a verdict for both skills inside a $5 ceiling each?"
+question = "Run for real on Joshua's Mac, does compostskills 0.7.0's fit test keep an unrelated decoy skill from reading as helps, load the skill it tests, and reach a verdict for both skills inside a $5 ceiling each?"
 hypothesis = "The verdict rule needs 2 more passes in total and no task behind, so a decoy that changes nothing should land on too close to call. Three small bug fixes in humanize should cost well under $5 for 12 runs, so both fit tests settle. The helpful skill is unlikely to show helps, because Claude Code probably fixes these bugs without help (a ceiling effect), which this run will show as no-skill passes."
 prediction = "decoy_helps = 0, helpful_hurts = 0, both fit tests settled (1), SKILL.md opened in at least one skill run; cost per run between $0.10 and $0.40; helpful verdict too close to call, with no-skill passes at 4 or more of 6 runs."
 scorer = "python3 evals/fit-calibration/2026-12-21/score.py evals/fit-calibration/2026-12-21/results"
@@ -12,7 +12,7 @@ n = 1
 controls = [
   "The no-skill arm inside each fit test, run on the same tasks and repeats.",
   "Each task's check was run on Dec 21 at its start version (fails: 6, 1 and 5 tests) and at the fix commit (passes: 76, 241 and 232 tests).",
-  "A dry run of run.sh with a stand-in claude that applies the real fix only in the skill arm gave helps (4 to 0), proving the copies, setup, hidden checks and scorer work end to end.",
+  "Dry runs of run.sh that apply the real fix only in the skill arm gave helps (4 to 0): with a stand-in claude on 0.4.4 (Dec 21), and with the real Claude Code 2.1.358 answered by a scripted model on 0.7.0 (Dec 28, Linux). The copies, setup, sandboxed checks and scorer work end to end.",
 ]
 
 decoys = [
@@ -23,12 +23,29 @@ decoys = [
 pass = "Post the result, the cost per run and the time per run on OLI-533 and OLI-539, and mark AC-17's decoy half met. The blog post can describe a fit test that ran, with these numbers. If no-skill passes 5 or 6 of 6, file a follow-up to test sensitivity on harder tasks."
 miss = "Post the miss on OLI-533 and OLI-539 with the bar it missed, file the cause as an issue before anyone relies on fit verdicts, and keep the fit test out of the blog post until a rerun passes."
 
+# Changed on Dec 28, before any real run. The question, prediction, bars, tasks, skills, n and budget
+# are as first registered at 1411419a8b288998512ef77e92ca0d52abd280aa.
+[[deviations]]
+what = "The subject moves from compostskills 0.4.4 (d73ec3619cc989896160f302eb5a1384ad61bbd1) to 0.7.0."
+why = "0.7.0 runs each task's check in a sandbox. Before it, a check ran with the person's own access, on files the agent may have changed."
+effect = "None expected on the verdicts. The tasks need no change: setup downloads what the checks need, and the checks use neither the network nor `uv run`."
+
+[[deviations]]
+what = "run.sh names the temp folder by its real address."
+why = "A Mac's temp folder is reached through a link. On a folder linked the same way, 0.7.0 with the real Claude Code refused every edit made with its Write tool, so every right fix in the dry run scored as a fail. PR 56 fixes it in the product, after 0.7.0."
+effect = "The agent can use its file tools, as the fit test means it to. With the change every right fix in the same dry run passed."
+
+[[deviations]]
+what = "run.sh stops before anything runs on a Mac with no sign-in a run can use, and a fit test that couldn't sign in, or counted no run, is set aside and run again instead of kept as finished."
+why = "The first start on a Mac would have failed to sign in, and the next start would have skipped that fit test."
+effect = "None on a fit test that has a result."
+
 [subject]
 repo = "JoshuaOliphant/compostskills"
-ref = "d73ec3619cc989896160f302eb5a1384ad61bbd1"
+ref = "77636e410029491b0f52c8503ec06e4eab6482d5"
 
 [arms]
-treatment = "systematic-debugging from obra/superpowers at 522986dabe61efd8bee711a6ffe30df679cf6195, against no skill, run by compostskills 0.4.4 (the subject ref)"
+treatment = "systematic-debugging from obra/superpowers at 522986dabe61efd8bee711a6ffe30df679cf6195, against no skill, run by compostskills 0.7.0 (the subject ref)"
 control = "no skill, the fit test's own base arm, in the same fit test"
 decoy = "brand-guidelines from anthropics/skills at c82f95bc9d46711013adb11f692bcd915f559ce0, against no skill, in a second fit test"
 
@@ -72,7 +89,7 @@ aggregate = "each"
 
 [[basis]]
 claim = "The verdict rule gives helps only with at least 2 more passes in total and no task behind the base."
-evidence = "src/compostskills/fit/verdicts.py:3-5 and MARGIN = 2 at verdicts.py:19, read Dec 21 at the subject ref."
+evidence = "src/compostskills/fit/verdicts.py:3-5 and MARGIN = 2 at verdicts.py:19, read Dec 21 at 0.4.4; the file is unchanged at the subject ref."
 
 [[basis]]
 claim = "Each check fails at its task's start version and passes once the real fix is in, so no task is dropped and a correct fix passes."
@@ -96,4 +113,4 @@ evidence = "unchecked: no fit test has run against a real Claude Code; this run 
 
 [[basis]]
 claim = "Claude Code signs in and starts its sandboxed shell from the fresh settings folder each run gets on macOS."
-evidence = "unchecked: never run against a real Claude Code (OLI-539 comment, Dec 20); a failed sign-in stops the fit test at no cost."
+evidence = "The sign-in half is false, by Claude Code's docs (code.claude.com/docs/en/authentication, read Dec 28): the Keychain entry is filed under the settings folder's name, so a run in a fresh folder reads another entry. run.sh now asks for a token from `claude setup-token`. The shell half is unchecked: only a run on a Mac shows it."
