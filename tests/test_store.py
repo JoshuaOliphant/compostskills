@@ -4,6 +4,7 @@ import hashlib
 import os
 import shutil
 import stat
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -183,6 +184,15 @@ def test_a_skill_folder_that_is_itself_a_link_is_refused(skill: Path, tmp_path: 
     )
 
 
+def test_a_path_that_is_not_utf8_is_refused() -> None:
+    with pytest.raises(UnsafePath) as refused:
+        check_relpath(os.fsdecode(b"scripts/caf\xe9.md"))
+    assert str(refused.value) == (
+        "Refused: scripts/caf\\udce9.md has a name that is not UTF-8. Nothing was added."
+    )
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="a Mac's disk refuses such a name itself")
 def test_a_file_name_that_is_not_utf8_is_refused(skill: Path) -> None:
     os.close(os.open(bytes(skill / "scripts") + b"/caf\xe9.md", os.O_CREAT | os.O_WRONLY))
 

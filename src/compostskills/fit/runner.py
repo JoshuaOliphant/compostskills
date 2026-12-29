@@ -218,7 +218,7 @@ def _agent(
 ) -> _Agent:
     claude = claude_path(ctx.env)
     with tempfile.TemporaryDirectory(prefix="compostskills-run-") as where:
-        root = Path(where)
+        root = Path(where).resolve()
         env = _child_env(ctx, root)
         plugin = _skill_plugin(root, arm, name)
         settings = root / "settings.json"

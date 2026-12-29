@@ -4,6 +4,8 @@ Most lines are ordinary, so most cases get past the first command; the rest are 
 wrong before, here or in tools like this one.
 """
 
+import tempfile
+from pathlib import Path
 from typing import Any
 
 from hypothesis import strategies as st
@@ -70,9 +72,18 @@ doc = _one_of(  # mostly a skill as people write them
     st.lists(line, max_size=8),
 )
 
+
+def _tells_case_apart() -> bool:
+    """Whether this computer's disk can hold both SKILL.md and skill.md; a Mac's usually can't."""
+    with tempfile.TemporaryDirectory() as folder:
+        Path(folder, SKILL).touch()
+        return not Path(folder, SKILL.lower()).exists()
+
+
 FILES = ["a.txt", "a.txt", "run.sh", "scripts/x.py", "NOTICE"]
 _ODD_FILES = [
-    "scripts", "a.txt/b", "é.txt", "sp ace.txt", "-dash", "new\nline", "skill.md", "sub/SKILL.md",
+    "scripts", "a.txt/b", "é.txt", "sp ace.txt", "-dash", "new\nline",
+    *([SKILL.lower()] if _tells_case_apart() else []), "sub/SKILL.md",
     ".compostskills.json", "x #2", "intro", "a.txt ",
 ]  # fmt: skip
 path = _one_of(*_often(2, st.sampled_from(FILES)), st.sampled_from(_ODD_FILES))
