@@ -140,6 +140,8 @@ checkout, run `uv run compostskills <command>`.
 
 ## Command reference
 
+- `compostskills` with no command shows the help page, as `--help` does, and exits with code 0. A
+  command it doesn't know is an error, with exit code 1.
 - `compostskills scan [--project <folder>]... [--json]` lists the skills Claude Code can see on
   this computer and where each came from: personal skills, each project's skills, and the skills
   inside installed plugins. Plugin skills are read through the `claude` command; without it, the

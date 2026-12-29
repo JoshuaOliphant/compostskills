@@ -71,6 +71,23 @@ def test_usage_errors_and_help_go_to_the_callers_streams(run_cli: RunCli) -> Non
     assert "usage: compostskills" in help_.out
 
 
+@pytest.mark.parametrize(
+    "argv",
+    [pytest.param([], id="bare"), pytest.param(["--manifest", "pile.toml"], id="only-an-option")],
+)
+def test_no_command_shows_the_help_page(run_cli: RunCli, argv: list[str]) -> None:
+    result = run_cli(*argv)
+
+    assert result.code == OK
+    assert result.err == ""
+    assert result.out == run_cli("--help").out
+
+
+def test_the_help_page_ends_with_the_command_to_start_with(run_cli: RunCli) -> None:
+    ending = run_cli("--help").out.split("\n\n")[-1]
+    assert "Start with the scan command" in " ".join(ending.split())
+
+
 def test_a_missing_project_folder_is_refused(run_cli: RunCli, tmp_path: Path) -> None:
     result = run_cli("scan", "--project", str(tmp_path / "nowhere"))
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released yet
+
+`compostskills` with no command shows the help page. It used to print an error. The page now ends
+with the command to start with. A script that ran it with no command and expected exit code 1 now
+gets 0.
+
 ## 0.8.0 - 2026-12-29
 
 `compostskills update` updates compostskills itself to its newest version, with the uv or pipx you

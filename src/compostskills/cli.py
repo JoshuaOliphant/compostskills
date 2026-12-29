@@ -22,6 +22,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="compostskills",
         description="Bring in agent skills, remix them, install your versions, see what changed.",
+        epilog="New here? Start with the scan command. It lists your Claude Code skills, "
+        "plugin skills included, and changes none of them.",
     )
     parser.add_argument(
         "--manifest",
@@ -29,7 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="use this pile.toml, such as compost's own, instead of the one in compostskills' home",
     )
-    subparsers = parser.add_subparsers(dest="command", required=True, metavar="command")
+    subparsers = parser.add_subparsers(dest="command", metavar="command")
     for module_info in sorted(pkgutil.iter_modules(commands.__path__), key=lambda m: m.name):
         module = importlib.import_module(f"{commands.__name__}.{module_info.name}")
         module.register(subparsers)
@@ -52,6 +54,9 @@ def main(
             args = parser.parse_args(argv)
     except SystemExit as exit_:  # --help exits 0; a usage error is a user error, exit 1
         return OK if exit_.code in (0, None) else REFUSED
+    if args.command is None:
+        parser.print_help(out)
+        return OK
     ctx = Context.from_env(
         env if env is not None else os.environ,
         out,
