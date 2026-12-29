@@ -212,7 +212,14 @@ def test_a_skill_whose_folder_gave_way_to_a_file_is_not_passed_over(
     repo = make_repo(upstreams, "acme/r", {"a/SKILL.md": SKILL, "Skills/x/SKILL.md": SKILL})
     mine = make_skill(tmp_path, "mine")
     assert run("add", "acme/r").code == OK
-    hold(repo, "skills")
+    version = hold(repo, "skills")
+    reader = adapter(tmp_path, upstreams)
+    reader.cache_dir = home / "cache" / "upstream"
+    assert reader.current_version("acme/r") == version
+    lost = reader.fetch("acme/r", version) / "Skills"
+    if lost.is_dir():  # where the disk hasn't put the file in its place
+        shutil.rmtree(lost)
+        lost.touch()
 
     clash = "can't hold both 'Skills' and 'skills'"
     assert clash in run("status").err
