@@ -22,8 +22,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="compostskills",
         description="Bring in agent skills, remix them, install your versions, see what changed.",
-        epilog="New here? Start with the scan command. It lists the agent skills Claude Code "
-        "can see on this computer, and changes nothing.",
+        epilog="New here? Start with the scan command. It lists your Claude Code skills, "
+        "plugin skills included, and changes none of them.",
     )
     parser.add_argument(
         "--manifest",
