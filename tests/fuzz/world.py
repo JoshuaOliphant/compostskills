@@ -18,7 +18,7 @@ import shutil
 import signal
 import sys
 import traceback
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -141,6 +141,9 @@ class World:
 
     def fetch(self, repo: str, version: str) -> Path:
         return self.root / "upstreams" / version
+
+    def check_whole(self, repo: str, version: str, paths: Iterable[str] | None = None) -> None:
+        """Nothing to refuse: the folder `fetch` gives is the upstream itself, not a copy."""
 
     # --- commands -----------------------------------------------------------------------------
 

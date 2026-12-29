@@ -1,6 +1,18 @@
 # Changelog
 
-## Not released yet
+## 0.7.2 - 2026-12-29
+
+This release closes two security holes. Update before you next add a skill on a Mac, or run `fit` on
+Linux.
+
+- **A skill could come in changed on a Mac.** Most Mac disks take `SKILL.md` and `skill.md` for one
+  file, so a skill holding both came in with one put in place of the other, and nothing said so.
+  `add` and `status` now refuse a skill this computer's disk can't keep as it is upstream. On a Mac,
+  run `status` before your next `rule`. It names a skill that came in changed for as long as upstream
+  holds both names.
+- **A check could send a message out of `fit`'s sandbox on Linux.** In 0.7.0 and 0.7.1 it could use a
+  raw pair of Unix sockets to reach a program outside that listens on a Unix datagram socket. Files
+  and the network were still closed to it. The sandbox now refuses such a pair.
 
 Reading an edit on the garden page takes less scrolling and less guessing.
 
