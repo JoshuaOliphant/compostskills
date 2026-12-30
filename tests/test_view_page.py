@@ -347,6 +347,19 @@ def test_a_window_can_change_its_width_at_any_time(visit: Open) -> None:
     assert (seen.rows(), seen.picked()) == (["diagnose"], "diagnose") and seen.wrong == []
 
 
+@pytest.mark.parametrize(("before", "after"), [(LAPTOP, PHONE), (PHONE, LAPTOP)])
+def test_a_row_keeps_the_focus_when_the_width_changes(
+    visit: Open, before: ViewportSize, after: ViewportSize
+) -> None:
+    seen = visit(SKILLS, before)
+    row = seen.row("light")
+    row.focus()
+    old = row.element_handle()
+    seen.page.set_viewport_size(after)
+    seen.page.wait_for_function("old => !old.isConnected", arg=old)
+    assert seen.row("light").evaluate("e => e === document.activeElement")
+
+
 def test_a_row_gone_up_to_isnt_under_the_lists_head(visit: Open) -> None:
     seen = visit([skill(f"skill-{i:02}", part("One")) for i in range(60)])
     for _ in range(40):

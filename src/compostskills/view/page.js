@@ -105,6 +105,7 @@ function row(s) {
 }
 
 function drawList() {
+  const on = skills.find((s) => s.row && s.row === document.activeElement); // the row with the focus
   const by = $("by").value;
   const groups = new Map(by === "change" ? Object.values(GROUPS).map((title) => [title, []]) : []);
   for (const s of skills) {
@@ -136,6 +137,7 @@ function drawList() {
   $("none").firstElementChild.textContent = !sought ? `Nothing is${among}.`
     : `Nothing${among} holds “${field.value.trim()}”.${cut ? " Only the start of very long parts is searched." : ""}`;
   current();
+  on?.row?.focus({ preventScroll: true });
   return shown;
 }
 
