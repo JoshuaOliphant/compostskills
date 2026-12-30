@@ -7,7 +7,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from compostskills.garden.reading import MOST, Block, original, reading
+from compostskills.view.reading import MOST, Block, original, reading
 
 
 def blocks(text: str, before: str | None = None, key: str = "Steps") -> list[tuple[str, list]]:

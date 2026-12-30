@@ -17,7 +17,7 @@ jobs:
         run: scripts/ci-sandbox
       - name: Tests with the 100% coverage gate
         run: uv run pytest
-      - name: The garden's page in Chrome
+      - name: The page in Chrome
         run: uv run pytest -m browser --no-cov
       - name: Integration tests (the parity check against compost's real upstreams)
         run: uv run pytest -m integration --no-cov

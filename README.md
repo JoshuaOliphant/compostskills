@@ -87,44 +87,37 @@ compostskills works on its copy in `~/.compostskills/remixes/`, not on your orig
 the remix there, and `install` writes it where your agent reads it. Your original folder is left
 as it was.
 
-## Your skills as a garden
+## See what you changed
 
-`compostskills garden` grows all your remixes as vegetables and saves them as a page to open in your
-browser. Skills from the same source share a bed, planted with one vegetable.
+`compostskills view` saves one page with all your remixes, to open in your browser. The ones you
+changed come first.
 
-- A **leaf** is a part that came with the skill.
-- A **flower** on its leaf is a part you edited.
-- A **fruit** is a part you wrote.
-- A **cut stem** is a part of the original that yours leaves out. It goes on the compost heap.
+<img src="https://raw.githubusercontent.com/JoshuaOliphant/compostskills/main/docs/view.png" width="800" alt="A page called Your skills. A list on the left counts, for each skill, the parts you edited, the parts you wrote and the parts that only the original has. On the right is one skill, bug-hunt, with its parts in reading order. One edited part is open, with the original and your version side by side: the words taken out are struck through on one side and the words put in are marked on the other.">
 
-<img src="https://raw.githubusercontent.com/JoshuaOliphant/compostskills/main/docs/garden.png" width="720" alt="A page called Your garden. Five tomato plants stand in a raised bed, most of them leaves. Three have yellow flowers, two of those have red tomatoes, and four have cut stems. The bed has a wooden sign with its source and license, and each plant a name tag. A key along the bottom says what a leaf, a flower, a fruit and a cut stem mean.">
+Each part of a skill has a label that says where it stands:
 
-Pick any of them, with a tap, the mouse or the arrow keys, and the page shows what it says. In a part
-you edited, the words you put in are marked. Press **As it came** to see the original, with the words
-you took out struck through. Each plant keeps its place as you add more.
+- **You edited:** open it to read the original and your version side by side, with the words that
+  differ marked.
+- **You wrote:** the original has nothing like it.
+- **Original only:** no part of your version matches it. What it says may still be there, in other
+  words, in another part. Open it to read all of it.
+- **Came with it:** the same as in the original.
 
-Press **Flower** in the key to light only the parts you edited, pick one, then go from one to the next
-with the arrows beside the count. The other three marks do the same.
-
-Would you rather read a list? Press **List** at the top. It has the same skills and parts, can show
-only what you edited, wrote or left out, and has a search over the words in every part. The page
-remembers which view you used last.
+Press a label at the top to see only parts of that kind. The search looks through the names and the
+words of every part, and through the originals of the ones you edited. The keys are listed at the
+foot of each skill.
 
 The page is one file and needs no network. It holds what your skills say, so whoever you send it to
-can read them.
+can read them. Run the command again after a change.
 
-`compostskills garden tdd` draws one plant as a picture:
-
-<img src="https://raw.githubusercontent.com/JoshuaOliphant/compostskills/main/docs/garden.svg" width="360" alt="A tall tomato plant in a short raised bed, named tdd. Most of it is leaves, two leaves have a yellow flower, a red tomato hangs near the top, and two stems are cut. Under it a sentence counts the parts, and a key says what each mark means.">
-
-Did you write a skill yourself? `compostskills garden --mine <remix>` makes every part of its plant a
-fruit.
+Did you write a skill yourself? `compostskills view --mine <remix>` counts every part of it as
+yours.
 
 ## Which commands need Claude Code
 
 Most of compostskills only reads and writes its own folder, so it works with any agent:
 
-- **Any agent:** `add`, `remix`, `lineage`, `garden`, `status`, `rule`, `advance`, `update`, and
+- **Any agent:** `add`, `remix`, `lineage`, `view`, `status`, `rule`, `advance`, `update`, and
   `install --to <folder>`.
 - **Claude Code only:** `scan` (lists the skills Claude Code can see, including its plugins),
   `install --tool claude-code`, and `fit` (runs each trial through Claude Code).
@@ -187,25 +180,18 @@ checkout, run `uv run compostskills <command>`.
   last fit test's date, the upstream snapshot it tested, and each verdict. `--json` prints one
   JSON document: the remix, its skill and source, each section's status, origin, upstream section and snapshot,
   and the last fit test or null.
-- `compostskills garden` draws every remix as a vegetable, saves them on one page as
-  `garden/garden.html` in place of the last one, then prints where, how many plants there are and
-  how many hold words of yours. Each source has a bed of its own, in the order you first made a remix
-  from each: tomatoes, peas, peppers, eggplants, then tomatoes again. SKILL.md is a plant's tallest
-  stem, with its sections from the ground up, larger for more words. Each folder of other files is a
-  smaller stem, and files in no folder share one. Parts left out side by side share one cut stem. A
-  remix that can't be read is left out and named on stderr, with exit code 2. The page is one file:
-  it asks the network for nothing, and runs no script but its own. It holds the names of your
-  sources and skills and what each part says, with the parts you left out and the original of the
-  ones you edited; keep that in mind before you send it to somebody.
-- `compostskills garden <remix>` draws one plant with a key to its marks, saves it as
-  `garden/<remix>.svg` in place of the last one, and prints where, then how many sections and files
-  are whose. A plant shows who wrote the words, so it can differ from `lineage`, which says what each
-  section is compared with: text you adopted from upstream is a leaf at once. Everything is drawn
-  from the skill and the versions of it compostskills has kept, so a plant changes only when one of
-  those does.
-- `compostskills garden --mine <remix>...` marks skills you wrote yourself, so every part of their
-  plants is a fruit, whatever it was when you brought them in. `--not-mine` takes the mark off. It
-  changes nothing but the plants: `lineage` and `status` say what they did.
+- `compostskills view` saves every remix on one page, as `skills.html` in place of the last one, then
+  prints where, how many skills there are, and how many of them you changed, wrote or left as they
+  came. A part says who wrote its words, so it can differ from `lineage`, which says what each section
+  is compared with: text you adopted from upstream reads "Came with it" at once. A remix that can't be
+  read is left off and named on stderr, with exit code 2. The page is one file: it asks the network
+  for nothing, and runs no script but its own. It holds the names of your sources and skills and what
+  each part says, with the parts that only the original has and the original of the ones you edited;
+  keep that in mind before you send it to somebody. Up to 0.8.0 the command was `garden`, which still
+  works and says the new name.
+- `compostskills view --mine <remix>...` marks skills you wrote yourself, so every part of them reads
+  "You wrote", whatever it was when you brought them in. `--not-mine` takes the mark off. It changes
+  nothing but the page: `lineage` and `status` say what they did.
 - `compostskills status [--all] [--json]` checks every source's upstream. For each section a remix took that
   changed upstream since the version you brought in, it shows an update card: upstream's change,
   whether you edited that section, and "Adds or changes code" naming any changed file that can
@@ -328,7 +314,7 @@ checkout, run `uv run compostskills <command>`.
 
 Everything compostskills keeps lives in `~/.compostskills`, or in the folder `COMPOSTSKILLS_HOME`
 names: snapshots in `snapshots/`, downloaded repos in `cache/upstream/`, remixes in `remixes/`,
-your garden in `garden/`, fit reports in `fits/`, and each source, the snapshots taken from it, each remix's lineage, each install and each fit test in `pile.toml`, under its
+the page of them in `skills.html`, fit reports in `fits/`, and each source, the snapshots taken from it, each remix's lineage, each install and each fit test in `pile.toml`, under its
 `[compostskills]` table. Anything else in `pile.toml` (compost's own settings) is left as it was.
 
 `compostskills --manifest <path> <command>` uses another `pile.toml`, such as compost's own,

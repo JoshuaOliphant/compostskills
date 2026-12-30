@@ -11,6 +11,7 @@ import pytest
 
 from compostskills.cli import main
 from tests.fixtures.compost_reference import COMPOST_FIXTURE_DIR
+from tests.view import SeenParts, parts
 
 
 @dataclass(frozen=True)
@@ -170,15 +171,21 @@ def tree_state(folder: Path) -> list[tuple[str, bytes]]:
 
 
 @pytest.fixture
-def picture(run: RunCli, home: Path) -> Callable[..., str]:
-    """Draws a remix as a plant through the command and returns the picture's text."""
+def viewed(run: RunCli, home: Path) -> Callable[[], str]:
+    """Saves the page through the command and gives its text."""
 
-    def drawn(remix: str = "mine") -> str:
-        result = run("garden", remix)
-        assert result.code == 0, result.err
-        return (home / "garden" / f"{remix}.svg").read_text(encoding="utf-8")
+    def page() -> str:
+        result = run("view")
+        assert (result.code, result.err) == (0, "")
+        return (home / "skills.html").read_text(encoding="utf-8")
 
-    return drawn
+    return page
+
+
+@pytest.fixture
+def seen(viewed: Callable[[], str]) -> SeenParts:
+    """The parts of a remix as the page has them."""
+    return lambda remix="mine": parts(viewed(), remix)
 
 
 @pytest.fixture

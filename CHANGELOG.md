@@ -6,6 +6,22 @@
 with the command to start with. A script that ran it with no command and expected exit code 1 now
 gets 0.
 
+`compostskills view` takes the place of `garden`. It saves one plain page of your skills, with the
+ones you changed first.
+
+- **Your version beside the original.** A part you edited shows both, with the words that differ
+  marked. On a phone it shows one at a time.
+- **What only the original has.** A part that nothing in your version matches keeps its place among
+  the others, and you can read all of it. What it says may still be in your version in other words, so
+  the page no longer calls it left out.
+- **Find and step through.** Show only what you edited or wrote, search every part and its original,
+  and go from one change to the next with a button or a key.
+
+The drawings are gone, and so are the pictures of one skill. The page is `skills.html` in
+compostskills' folder. You can delete the `garden` folder beside it. `compostskills garden` still
+works: it saves the new page and says the new name. `garden --mine` is now `view --mine`, and your
+marks stay.
+
 ## 0.8.0 - 2026-12-29
 
 `compostskills update` updates compostskills itself to its newest version, with the uv or pipx you

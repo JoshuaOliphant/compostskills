@@ -17,7 +17,7 @@ from compostskills import lineage, pending, rulings, sections, snapshots
 from compostskills.errors import Refusal
 from compostskills.manifest import Manifest
 from compostskills.remixes import Remix
-from compostskills.sections import FILE_PREFIX, INTRO, Section, is_file, wording
+from compostskills.sections import INTRO, Section, is_file, wording
 from compostskills.store import SnapshotId, Store
 
 # An original with fewer words than this is known under another name only by where it sits: any
@@ -40,15 +40,6 @@ class Part:
     text: str | None = field(default="", repr=False, compare=False)
     # and for one that was changed, what its original said
     before: str | None = field(default=None, repr=False, compare=False)
-
-
-def stem_of(key: str) -> str | None:
-    """Which part of the skill's folder a part is in, a stem of its plant: None for SKILL.md, a
-    top-level folder's name, or "" for the files in no folder."""
-    if not is_file(key):
-        return None
-    folder, slash, _ = key.removeprefix(FILE_PREFIX).partition("/")
-    return folder if slash else ""
 
 
 @dataclass
@@ -249,7 +240,7 @@ def _sits_where(
 
 
 def _nearest(originals: list[str], found: _Matches, like: str) -> str | None:
-    """The part that the first of `originals` still on the plant is now, of the same kind as
+    """The part that the first of `originals` still in the remix is now, of the same kind as
     `like`: a file, or a part of SKILL.md."""
     here = (found.part[o] for o in originals if o in found.part)
     return next((key for key in here if is_file(key) == is_file(like)), None)

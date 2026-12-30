@@ -90,7 +90,10 @@ you changed only what you meant to. The frontmatter is the block at the top, and
 anything before the first heading. It compares with the version the source is at. Until you
 `advance`, a section they adopted can read as edited, and one where they ignored a change reads as
 edited from then on.
-`compostskills garden` draws all their remixes on one page they can open in a browser.
+`compostskills view` saves all their remixes on one page they can open in a browser: what they edited
+beside the original, what they wrote, and what only the original has. A part that only the original
+has can still be in their version in other words, so read both before you say it was dropped. In
+0.8.0 and earlier the command is `garden`.
 
 ## Check for updates
 
