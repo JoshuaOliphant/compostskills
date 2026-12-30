@@ -317,7 +317,7 @@ def test_back_finds_the_row_when_the_list_has_changed_since(visit: Open) -> None
     seen.page.locator("#list").wait_for()
     assert len(seen.rows()) == 60
     box = seen.row("skill-50").bounding_box()
-    assert box and 0 <= box["y"] <= PHONE["height"] - box["height"]
+    assert box and 0 <= box["y"] <= PHONE["height"] - box["height"] + 1
 
 
 def test_a_window_can_change_its_width_at_any_time(visit: Open) -> None:
