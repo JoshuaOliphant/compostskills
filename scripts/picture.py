@@ -44,7 +44,7 @@ def saved(folder: Path) -> Path:
 
 
 def take(browser: Browser, page: Path, to: Path, *, wide: bool = True, scheme: str) -> None:
-    size = {"width": 1200, "height": 760} if wide else {"width": 390, "height": 844}
+    size = {"width": 1200, "height": 960} if wide else {"width": 390, "height": 844}
     window = browser.new_context(viewport=size, device_scale_factor=2, color_scheme=scheme)
     tab = window.new_page()
     tab.goto(page.as_uri() + ("" if wide else "#skill-bug-hunt"))

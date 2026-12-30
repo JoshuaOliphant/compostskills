@@ -2,8 +2,7 @@
 
 const WHOSE = { changed: "You edited", yours: "You wrote", gone: "Original only", upstream: "Came with it" };
 const GROUPS = { changed: "You changed", yours: "You wrote", upstream: "Just as they came" };
-const HOW = { both: "Side by side", now: "Your version", before: "As it came" };
-const STACKED = "Both"; // what the first of those is called where one version stands under the other
+const HOW = { both: "Both", now: "Your version", before: "As it came" };
 const num = (n) => n.toLocaleString("en");
 const many = (n, what) => `${num(n)} ${what}${n === 1 ? "" : "s"}`;
 const wide = matchMedia("(min-width: 860px)"); // room for the list and a skill beside each other
@@ -234,7 +233,7 @@ function fill(node) {
     requestAnimationFrame(() => (to.hidden = !out(shown.querySelector("mark,del"))));
   };
   for (const [key, title] of Object.entries(HOW)) {
-    const button = press(key === "both" && !wide.matches ? STACKED : title, () => {
+    const button = press(title, () => {
       how = key;
       only = "";
       for (const one of detail.querySelectorAll(".says")) one.redraw?.();
@@ -370,7 +369,9 @@ function step(way) {
     unmark();
     if (!match) node.scrollIntoView({ block: "start" });
     else {
-      globalThis.CSS?.highlights?.set("here", new Highlight(match));
+      const here = new Highlight(match);
+      here.priority = 1; // over the color of every match
+      globalThis.CSS?.highlights?.set("here", here);
       center(match);
     }
     return;
@@ -439,7 +440,11 @@ function narrow(whose = kind) {
   kind = whose;
   const words = field.value.trim();
   sought = words ? new RegExp(words.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&").replace(/\s+/g, "\\s+"), "giu") : null;
-  const every = skills.flatMap((s) => s.parts).filter((p) => !sought || holds(p));
+  // As the list would show them: of a skill found by its name alone, all
+  const every = skills.flatMap((s) => {
+    const some = s.parts.filter((p) => !sought || holds(p));
+    return some.length || !named(s) ? some : s.parts;
+  });
   for (const button of kinds) {
     const its = button.dataset.kind;
     button.lastChild.textContent = num(every.filter((p) => !its || p.whose === its).length);
@@ -511,6 +516,7 @@ function arrive() {
   }
   seeking = false;
 }
+history.scrollRestoration = "manual"; // or the browser moves the list after `arrive` has
 addEventListener("popstate", arrive);
 addEventListener("hashchange", arrive);
 
@@ -570,8 +576,7 @@ wide.addEventListener("change", () => {
     page.classList.remove("reading");
     came = false;
   }
-  if (wide.matches && !picked) narrow();
-  else drawDetail();
+  narrow();
 });
 
 // How old this copy is. Only a file's own date says it: a page from elsewhere is as old as its visit.

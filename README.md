@@ -96,8 +96,8 @@ changed come first.
 
 Each part of a skill has a label that says where it stands:
 
-- **You edited:** open it to read the original and your version side by side, with the words that
-  differ marked.
+- **You edited:** open it to read the original beside your version, with the words that differ
+  marked.
 - **You wrote:** the original has nothing like it.
 - **Original only:** no part of your version matches it. What it says may still be there, in other
   words, in another part. Open it to read what it says.

@@ -336,7 +336,26 @@ def test_a_window_can_change_its_width_at_any_time(visit: Open) -> None:
     page.keyboard.press("j")
     assert seen.row("own").evaluate("e => e === document.activeElement")
     seen.search("post-mortem")
-    assert seen.picked() == "diagnose" and seen.wrong == []
+    assert seen.picked() == "diagnose"
+    seen.search("")
+    page.set_viewport_size(PHONE)
+    seen.pick("own")
+    page.locator("#back").click()
+    seen.search("post-mortem")
+    page.set_viewport_size(LAPTOP)
+    page.locator("#detail h2").wait_for()
+    assert (seen.rows(), seen.picked()) == (["diagnose"], "diagnose") and seen.wrong == []
+
+
+def test_a_row_gone_up_to_isnt_under_the_lists_head(visit: Open) -> None:
+    seen = visit([skill(f"skill-{i:02}", part("One")) for i in range(60)])
+    for _ in range(40):
+        seen.page.keyboard.press("j")
+    for _ in range(30):
+        seen.page.keyboard.press("k")
+        row = seen.page.locator("[aria-current]").bounding_box()
+        head = seen.page.locator("#heads").bounding_box()
+        assert row and head and row["y"] >= head["y"] + head["height"] - 1
 
 
 def test_two_names_with_the_same_letters_have_two_addresses(visit: Open) -> None:
@@ -815,6 +834,7 @@ def test_a_skill_found_by_its_name_counts_all_it_shows(visit: Open) -> None:
     seen = visit(SOUGHT)
     seen.search("tdd")
     assert seen.page.locator("#found").inner_text() == "2 parts in 1 skill for “tdd”"
+    assert seen.page.locator("#kinds small").all_inner_texts() == ["2", "0", "0", "0", "2"]
     assert seen.row("tdd").locator("small").inner_text() == "2 parts"
 
 

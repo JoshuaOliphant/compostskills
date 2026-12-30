@@ -79,7 +79,7 @@ kbd {
 
 #panes { display: grid; grid-template-columns: minmax(360px, 34%) minmax(0, 1fr); }
 #list, #detail { position: relative; overflow-y: auto; }
-#list { padding-bottom: 20px; border-right: 1px solid var(--line); }
+#list { scroll-padding-top: 44px; padding-bottom: 20px; border-right: 1px solid var(--line); }
 #detail { padding: 22px 28px 80px; scroll-padding-top: 60px; container-type: inline-size; }
 #detail:focus { outline: none; }
 #detail > * { max-width: 1040px; }
@@ -245,6 +245,7 @@ del { background: var(--took); text-decoration-color: var(--gone); }
     height: 48px; margin: 0 -16px 14px; padding: 0 16px;
     background: var(--bg); border-bottom: 1px solid var(--line); font-weight: 500; text-decoration: none;
   }
+  #back:focus-visible { outline-offset: -4px; border-radius: 6px; }
   .tools { top: 48px; }
 }
 @media (max-width: 560px) {
