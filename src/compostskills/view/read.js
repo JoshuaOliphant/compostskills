@@ -26,8 +26,8 @@ function share({ blocks }) {
 function edited(p) {
   const kind = p.file ? "name" : "heading";
   if (!p.says.cut && !p.before.cut && plainly(p.says) === plainly(p.before)) {
-    const only = JSON.stringify(p.says.blocks) === JSON.stringify(p.before.blocks) ? `its ${kind}` : "its spacing";
-    const note = p.was ? `You changed only its ${kind}. It was “${p.was}”.` : `You changed only ${only}.`;
+    const only = p.was && p.spaced ? `${kind} and its spacing` : p.spaced ? "spacing" : kind;
+    const note = `You changed only its ${only}.${p.was ? ` Its ${kind} was “${p.was}”.` : ""}`;
     return { alone: true, notes: () => [make("p", note, "note")], now: () => text(p.says, p) };
   }
   const yours = share(p.says), gone = share(p.before), anew = yours > MOST;

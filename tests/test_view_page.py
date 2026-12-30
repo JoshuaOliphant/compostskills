@@ -86,7 +86,7 @@ class Visit:
         self.row(name).click()
 
     def row(self, name: str) -> Locator:
-        return self.page.locator(".row", has=self.page.locator(f'bdi:text-is("{name}")'))
+        return self.page.locator(".row").nth(self.rows().index(name))
 
     def parts(self) -> list[str]:
         """The parts listed, by name."""
@@ -149,9 +149,15 @@ def visit(browser: Browser, tmp_path: Path) -> Iterator[Open]:
     """Opens the page of some skills, with no network, in a window of its own."""
     windows = []
 
-    def opened(skills: list[Skill], size: dict = LAPTOP, at: str = "", **how: object) -> Visit:
+    def opened(
+        skills: list[Skill],
+        size: dict = LAPTOP,
+        at: str = "",
+        missing: tuple[str, ...] = (),
+        **how: object,
+    ) -> Visit:
         file = tmp_path / "skills.html"
-        file.write_text(view.page(skills, []), encoding="utf-8")
+        file.write_text(view.page(skills, list(missing)), encoding="utf-8")
         window = browser.new_context(viewport=size, offline=True, **how)  # pyright: ignore
         windows.append(window)
         page = window.new_page()
@@ -202,13 +208,13 @@ def test_every_collection_fits_and_can_be_read(
 ) -> None:
     size = {"width": screen[0], "height": screen[1]}
     skills = COLLECTIONS[collection]
-    seen = visit(skills, size, color_scheme=scheme)
+    seen = visit(skills, size, missing=("one", "n" * 64), color_scheme=scheme)
     seen.checked()
     assert sorted(seen.rows()) == sorted(s.name for s in skills)
-    for s in [skills[0], skills[-1]]:
+    for s in {s.name: s for s in (skills[0], skills[-1])}.values():
         seen.pick(s.name)
         assert seen.picked() == s.name and len(seen.parts()) == len(s.parts)
-        if len(s.parts) > 1 and len(s.parts) < 50:
+        if 1 < len(s.parts) < 50:
             seen.button("Open all").click()
         seen.checked()
     for mark in seen.page.locator(".part .name, .row bdi").all()[:9]:
@@ -298,6 +304,39 @@ def test_a_phone_that_opens_on_a_skill_can_get_to_the_list(visit: Open) -> None:
     seen.page.locator("#back").click()
     seen.page.locator("#list").wait_for()
     assert seen.rows() == IN_ORDER and seen.picked() is None
+
+
+def test_back_finds_the_row_when_the_list_has_changed_since(visit: Open) -> None:
+    skills = [skill(f"skill-{i:02}", part("One"), part("Two")) for i in range(60)]
+    skills[50] = skill("skill-50", part("Moss"), part("Two"))
+    seen = visit(skills, PHONE)
+    seen.search("moss")
+    seen.pick("skill-50")
+    seen.button("Show all 2").click()
+    seen.page.locator("#back").click()
+    seen.page.locator("#list").wait_for()
+    assert len(seen.rows()) == 60
+    box = seen.row("skill-50").bounding_box()
+    assert box and 0 <= box["y"] <= PHONE["height"] - box["height"]
+
+
+def test_a_window_can_change_its_width_at_any_time(visit: Open) -> None:
+    seen = visit(SKILLS)
+    page = seen.page
+    seen.pick("own")
+    page.set_viewport_size(PHONE)
+    assert page.locator("#list").is_visible() and seen.picked() is None
+    seen.pick("light")
+    page.locator("#back").click()
+    page.locator("#list").wait_for()
+    assert seen.picked() is None
+    seen.pick("light")
+    page.set_viewport_size(LAPTOP)
+    assert page.locator("#list").is_visible() and seen.picked() == "light"
+    page.keyboard.press("j")
+    assert seen.row("own").evaluate("e => e === document.activeElement")
+    seen.search("post-mortem")
+    assert seen.picked() == "diagnose" and seen.wrong == []
 
 
 def test_two_names_with_the_same_letters_have_two_addresses(visit: Open) -> None:
@@ -395,8 +434,8 @@ def test_a_kind_that_no_part_has_says_so(visit: Open) -> None:
 
 def test_what_was_open_is_open_again(visit: Open) -> None:
     seen = visit(SKILLS)
-    seen.part("Mine").locator("summary").click()
-    seen.part("Reproduce it").locator("summary").click()
+    for name in ("Mine", "Reproduce it"):
+        seen.part(name).locator("summary").click()
     seen.pick("own")
     seen.search("says")
     seen.search("")
@@ -450,7 +489,7 @@ def test_a_phone_shows_one_version_at_a_time(visit: Open) -> None:
     seen.pick("a")
     assert seen.button("Your version").get_attribute("aria-pressed") == "true"
     assert seen.says("Steps") == [ONLY_OUT, "One."]
-    seen.button("Side by side").click()
+    seen.button("Both").click()
     before, now = [box.bounding_box() for box in seen.page.locator(".both > div").all()]
     assert before and now and before["y"] < now["y"] and before["x"] == now["x"]
 
@@ -527,17 +566,32 @@ def test_words_taken_out_are_marked_where_they_were(
     ("changed", "said"),
     [
         (
-            edited("A > New", "Same.", "Same.", "A > Old"),
-            ["You changed only its heading. It was “Old”.", "Same."],
+            edited("New", "Same.", "Same.", "Old"),
+            ["You changed only its heading. Its heading was “Old”.", "Same."],
         ),
         (edited("New", "Same.", "Same."), ["You changed only its heading.", "Same."]),
         (
             edited("New", "", "", "Then"),
-            ["You changed only its heading. It was “Then”.", "It has no words of its own."],
+            [
+                "You changed only its heading. Its heading was “Then”.",
+                "It has no words of its own.",
+            ],
         ),
         (
             edited("New", "One.\nTwo.", "One.\n\nTwo."),
             ["You changed only its spacing.", "One.\n\nTwo."],
+        ),
+        (
+            edited("New", "One.", "\nOne.\n"),
+            ["You changed only its spacing.", "One."],
+        ),
+        (
+            edited("New", "One.", "\nOne.", "Old"),
+            ["You changed only its heading and its spacing. Its heading was “Old”.", "One."],
+        ),
+        (
+            Part("New", "changed", "New", 2, "Now text.", None),
+            ["Its original isn't text, so there is nothing to compare it with.", "Now text."],
         ),
         (
             edited("file:New", "Same it was.", "Same it is.", "file:a.md"),
@@ -742,6 +796,35 @@ def test_a_phone_shows_the_original_when_only_that_holds_the_words(visit: Open) 
     assert seen.button("As it came").get_attribute("aria-pressed") == "true"
 
 
+def test_a_search_and_a_kind_work_together(visit: Open) -> None:
+    seen = visit(SOUGHT)
+    seen.search("test")
+    assert seen.rows() == ["own", "other", "tdd"]
+    seen.page.locator("#kinds button").nth(2).click()
+    assert (seen.rows(), seen.parts()) == (["own"], ["Rule"])
+    seen.search("lichen")
+    assert seen.rows() == []
+    seen.page.locator("#kinds button").nth(3).click()
+    assert (seen.rows(), seen.parts()) == (["own"], ["Gone"])
+    seen.button("Show all 3").click()
+    assert len(seen.rows()) == 3 and len(seen.parts()) == 3
+    assert seen.page.evaluate("document.activeElement.dataset.whose") == "gone"
+
+
+def test_a_skill_found_by_its_name_counts_all_it_shows(visit: Open) -> None:
+    seen = visit(SOUGHT)
+    seen.search("tdd")
+    assert seen.page.locator("#found").inner_text() == "2 parts in 1 skill for “tdd”"
+    assert seen.row("tdd").locator("small").inner_text() == "2 parts"
+
+
+def test_a_search_says_when_it_had_only_the_start_of_a_part(visit: Open) -> None:
+    seen = visit([skill("a", replace(part("Long", "gone"), text=LONG + "Moss."))])
+    seen.search("moss")
+    said = "Nothing holds “moss”. Only the start of very long parts is searched."
+    assert seen.page.locator("#none p").inner_text() == said
+
+
 def test_nothing_found_says_so_and_can_be_cleared(visit: Open) -> None:
     seen = visit(SOUGHT)
     seen.search("n[o")
@@ -777,6 +860,21 @@ def test_from_one_match_to_the_next(visit: Open) -> None:
         assert seen.part(name).evaluate("e => e.contains(document.activeElement)")
     seen.button("Previous").click()
     assert seen.page.evaluate(f"String({here})") == "Moss"
+
+
+def test_a_match_that_starts_a_part_or_is_only_its_old_name(visit: Open) -> None:
+    renamed = edited("Now", "Same.", "Same.", "Once called this")
+    seen = visit([skill("a", replace(part("One"), text="when moss grows"), renamed)])
+    here = (
+        "[...CSS.highlights.get('here') ?? []].map(r => r.startContainer.parentElement.className)"
+    )
+    seen.search("when")
+    for _ in range(2):
+        seen.button("Next match").click()
+        assert seen.page.evaluate(here) == ["words prose"]
+    seen.search("once called")
+    seen.button("Next match").click()
+    assert seen.page.evaluate("document.activeElement.innerText").startswith("Now")
 
 
 # With no mouse, and with no sight
@@ -815,6 +913,18 @@ def test_the_keys(visit: Open) -> None:
     assert seen.page.evaluate("document.activeElement.closest('.split') !== null")
     keys.press("Control+j")
     assert seen.picked() == "diagnose" and seen.wrong == []
+
+
+def test_the_search_is_one_key_away_from_a_skill_that_fills_the_window(visit: Open) -> None:
+    seen = visit(SKILLS, PHONE)
+    seen.pick("own")
+    seen.page.keyboard.press("j")
+    assert seen.picked() == "plain" and seen.page.url.endswith("#skill-plain")
+    assert seen.page.evaluate("document.activeElement.id") == "back"
+    seen.page.keyboard.press("/")
+    seen.page.wait_for_function("() => document.activeElement.id == 'q'")
+    seen.page.keyboard.type("rules")
+    assert seen.rows() == ["light", "own"]
 
 
 def test_a_row_can_open_in_a_tab_of_its_own(visit: Open) -> None:
@@ -903,4 +1013,4 @@ def test_without_its_script_it_says_what_it_needs(visit: Open) -> None:
     seen = visit(SKILLS, java_script_enabled=False)
     assert seen.page.locator("h1").inner_text() == "Your skills"
     assert seen.page.get_by_text("4 skills: 2 you changed, 1 you wrote, 1 as it came.").is_visible()
-    assert seen.page.get_by_text("This page needs JavaScript").is_visible()
+    assert seen.page.get_by_text("This page needs JavaScript to show them.").is_visible()

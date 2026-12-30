@@ -16,6 +16,7 @@ from html import escape
 from importlib import resources
 from typing import Literal
 
+from compostskills.lineage import words
 from compostskills.sections import is_file
 from compostskills.view.names import depth, listed, named
 from compostskills.view.reading import Reading, original, reading
@@ -32,7 +33,7 @@ class Skill:
 
     name: str
     source: str  # the name of where it came from
-    under: str  # and its license
+    credit: str  # and its license, in words
     parts: list[Part]
 
     @property
@@ -83,8 +84,7 @@ def page(skills: list[Skill], missing: list[str]) -> str:
 <p>{tally(skills)}</p>
 <p class="small"><span id="saved"></span>Run <code>compostskills view</code> again after a \
 change.</p>
-{_missing(missing)}<noscript><p>This page needs JavaScript, and this browser has it turned off.</p>\
-</noscript>
+{_missing(missing)}<p id="needs">This page needs JavaScript to show them.</p>
 </div>
 <div id="search">
 <label class="unseen" for="q">Search names and every part</label>
@@ -141,7 +141,7 @@ def _data(skills: list[Skill]) -> str:
             {
                 "name": shown(s.name),
                 "source": shown(s.source),
-                "under": shown(s.under),
+                "credit": shown(s.credit),
                 "group": s.group,
                 "parts": _parts(s),
             }
@@ -164,13 +164,23 @@ def _parts(s: Skill) -> list[dict]:
             one["deep"] = deep
         if q.text is not None:
             one["says"] = _said(reading(q.key, q.text, q.before))
-            one["words"] = len(q.text.split()) if q.whose == "gone" else q.words
+            one["words"] = q.words
         if q.before is not None and q.text is not None:
             one["before"] = _said(original(q.original or q.key, q.before, q.key, q.text))
             if q.original != q.key:
                 one["was"] = shown(named(q.original or "", keys | _above(q.original or "")))
+            if q.text != q.before and q.text.split() == q.before.split():
+                one["spaced"] = True
+            if "cut" in one["says"] or "cut" in one["before"]:
+                # the page can count only the words it holds
+                one["plus"], one["minus"] = _apart(q.text, q.before), _apart(q.before, q.text)
         told.append(one)
     return told
+
+
+def _apart(text: str, other: str) -> int:
+    """How many words of a text the other doesn't have."""
+    return (Counter(words(text)) - Counter(words(other))).total()
 
 
 def _above(key: str) -> set[str]:

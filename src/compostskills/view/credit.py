@@ -7,17 +7,17 @@ from compostskills.sources import Source
 from compostskills.view.names import listed
 
 
-def credit(name: str, source: Source | None) -> tuple[str, str]:
-    """What the page says of the source called `name`: that name, then its license. `source` is its
-    record, or None when it has been taken out of pile.toml by hand."""
+def credit(name: str, source: Source | None) -> str:
+    """What the page says beside the name of a source: its license, and its repo when that isn't its
+    name. `source` is its record, or None when it has been taken out of pile.toml by hand."""
     if source is None:
-        return name, _NO_LICENSE
+        return _NO_LICENSE
     if source.repo is None:
-        return name, "A folder on this computer"
+        return "A folder on this computer"
     told = _license(source.license)
     if source.copyright and told != _NO_LICENSE:
         told += f", {_copyright(source.copyright)}"
-    return name, told if name == source.repo else f"From {source.repo}. {told}"
+    return told if name == source.repo else f"From {source.repo}. {told}"
 
 
 _NO_LICENSE = "No license found"

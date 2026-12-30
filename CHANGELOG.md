@@ -12,7 +12,7 @@ ones you changed first.
 - **Your version beside the original.** A part you edited shows both, with the words that differ
   marked. On a phone it shows one at a time.
 - **What only the original has.** A part that nothing in your version matches keeps its place among
-  the others, and you can read all of it. What it says may still be in your version in other words, so
+  the others, and you can read it. What it says may still be in your version in other words, so
   the page no longer calls it left out.
 - **Find and step through.** Show only what you edited or wrote, search every part and its original,
   and go from one change to the next with a button or a key.

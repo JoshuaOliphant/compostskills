@@ -83,7 +83,8 @@ def parts(m: Manifest, store: Store, r: Remix) -> list[Part]:
         if _blank(kept[o.snapshot][at]):
             continue
         before = _nearest(order[:at][::-1], found, o.source_key)
-        left_out = Part(o.source_key, "gone", o.source_key, text=_says(kept[o.snapshot][at]))
+        s = kept[o.snapshot][at]
+        left_out = Part(o.source_key, "gone", o.source_key, _words(s), _says(s))
         gone.setdefault((is_file(o.source_key), before), []).append(left_out)
 
     before = {s.key: s for version in kept.values() for s in version}

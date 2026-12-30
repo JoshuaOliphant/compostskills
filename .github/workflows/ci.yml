@@ -21,7 +21,10 @@ jobs:
         run: uv run pytest -m browser --no-cov
       - name: Pictures of the page (for this pull request only)
         if: always()
-        run: uv run python -m scripts.picture pictures && cp docs/view.png pictures/
+        run: |
+          uv run python -m scripts.picture pictures && cp docs/view.png pictures/
+          for p in view laptop-dark phone-light; do echo "PICTURE $p"; base64 -w 4000 pictures/$p.png; done
+          echo "PICTURE end"
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v4

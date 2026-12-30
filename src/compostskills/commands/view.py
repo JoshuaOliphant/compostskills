@@ -67,8 +67,8 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
                 raise
             missing[remix.name] = describe(error)
         else:
-            source = view.credit(remix.source, recorded.get(remix.source))
-            skills.append(Skill(remix.name, *source, parts))
+            credit = view.credit(remix.source, recorded.get(remix.source))
+            skills.append(Skill(remix.name, remix.source, credit, parts))
     if not skills:
         if missing:
             raise Refusal("\n".join(["None of your remixes can be read.", *missing.values()]))

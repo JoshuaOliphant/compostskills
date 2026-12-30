@@ -22,7 +22,7 @@ from tests import sample
 from tests.conftest import CliResult, RunCli, make_skill, tree_state
 from tests.fixtures.acme import SKILL_X, acme, ok
 from tests.fixtures.repos import commit
-from tests.view import BODY, FERNS, FRONT, MOSS, OPENING, SeenParts, data, edit, parts
+from tests.view import BODY, FERNS, FRONT, MOSS, OPENING, STEPS, SeenParts, data, edit, parts
 
 Viewed = Callable[[], str]  # saves the page and gives its text
 
@@ -176,7 +176,7 @@ def test_each_skill_says_where_it_came_from(home: Path, from_source, viewed: Vie
         )
 
     record(home, known)
-    assert [(s["name"], s["source"], s["under"]) for s in data(viewed())] == [
+    assert [(s["name"], s["source"], s["credit"]) for s in data(viewed())] == [
         ("a", "pocock", "From mattpocock/skills. MIT license, © 2026 Matt Pocock"),
         ("b", "obra", "No license found"),
         ("c", "compost", "A folder on this computer"),
@@ -198,7 +198,7 @@ def test_each_skill_says_where_it_came_from(home: Path, from_source, viewed: Vie
 )
 def test_the_license_is_said_in_words(license_: str, notice: str | None, said: str) -> None:
     source = Source("a/b", "github", "a/b", "1", license_, notice)
-    assert view.credit("a/b", source) == ("a/b", said)
+    assert view.credit("a/b", source) == said
 
 
 def test_a_source_that_was_taken_out_of_the_record_keeps_its_name(
@@ -209,7 +209,7 @@ def test_a_source_that_was_taken_out_of_the_record_keeps_its_name(
     m.replace(sources.TABLE, [])
     m.save()
     [skill] = data(viewed())
-    assert (skill["source"], skill["under"]) == ("one", "No license found")
+    assert (skill["source"], skill["credit"]) == ("one", "No license found")
 
 
 # What the page holds of each part
@@ -299,6 +299,27 @@ def test_a_long_part_says_it_goes_on(remixed, seen: SeenParts) -> None:
     [long] = [p.told for p in seen() if p.name == "Long"]
     assert (long["says"]["cut"], long["before"]["cut"], long["before"]["more"]) == (True,) * 3
     assert "more" not in long["says"]
+    assert (long["words"], long["plus"], long["minus"]) == (18000, 0, 2)
+
+
+def test_an_original_that_isnt_text_leaves_nothing_to_compare(remixed, seen: SeenParts) -> None:
+    mine = remixed(BODY, {"notes.md": b"caf\xe9"})
+    (mine.parent / "notes.md").write_text("caf\u00e9, and more")
+    [notes] = [p for p in seen() if p.is_file]
+    assert (notes.whose, notes.runs(), "before" in notes.told) == (
+        "changed",
+        ["caf\u00e9, and more"],
+        False,
+    )
+
+
+def test_a_change_of_spacing_is_told_from_one_of_a_heading(remixed, seen: SeenParts) -> None:
+    mine = remixed(STEPS + FERNS + MOSS)
+    edit(mine, "# Steps\n", "# Steps\n\n")
+    edit(mine, "# Ferns", "## Ferns")
+    told = {p.name: (p.whose, p.told.get("spaced")) for p in seen() if p.name != FRONT}
+    assert told["Steps"] == ("changed", True)
+    assert told["Steps > Ferns"] == ("changed", None)
 
 
 def test_an_edited_part_is_told_from_the_version_the_remix_follows(
@@ -517,7 +538,7 @@ def test_a_strangers_names_stay_text(remixed, home: Path, viewed: Viewed) -> Non
     )
     text = viewed()
     [skill] = data(text)
-    assert skill["under"] == 'From <i>r</i>. Its license is in <u>x, © "><script>'
+    assert skill["credit"] == 'From <i>r</i>. Its license is in <u>x, © "><script>'
     assert {p.name for p in parts(text)} == {
         FRONT,
         "</script><script>alert(1)</script>",

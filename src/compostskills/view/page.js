@@ -3,6 +3,7 @@
 const WHOSE = { changed: "You edited", yours: "You wrote", gone: "Original only", upstream: "Came with it" };
 const GROUPS = { changed: "You changed", yours: "You wrote", upstream: "Just as they came" };
 const HOW = { both: "Side by side", now: "Your version", before: "As it came" };
+const STACKED = "Both"; // what the first of those is called where one version stands under the other
 const num = (n) => n.toLocaleString("en");
 const many = (n, what) => `${num(n)} ${what}${n === 1 ? "" : "s"}`;
 const wide = matchMedia("(min-width: 860px)"); // room for the list and a skill beside each other
@@ -11,7 +12,7 @@ const detail = $("detail");
 const field = $("q");
 
 const flat = (says) => (says ? says.blocks.map(([, ...runs]) => runs.join("")).join("\n") : "");
-const counted = (words) => words.split(/\s+/).filter(Boolean).length;
+const counted = (words) => words.match(/[\p{L}\p{N}_]+/gu)?.length ?? 0; // as the command counts them
 // How many words only this one of two versions has
 const apart = ({ blocks }) =>
   blocks.reduce((sum, [, ...runs]) => sum + runs.reduce((n, words, i) => n + (i % 2 ? counted(words) : 0), 0), 0);
@@ -29,13 +30,13 @@ for (const s of skills) {
     const words = p.words ?? 0;
     p.text = flat(p.says);
     p.original = [p.was ?? "", flat(p.before)].join("\n");
-    if (p.whose === "changed" && p.says) {
-      p.plus = apart(p.says);
-      p.minus = apart(p.before);
+    if (p.before) {
+      p.plus ??= apart(p.says);
+      p.minus ??= apart(p.before);
       s.put += p.plus;
       s.took += p.minus;
       s.keep += Math.max(0, words - p.plus);
-    } else if (p.whose === "yours") s.put += words;
+    } else if (p.whose === "yours" || p.whose === "changed") s.put += words; // its original isn't text
     else if (p.whose === "gone") s.took += words;
     else s.keep += words;
   }
@@ -83,7 +84,7 @@ function row(s) {
   a.href = s.address;
   const name = make("bdi", s.name);
   a.append(name);
-  if (kind || sought) name.append(" ", make("small", many(found(s).length, "part")));
+  if (kind || sought) name.append(" ", make("small", many(partsOf(s).length, "part")));
   const said = [];
   for (const [whose, words] of [["changed", "edited"], ["yours", "written"], ["gone", "only in the original"]]) {
     const n = s.parts.filter((p) => p.whose === whose).length;
@@ -121,7 +122,7 @@ function drawList() {
     if (by === "change") some.sort((a, b) => made(b) - made(a) || a.name.localeCompare(b.name));
     shown.push(...some);
     const group = make("section"), head = make("h2", title), list = make("ul");
-    head.append(" ", make("small", by === "change" ? many(some.length, "skill") : some[0].under));
+    head.append(" ", make("small", by === "change" ? many(some.length, "skill") : some[0].credit));
     list.append(...some.map((s) => {
       const item = make("li");
       item.append(row(s));
@@ -132,7 +133,9 @@ function drawList() {
   }
   $("none").hidden = shown.length > 0;
   const among = kind ? ` under “${WHOSE[kind]}”` : "";
-  $("none").firstElementChild.textContent = sought ? `Nothing${among} holds “${field.value.trim()}”.` : `Nothing is${among}.`;
+  const cut = skills.some((s) => s.parts.some((p) => p.says?.cut || p.before?.cut));
+  $("none").firstElementChild.textContent = !sought ? `Nothing is${among}.`
+    : `Nothing${among} holds “${field.value.trim()}”.${cut ? " Only the start of very long parts is searched." : ""}`;
   current();
   return shown;
 }
@@ -201,6 +204,7 @@ function fill(node) {
     if (p.whose === "gone") {
       says.append(make("p", "No part of your version matches this one. What it says may still be there, in other words, in another part.", "note"));
     }
+    if (p.whose === "changed" && p.says) says.append(make("p", "Its original isn't text, so there is nothing to compare it with.", "note"));
     says.append(...spelled(p));
     return;
   }
@@ -230,11 +234,13 @@ function fill(node) {
     requestAnimationFrame(() => (to.hidden = !out(shown.querySelector("mark,del"))));
   };
   for (const [key, title] of Object.entries(HOW)) {
-    const button = press(title, () => {
+    const button = press(key === "both" && !wide.matches ? STACKED : title, () => {
       how = key;
       only = "";
       for (const one of detail.querySelectorAll(".says")) one.redraw?.();
+      nth = -1;
       highlight();
+      unmark();
     });
     button.dataset.how = key;
     choice.append(button);
@@ -269,7 +275,7 @@ function drawDetail() {
   const title = make("h2");
   title.append(make("bdi", s.name));
   const from = make("p", "", "small");
-  from.append(make("bdi", s.source), `. ${s.under}`);
+  from.append(make("bdi", s.source), `. ${s.credit}`);
 
   // Whose its parts are, and a way to only those
   const whose = make("div", "", "split");
@@ -349,14 +355,24 @@ let nth = -1; // and that match
 function step(way) {
   const all = [...detail.querySelectorAll(".part")];
   if (sought) {
-    for (const node of all) if (holds(node.its)) open(node);
+    const some = all.filter((node) => holds(node.its));
+    if (!some.length) return;
+    some.forEach(open);
     const matches = highlight().filter((one) => !one.startContainer.parentElement.closest(".bit"));
-    if (!matches.length) return;
-    nth = nth < 0 && way < 0 ? matches.length - 1 : (nth + way + matches.length) % matches.length;
-    const node = matches[nth].startContainer.parentElement;
-    if (globalThis.CSS?.highlights) CSS.highlights.set("here", new Highlight(matches[nth]));
-    node.closest(".part").querySelector("summary").focus({ preventScroll: true });
-    node.scrollIntoView({ block: "center" });
+    // a part with no match to go to, as one found by its old name, is gone to itself
+    const stops = some.flatMap((node) => {
+      const its = matches.filter((one) => node.contains(one.startContainer));
+      return its.length ? its.map((one) => [node, one]) : [[node, null]];
+    });
+    nth = nth < 0 && way < 0 ? stops.length - 1 : (nth + way + stops.length) % stops.length;
+    const [node, match] = stops[nth];
+    node.querySelector("summary").focus({ preventScroll: true });
+    unmark();
+    if (!match) node.scrollIntoView({ block: "start" });
+    else {
+      globalThis.CSS?.highlights?.set("here", new Highlight(match));
+      center(match);
+    }
     return;
   }
   const changes = all.filter((node) => node.dataset.whose !== "upstream");
@@ -371,27 +387,39 @@ function step(way) {
   next.scrollIntoView({ block: "start" });
 }
 
+// Brings some words to the middle: a paragraph can be taller than the screen, so it won't do
+function center(range) {
+  const box = range.getBoundingClientRect(), table = range.startContainer.parentElement.closest("pre.table");
+  const [pane, top, high] = wide.matches ? [detail, detail.getBoundingClientRect().top, detail.clientHeight]
+    : [globalThis, 0, innerHeight];
+  pane.scrollBy(0, box.top - top - high / 2);
+  if (table) table.scrollLeft += box.left - table.getBoundingClientRect().left - table.clientWidth / 2;
+}
+
 // Every match in what can be read, colored without a change to what is there
 function highlight() {
   if (!globalThis.CSS?.highlights) return [];
   const ranges = [];
   for (const node of sought ? detail.querySelectorAll(".name, .part[open] .words") : []) ranges.push(...matchesIn(node));
   CSS.highlights.set("found", new Highlight(...ranges));
-  CSS.highlights.delete("here");
   return ranges;
+}
+function unmark() {
+  globalThis.CSS?.highlights?.delete("here");
 }
 function matchesIn(node) {
   const pieces = [], walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
   for (let from = 0; walker.nextNode(); from += walker.currentNode.length) pieces.push([from, walker.currentNode]);
   let i = 0;
-  const place = (where) => {
-    while (pieces[i + 1]?.[0] < where) i++;
+  // Between two pieces, a match starts in the later one and ends in the earlier one
+  const place = (where, starts) => {
+    while (pieces[i + 1] && (pieces[i + 1][0] < where || (starts && pieces[i + 1][0] === where))) i++;
     return [pieces[i][1], where - pieces[i][0]];
   };
   return [...node.textContent.matchAll(sought)].map((match) => {
     const range = new Range();
-    range.setStart(...place(match.index));
-    range.setEnd(...place(match.index + match[0].length));
+    range.setStart(...place(match.index, true));
+    range.setEnd(...place(match.index + match[0].length, false));
     return range;
   });
 }
@@ -407,7 +435,7 @@ const kinds = ["", ...Object.keys(WHOSE)].map((whose) => {
 $("kinds").append(...kinds);
 
 function narrow(whose = kind) {
-  const had = document.activeElement?.closest?.(".split, .rest") ? whose || kind : null;
+  const had = document.activeElement?.closest?.(".split, .rest") ? whose || kind : null; // where the focus was
   kind = whose;
   const words = field.value.trim();
   sought = words ? new RegExp(words.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&").replace(/\s+/g, "\\s+"), "giu") : null;
@@ -418,11 +446,11 @@ function narrow(whose = kind) {
     button.setAttribute("aria-pressed", String(its === kind));
   }
   const shown = drawList();
-  const parts = shown.reduce((n, s) => n + found(s).length, 0);
+  const parts = shown.reduce((n, s) => n + partsOf(s).length, 0);
   $("found").textContent = sought ? `${many(parts, "part")} in ${many(shown.length, "skill")} for “${words}”` : "";
   const to = shown.includes(picked) || page.classList.contains("reading") ? picked : wide.matches ? shown[0] ?? null : picked;
   pick(to, Boolean(picked || location.hash) && to !== picked);
-  if (had) (detail.querySelector(`.split [data-whose="${had}"]`) ?? detail).focus({ preventScroll: true });
+  if (had !== null) (detail.querySelector(`.split [data-whose="${had}"]`) ?? detail).focus({ preventScroll: true });
 }
 function clear() {
   field.value = "";
@@ -434,6 +462,7 @@ function pick(s, address = true) {
   picked = s;
   at = null;
   nth = -1;
+  unmark();
   current();
   drawDetail();
   detail.scrollTop = 0;
@@ -443,9 +472,11 @@ function pick(s, address = true) {
 // On a small screen one of the two shows at a time, and the browser's own way back works too
 let down = 0; // how far down the list was
 let came = false; // whether the list is one step back
+let seeking = false; // whether the search is what the list is gone back to for
 function read(push) {
   if (!page.classList.contains("reading")) down = scrollY;
   if (push) {
+    history.replaceState(null, "", "#all"); // so that a step back is to the list
     history.pushState(null, "", picked.address);
     came = true;
   }
@@ -473,7 +504,12 @@ function arrive() {
   came = false;
   if (!was) return;
   scrollTo(0, down);
-  picked?.row?.focus({ preventScroll: true });
+  if (seeking) field.focus();
+  else if (picked?.row) {
+    picked.row.focus({ preventScroll: true });
+    picked.row.scrollIntoView({ block: "nearest" }); // a filter may have moved it since
+  }
+  seeking = false;
 }
 addEventListener("popstate", arrive);
 addEventListener("hashchange", arrive);
@@ -487,6 +523,7 @@ function along(way) {
   if (page.classList.contains("reading")) {
     history.replaceState(null, "", s.address);
     scrollTo(0, 0);
+    $("back").focus({ preventScroll: true });
     return;
   }
   next.focus({ preventScroll: true });
@@ -495,8 +532,9 @@ function along(way) {
 
 const KEYS = {
   "/": () => {
-    if (page.classList.contains("reading")) leave();
-    field.focus();
+    seeking = page.classList.contains("reading");
+    if (seeking) leave();
+    else field.focus();
   },
   j: () => along(1),
   k: () => along(-1),
@@ -528,7 +566,12 @@ $("none").querySelector("button").addEventListener("click", () => {
   field.focus();
 });
 wide.addEventListener("change", () => {
+  if (wide.matches) {
+    page.classList.remove("reading");
+    came = false;
+  }
   if (wide.matches && !picked) narrow();
+  else drawDetail();
 });
 
 // How old this copy is. Only a file's own date says it: a page from elsewhere is as old as its visit.
@@ -536,6 +579,7 @@ if (location.protocol === "file:") {
   const day = { month: "short", day: "numeric", year: "numeric" };
   $("saved").textContent = `Saved ${new Date(document.lastModified).toLocaleDateString("en-US", day)}. `;
 }
+$("needs").remove();
 const asked = skills.find((s) => s.address === location.hash) ?? null;
 picked = asked;
 narrow("");

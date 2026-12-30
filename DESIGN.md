@@ -143,7 +143,7 @@ drawing, no sheet, no paper. `src/compostskills/view/` holds its style and scrip
 system's own typeface, so it carries no font, and follows the system's light or dark.
 
 - **The parts come first.** Every part of a skill has a row, in the order it is read, with a label
-  that says whose it is. What only the original has keeps its place among the others, and its whole
+  that says whose it is. What only the original has keeps its place among the others, and its
   text is one press away.
 - **Words say it, color says it again.** "You edited" is ink on pale violet, "You wrote" is white on
   violet, "Original only" is a brick outline, "Came with it" is plain. Violet is the person's here as
@@ -155,7 +155,8 @@ system's own typeface, so it carries no font, and follows the system's light or 
   shows at a time, and the browser's own way back works.
 - **The list counts parts, not words:** edited, wrote, original only, and nothing where there is none.
   The bar of words is in a skill's own view. A person's skills are ordered by how much they changed.
-- **Two versions:** side by side where there is room, one under the other where there isn't. What the
+- **Two versions:** side by side where there is room, one under the other where there isn't. A phone
+  starts on the person's version, with a button for each. What the
   person put in is tinted violet; what they took out is tinted red and struck through. A part written
   nearly anew has no marks, and says so.
 - **A part's words:** every character stays, markup too, but the markup is fainter and what it does

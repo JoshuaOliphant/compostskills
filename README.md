@@ -100,7 +100,7 @@ Each part of a skill has a label that says where it stands:
   differ marked.
 - **You wrote:** the original has nothing like it.
 - **Original only:** no part of your version matches it. What it says may still be there, in other
-  words, in another part. Open it to read all of it.
+  words, in another part. Open it to read what it says.
 - **Came with it:** the same as in the original.
 
 Press a label at the top to see only parts of that kind. The search looks through the names and the
@@ -187,7 +187,8 @@ checkout, run `uv run compostskills <command>`.
   read is left off and named on stderr, with exit code 2. The page is one file: it asks the network
   for nothing, and runs no script but its own. It holds the names of your sources and skills and what
   each part says, with the parts that only the original has and the original of the ones you edited;
-  keep that in mind before you send it to somebody. Up to 0.8.0 the command was `garden`, which still
+  keep that in mind before you send it to somebody. Of a part over 40,000 characters it holds, and
+  searches, only the start, and says so. Up to 0.8.0 the command was `garden`, which still
   works and says the new name.
 - `compostskills view --mine <remix>...` marks skills you wrote yourself, so every part of them reads
   "You wrote", whatever it was when you brought them in. `--not-mine` takes the mark off. It changes
