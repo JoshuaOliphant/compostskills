@@ -528,7 +528,7 @@ function along(way) {
   const s = skills.find((one) => one.row === next);
   if (!s) return;
   if (s !== picked) pick(s);
-  if (page.classList.contains("reading")) {
+  if (page.classList.contains("reading") && !wide.matches) {
     history.replaceState(null, "", s.address);
     scrollTo(0, 0);
     $("back").focus({ preventScroll: true });
