@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from playwright.sync_api import Browser, Locator, Page, sync_playwright
+from playwright.sync_api import Browser, Locator, Page, ViewportSize, sync_playwright
 
 from compostskills import view
 from compostskills.view import Skill
@@ -21,8 +21,8 @@ from compostskills.whose import Part, Whose
 
 pytestmark = pytest.mark.browser
 
-PHONE = {"width": 390, "height": 844}
-LAPTOP = {"width": 1280, "height": 800}
+PHONE: ViewportSize = {"width": 390, "height": 844}
+LAPTOP: ViewportSize = {"width": 1280, "height": 800}
 BOTH = pytest.mark.parametrize("size", [PHONE, LAPTOP], ids=["phone", "laptop"])
 SCREENS = [(320, 568), (390, 844), (768, 1024), (860, 700), (1280, 720), (1920, 1080)]
 SCREEN = pytest.mark.parametrize("screen", SCREENS, ids=lambda s: f"{s[0]}x{s[1]}")
@@ -151,7 +151,7 @@ def visit(browser: Browser, tmp_path: Path) -> Iterator[Open]:
 
     def opened(
         skills: list[Skill],
-        size: dict = LAPTOP,
+        size: ViewportSize = LAPTOP,
         at: str = "",
         missing: tuple[str, ...] = (),
         **how: object,
@@ -226,7 +226,7 @@ def test_every_collection_fits_and_can_be_read(
 
 
 @BOTH
-def test_the_skills_the_person_changed_come_first(visit: Open, size: dict) -> None:
+def test_the_skills_the_person_changed_come_first(visit: Open, size: ViewportSize) -> None:
     seen = visit(SKILLS, size)
     assert seen.rows() == IN_ORDER
     heads = seen.page.locator("#list h2").all_inner_texts()
@@ -370,7 +370,7 @@ def test_two_names_with_the_same_letters_have_two_addresses(visit: Open) -> None
 
 
 @BOTH
-def test_a_skill_has_every_part_where_it_is_read(visit: Open, size: dict) -> None:
+def test_a_skill_has_every_part_where_it_is_read(visit: Open, size: ViewportSize) -> None:
     seen = visit(SKILLS, size)
     seen.pick("diagnose")
     rows = seen.page.locator(".part > summary").all_inner_texts()
@@ -403,7 +403,7 @@ def test_a_skill_has_every_part_where_it_is_read(visit: Open, size: dict) -> Non
 
 @BOTH
 def test_an_original_with_no_match_can_be_read_whole_and_isnt_called_gone(
-    visit: Open, size: dict
+    visit: Open, size: ViewportSize
 ) -> None:
     seen = visit(SKILLS, size)
     seen.pick("diagnose")
@@ -561,7 +561,7 @@ def test_a_phone_shows_one_version_at_a_time(visit: Open) -> None:
 )
 def test_words_taken_out_are_marked_where_they_were(
     visit: Open,
-    size: dict,
+    size: ViewportSize,
     before: str,
     text: str,
     note: str | None,
@@ -652,7 +652,7 @@ def test_a_part_with_no_words_and_one_that_isnt_text(visit: Open) -> None:
 
 
 @BOTH
-def test_a_change_far_down_is_one_press_away(visit: Open, size: dict) -> None:
+def test_a_change_far_down_is_one_press_away(visit: Open, size: ViewportSize) -> None:
     filler = "".join(f"Line {n} of the steps.\n\n" for n in range(60))
     long = edited("Long", filler * 2 + "Old. Last.", filler + "Mine. " + filler + "Last.")
     short = edited("Short", "One.", "One. Two.")
@@ -670,7 +670,7 @@ def test_a_change_far_down_is_one_press_away(visit: Open, size: dict) -> None:
 
 
 @BOTH
-def test_a_change_along_a_wide_table_is_led_to(visit: Open, size: dict) -> None:
+def test_a_change_along_a_wide_table_is_led_to(visit: Open, size: ViewportSize) -> None:
     row = "| " + " | ".join(f"a long cell {n}" for n in range(30)) + " |"
     table = f"{row}\n|{'---|' * 30}\n{row}"
     seen = visit([skill("a", edited("T", table, table.replace("cell 29", "last", 1)))], size)
@@ -692,7 +692,7 @@ Some **bold**, *italic*, ***both*** and __more__ words, a snake_case_name, 2 * 3
 
 
 @BOTH
-def test_markup_is_styled_and_every_character_stays(visit: Open, size: dict) -> None:
+def test_markup_is_styled_and_every_character_stays(visit: Open, size: ViewportSize) -> None:
     seen = visit([skill("a", replace(part("Styled"), text=STYLED))], size)
     seen.pick("a")
 
@@ -711,7 +711,9 @@ def test_markup_is_styled_and_every_character_stays(visit: Open, size: dict) -> 
 
 @BOTH
 @pytest.mark.parametrize("ends", ["| ", ""])
-def test_a_wide_table_scrolls_in_a_box_of_its_own(visit: Open, size: dict, ends: str) -> None:
+def test_a_wide_table_scrolls_in_a_box_of_its_own(
+    visit: Open, size: ViewportSize, ends: str
+) -> None:
     rows = [" | ".join(f"{word} {i}" * 6 for i in range(9)) for word in ("name", "value")]
     table = "\n".join(ends + row for row in [rows[0], " | ".join(["---"] * 9), rows[1]])
     seen = visit([skill("a", replace(part("Wide"), text=f"Look:\n\n{table}\n"))], size)
@@ -772,7 +774,7 @@ SOUGHT = [
 
 
 @BOTH
-def test_every_part_can_be_searched(visit: Open, size: dict) -> None:
+def test_every_part_can_be_searched(visit: Open, size: ViewportSize) -> None:
     seen = visit(SOUGHT, size)
     seen.search("write the test first")
     assert sorted(seen.rows()) == ["other", "own", "tdd"]
