@@ -7,7 +7,7 @@ from pathlib import Path
 
 from compostskills import manifest
 from compostskills.context import Context
-from compostskills.errors import OK, PARTIAL, REFUSED
+from compostskills.errors import OK, PARTIAL, READER_GONE, REFUSED
 from compostskills.fit import preview, record, schedule, tasks
 from compostskills.fit.report import FitReport
 from compostskills.fit.runner import RunResult
@@ -92,4 +92,6 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     if kept is None:
         return REFUSED
     print(f"The full report is kept at {kept}.", file=shown)
+    if outcome.stopped == schedule.UNREAD:
+        return READER_GONE
     return PARTIAL if outcome.stopped in (schedule.CEILING, schedule.CEILING_UNKNOWN) else OK

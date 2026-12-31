@@ -320,8 +320,8 @@ checkout, run `uv run compostskills <command>`.
   or that ended on an error, count as neither a pass nor a fail). A run that reports no cost is
   named, never counted as zero, and counts toward the ceiling as all it was allowed to spend.
   Spending stops at the ceiling (exit 2), and a failed sign-in stops every run (exit 1). When
-  whoever read its progress has left, as in `fit ... 2>&1 | head`, no more runs start, and the report of
-  the runs so far is kept. `--json` prints the report as
+  whoever read its progress has left, as in `fit ... 2>&1 | head`, the run after the last line read is
+  the last to start, and the report of the runs so far is kept. `--json` prints the report as
   one JSON document. The report also lists each of the skill's files and in how many runs the
   agent opened it, from the runs' own records. `--sections` adds one arm per top-level section of
   SKILL.md (the intro, and each heading at the shallowest level with everything under it; for a

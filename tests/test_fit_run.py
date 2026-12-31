@@ -406,11 +406,13 @@ def test_a_reader_who_leaves_loses_no_run_already_paid_for(
     stopped: list[str],
 ) -> None:  # fmt: skip
     """OLI-689: after `fit | head` the report is kept, and no more runs start unseen."""
-    closed_pipe.reconfigure(line_buffering=True)  # as Python's stderr is, and a long report acts
+    closed_pipe.reconfigure(line_buffering=True)  # so it breaks at once, as under a long report
     argv = ["fit", "myx", "--project", str(one_task(tmp_path)), "--yes", *more]
     env = {"HOME": str(tmp_path), "COMPOSTSKILLS_HOME": str(home)} | fake.env()
     out = closed_pipe if closed == "stdout" else io.StringIO()
-    err = closed_pipe if closed == "stderr" else io.StringIO()
+    # Unbuffered, as with PYTHONUNBUFFERED: it holds nothing back to show later that it broke.
+    bare = io.FileIO(closed_pipe.fileno(), "w", closefd=False)
+    err = io.TextIOWrapper(bare, write_through=True) if closed == "stderr" else io.StringIO()
 
     assert main(argv, env=env, stdout=out, stderr=err) == READER_GONE
 
