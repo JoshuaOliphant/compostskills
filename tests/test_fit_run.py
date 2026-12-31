@@ -421,6 +421,18 @@ def test_a_reader_who_leaves_loses_no_run_already_paid_for(
     assert re.findall(r"Stopped early: (.*)\.", kept.read_text()) == stopped
 
 
+def test_a_failed_sign_in_nobody_read_of_exits_as_unread(
+    remix_marked: Path, home: Path, tmp_path: Path, fake: Fake, closed_pipe: io.TextIOWrapper
+) -> None:
+    """OLI-689: the exit code is the same as when Python holds text back."""
+    argv = ["fit", "myx", "--project", str(one_task(tmp_path)), "--yes"]
+    env = {"HOME": str(tmp_path), "COMPOSTSKILLS_HOME": str(home)} | fake.env(none=["signed-out"])
+
+    assert main(argv, env=env, stdout=io.StringIO(), stderr=unbuffered(closed_pipe)) == READER_GONE
+
+    assert not (home / "fits").exists()
+
+
 def test_ac15_with_json_the_question_goes_to_stderr(
     remix_marked: Path, run: RunCli, tmp_path: Path, fake: Fake
 ) -> None:

@@ -89,9 +89,10 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     finally:  # the runs cost money: keep what they found even when nobody reads it here
         signed_out = outcome.stopped == schedule.SIGNED_OUT
         kept = None if signed_out else record.save(ctx, manifest.open(ctx), report)
-    if kept is None:
-        return REFUSED
-    print(f"The full report is kept at {kept}.", file=shown)
+    if kept is not None:
+        print(f"The full report is kept at {kept}.", file=shown)
     if outcome.unread:
         return READER_GONE
+    if signed_out:
+        return REFUSED
     return PARTIAL if outcome.stopped in (schedule.CEILING, schedule.CEILING_UNKNOWN) else OK
