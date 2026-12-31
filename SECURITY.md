@@ -116,4 +116,4 @@ request from a fork can't publish, because the release workflow runs only on `ma
 **The ready check.** `.github/workflows/compost-ready.yml` downloads compost at one pinned commit and
 runs its script with a token that reads pull requests and writes commit statuses, nothing else. It runs
 nothing from the pull request. A pull request can change that file, so the `compost/ready` status
-informs and guards nothing.
+only informs: it guards nothing.
