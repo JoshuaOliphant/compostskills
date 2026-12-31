@@ -171,3 +171,7 @@ Tool: mutmut, the Python default, offered once there is code to mutate. Status: 
 ## Eval cases
 
 None yet. Merged slices that changed behavior become cases later, kept outside this repo.
+
+## Limits
+
+Ready check: on

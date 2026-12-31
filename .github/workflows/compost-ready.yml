@@ -1,0 +1,32 @@
+# Sets the compost/ready status: whether compost's verify and review covered a pull request's latest commit.
+# compost:setup wrote this file and moves COMPOST when it runs again.
+name: compost ready check
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize, ready_for_review, converted_to_draft]
+
+permissions:
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: compost-ready-${{ github.event.number }}
+
+jobs:
+  ready:
+    name: Set compost/ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Compare the proof with the latest commit
+        shell: bash
+        env:
+          COMPOST: "40a64d8a2dcf7bf96278d1408a71605780970955"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/compost"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://codeload.github.com/JoshuaOliphant/compost/tar.gz/$COMPOST" |
+            tar xz --strip-components=1 -C "$RUNNER_TEMP/compost"
+          python3 "$RUNNER_TEMP/compost/plugin/scripts/ready_job.py"
