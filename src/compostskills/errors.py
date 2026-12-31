@@ -8,6 +8,7 @@ from compostskills.files import shown_path
 OK = 0
 REFUSED = 1
 PARTIAL = 2
+READER_GONE = 141  # what a shell reports for `git log | head`: 128 and SIGPIPE, 13
 
 
 class Refusal(Exception):

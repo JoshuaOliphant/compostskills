@@ -1,9 +1,13 @@
 """Output a tester can read and an agent can pipe (OLI-611): JSON for status and lineage, and
 color only for a person at a terminal."""
 
+import errno
 import io
 import json
+import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -11,10 +15,10 @@ import pytest
 from compostskills import style
 from compostskills.cli import main
 from compostskills.context import Context
-from compostskills.errors import OK, PARTIAL, REFUSED
+from compostskills.errors import OK, PARTIAL, READER_GONE, REFUSED
 from compostskills.fit import record
 from compostskills.manifest import Manifest
-from tests.conftest import RunCli
+from tests.conftest import FILE_UPSTREAMS, RunCli
 from tests.fixtures.acme import SKILL_X, SKILL_Y, acme, ok, v
 from tests.fixtures.repos import MIT, commit, make_repo
 
@@ -269,3 +273,63 @@ def test_a_real_terminal_gets_color(home: Path, repo: Path, upstreams: Path) -> 
     }
     code = main(["lineage", "myx"], env=env, stdout=out, stderr=io.StringIO())
     assert code == OK and ESC in out.getvalue()
+
+
+# A reader that closes the pipe early (OLI-689)
+
+
+LONG = "A line that upstream added.\n" * 1000  # more than Python holds back before it writes
+
+
+@pytest.mark.parametrize(
+    ("argv", "closed", "env"),
+    [
+        ([], "stdout", {}),
+        (["--help"], "stdout", {}),
+        (["scan"], "stdout", {}),
+        (["status"], "stdout", {}),
+        (["status", "--json"], "stdout", {}),
+        (["lineage", "myx"], "stdout", {}),
+        (["garden"], "stdout", {}),
+        (["remix", "y", "--as", "myy"], "stdout", {}),
+        (["remix", "nothing", "--as", "z"], "stderr", {}),
+        (["no-such-command"], "stderr", {}),
+        (["status"], "stdout", {"PYTHONUNBUFFERED": "1"}),
+        (["remix", "nothing", "--as", "z"], "stderr", {"PYTHONUNBUFFERED": "1"}),
+    ],
+    ids=lambda given: given if isinstance(given, str) else " ".join(given) or "none",
+)
+def test_a_command_whose_reader_has_gone_stops_without_a_word(
+    run: RunCli, repo: Path, upstreams: Path, home: Path, tmp_path: Path,
+    closed_pipe: io.TextIOWrapper, argv: list[str], closed: str, env: dict[str, str],
+) -> None:  # fmt: skip
+    commit(repo, {"skills/x/SKILL.md": SKILL_X.replace("Keep.", LONG)})
+    ok(run, "status")
+    base = {
+        "HOME": str(tmp_path),
+        "COMPOSTSKILLS_HOME": str(home),
+        "COMPOSTSKILLS_GITHUB_BASE": f"file://{upstreams}",
+        "PATH": os.environ["PATH"],
+        **FILE_UPSTREAMS,
+    }
+    out = closed_pipe if closed == "stdout" else subprocess.PIPE
+    err = closed_pipe if closed == "stderr" else subprocess.PIPE
+
+    # A program of its own, since Python complains about unwritten output only as it exits.
+    program = Path(sys.executable).with_name("compostskills")
+    result = subprocess.run([program, *argv], env=base | env, text=True, stdout=out, stderr=err)
+
+    assert (result.stdout or "") + (result.stderr or "") == ""
+    assert result.returncode == READER_GONE
+
+
+@pytest.mark.parametrize("full", [False, True], ids=["no stdout", "full disk"])
+def test_output_that_goes_nowhere_for_another_reason_is_not_a_closed_pipe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, full: bool
+) -> None:
+    class FullDisk(io.StringIO):
+        def flush(self) -> None:
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    monkeypatch.setattr(sys, "stdout", FullDisk() if full else None)  # None is Python's `>&-`
+    assert main(["scan"], env={"HOME": str(tmp_path), "PATH": ""}) == OK

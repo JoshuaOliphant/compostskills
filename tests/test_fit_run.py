@@ -2,6 +2,7 @@
 the check deciding each run, the verdicts, the ceiling, the early stop, and the report (OLI-533
 AC-8 to AC-15, built in OLI-536). Nothing here spends money."""
 
+import io
 import json
 import os
 import subprocess
@@ -13,7 +14,8 @@ from typing import Any
 
 import pytest
 
-from compostskills.errors import OK, PARTIAL, REFUSED
+from compostskills.cli import main
+from compostskills.errors import OK, PARTIAL, READER_GONE, REFUSED
 from compostskills.fit import runner, schedule
 from compostskills.fit.runner import RunResult
 from tests.conftest import CliResult, RunCli, tree_state
@@ -387,6 +389,21 @@ def test_ac15_json_holds_every_run_and_nothing_else(
     }
     assert data["model"] == "example-model"
     assert "Fit test of myx" in result.err
+
+
+def test_a_report_nobody_reads_is_still_kept(
+    remix_marked: Path, run: RunCli, home: Path, tmp_path: Path, fake: Fake,
+    closed_pipe: io.TextIOWrapper,
+) -> None:  # fmt: skip
+    """OLI-689: `fit | head` ends quietly, and the runs it paid for aren't lost."""
+    closed_pipe.reconfigure(line_buffering=True)  # so a short report is written as it is printed
+    argv = ["fit", "myx", "--project", str(one_task(tmp_path)), "--yes", "--json"]
+    env = {"HOME": str(tmp_path), "COMPOSTSKILLS_HOME": str(home)} | fake.env()
+    err = io.StringIO()
+
+    assert main(argv, env=env, stdout=closed_pipe, stderr=err) == READER_GONE
+
+    assert json.loads(run("lineage", "myx", "--json").out)["last_fit"] is not None
 
 
 def test_ac15_with_json_the_question_goes_to_stderr(

@@ -142,6 +142,8 @@ checkout, run `uv run compostskills <command>`.
 
 - `compostskills` with no command shows the help page, as `--help` does, and exits with code 0. A
   command it doesn't know is an error, with exit code 1.
+- Any command piped to a program that stops reading early, such as `head`, stops without a message.
+  Its exit code is then 141, as for other command-line tools, which a script sees only with `pipefail`.
 - `compostskills scan [--project <folder>]... [--json]` lists the skills Claude Code can see on
   this computer and where each came from: personal skills, each project's skills, and the skills
   inside installed plugins. Plugin skills are read through the `claude` command; without it, the
