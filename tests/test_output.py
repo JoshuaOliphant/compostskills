@@ -18,7 +18,7 @@ from compostskills.context import Context
 from compostskills.errors import OK, PARTIAL, READER_GONE, REFUSED
 from compostskills.fit import record
 from compostskills.manifest import Manifest
-from tests.conftest import FILE_UPSTREAMS, RunCli
+from tests.conftest import FILE_UPSTREAMS, RunCli, unbuffered
 from tests.fixtures.acme import SKILL_X, SKILL_Y, acme, ok, v
 from tests.fixtures.repos import MIT, commit, make_repo
 
@@ -323,6 +323,12 @@ def test_a_command_whose_reader_has_gone_stops_without_a_word(
 
     assert (result.stdout or "") + (result.stderr or "") == ""
     assert result.returncode == READER_GONE
+
+
+def test_help_that_went_unread_says_so_when_nothing_is_held_back(
+    closed_pipe: io.TextIOWrapper,
+) -> None:
+    assert main(["--help"], stdout=unbuffered(closed_pipe), stderr=io.StringIO()) == READER_GONE
 
 
 class FullDisk(io.StringIO):

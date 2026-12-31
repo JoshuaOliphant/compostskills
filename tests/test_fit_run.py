@@ -19,7 +19,7 @@ from compostskills.cli import main
 from compostskills.errors import OK, PARTIAL, READER_GONE, REFUSED
 from compostskills.fit import runner, schedule
 from compostskills.fit.runner import RunResult
-from tests.conftest import CliResult, RunCli, tree_state
+from tests.conftest import CliResult, RunCli, tree_state, unbuffered
 from tests.fixtures.acme import acme
 from tests.fixtures.repos import commit, git
 from tests.test_fit import make_project, task, write_tasks
@@ -411,9 +411,7 @@ def test_a_reader_who_leaves_loses_no_run_already_paid_for(
     argv = ["fit", "myx", "--project", str(one_task(tmp_path)), "--yes", *more]
     env = {"HOME": str(tmp_path), "COMPOSTSKILLS_HOME": str(home)} | fake.env()
     out = closed_pipe if closed == "stdout" else io.StringIO()
-    # Unbuffered, as with PYTHONUNBUFFERED: it holds nothing back to show later that it broke.
-    bare = io.FileIO(closed_pipe.fileno(), "w", closefd=False)
-    err = io.TextIOWrapper(bare, write_through=True) if closed == "stderr" else io.StringIO()
+    err = unbuffered(closed_pipe) if closed == "stderr" else io.StringIO()
 
     assert main(argv, env=env, stdout=out, stderr=err) == READER_GONE
 

@@ -117,6 +117,11 @@ def closed_pipe() -> Iterator[io.TextIOWrapper]:
         yield pipe
 
 
+def unbuffered(pipe: io.TextIOWrapper) -> io.TextIOWrapper:
+    """`pipe` as with PYTHONUNBUFFERED: it holds nothing back to show later that it broke."""
+    return io.TextIOWrapper(io.FileIO(pipe.fileno(), "w", closefd=False), write_through=True)
+
+
 @dataclass(frozen=True)
 class OldGit:
     """A stand-in for a git from before 2.41: put `env` in a command's environment to use it."""
