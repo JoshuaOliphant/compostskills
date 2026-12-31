@@ -5,6 +5,7 @@ AC-8 to AC-15, built in OLI-536). Nothing here spends money."""
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -391,19 +392,32 @@ def test_ac15_json_holds_every_run_and_nothing_else(
     assert "Fit test of myx" in result.err
 
 
-def test_a_report_nobody_reads_is_still_kept(
+@pytest.mark.parametrize(
+    ("closed", "more", "runs", "stopped"),
+    [
+        ("stdout", ["--json"], 3, []),  # all it needs to settle one task
+        ("stderr", [], 1, ["nobody was reading its progress any more"]),
+    ],
+    ids=["the report", "the progress"],
+)
+def test_a_reader_who_leaves_loses_no_run_already_paid_for(
     remix_marked: Path, run: RunCli, home: Path, tmp_path: Path, fake: Fake,
-    closed_pipe: io.TextIOWrapper,
+    closed_pipe: io.TextIOWrapper, closed: str, more: list[str], runs: int,
+    stopped: list[str],
 ) -> None:  # fmt: skip
-    """OLI-689: `fit | head` ends quietly, and the runs it paid for aren't lost."""
-    closed_pipe.reconfigure(line_buffering=True)  # so a short report is written as it is printed
-    argv = ["fit", "myx", "--project", str(one_task(tmp_path)), "--yes", "--json"]
+    """OLI-689: after `fit | head` the report is kept, and no more runs start unseen."""
+    closed_pipe.reconfigure(line_buffering=True)  # as Python's stderr is, and a long report acts
+    argv = ["fit", "myx", "--project", str(one_task(tmp_path)), "--yes", *more]
     env = {"HOME": str(tmp_path), "COMPOSTSKILLS_HOME": str(home)} | fake.env()
-    err = io.StringIO()
+    out = closed_pipe if closed == "stdout" else io.StringIO()
+    err = closed_pipe if closed == "stderr" else io.StringIO()
 
-    assert main(argv, env=env, stdout=closed_pipe, stderr=err) == READER_GONE
+    assert main(argv, env=env, stdout=out, stderr=err) == READER_GONE
 
+    assert len(fake.calls()) == runs
     assert json.loads(run("lineage", "myx", "--json").out)["last_fit"] is not None
+    [kept] = (home / "fits").iterdir()
+    assert re.findall(r"Stopped early: (.*)\.", kept.read_text()) == stopped
 
 
 def test_ac15_with_json_the_question_goes_to_stderr(
