@@ -37,6 +37,10 @@ None (local CLI). See `docs/agents/observability.md`.
 What is trusted, which boundaries to keep and which defenses not to add: `SECURITY.md`. Read it
 before a change that touches fetched files, paths, `fit` or a release.
 
+### Ready check
+
+A pull request is ready only when its `compost/ready` status passes, and `compost:finish` gets it there. A session without compost leaves the pull request a draft and says what is missing: verify, review, or both.
+
 ## Conventions
 
 - When you mention a Linear issue or PR number, add a few words on what it is for.

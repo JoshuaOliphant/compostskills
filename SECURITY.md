@@ -112,3 +112,8 @@ person has named themselves, and don't ask them again about it.
 an edit to `src/`, `tests/`, `scripts/`, `.github/workflows/`, `pyproject.toml` or `uv.lock` as a
 change to every user's computer: each one ships in the release or runs while it's made. A pull
 request from a fork can't publish, because the release workflow runs only on `main`.
+
+**The ready check.** `.github/workflows/compost-ready.yml` downloads compost at one pinned commit and
+runs its script with a token that reads pull requests and writes commit statuses, nothing else. It runs
+nothing from the pull request. A pull request can change that file, so the `compost/ready` status
+informs and guards nothing.
