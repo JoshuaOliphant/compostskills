@@ -13,7 +13,7 @@ import select
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TextIO
+from typing import TYPE_CHECKING, TextIO
 
 from compostskills import commands
 from compostskills.context import Context
@@ -26,9 +26,25 @@ from compostskills.errors import (
     stopped_by_the_computer,
 )
 
+if TYPE_CHECKING:
+    from _typeshed import SupportsWrite
+
+
+class _Parser(argparse.ArgumentParser):
+    """argparse hides every error in writing its help and usage errors. This one lets `main` see
+    that the reader left."""
+
+    def _print_message(self, message: str, file: "SupportsWrite[str] | None" = None) -> None:
+        try:
+            (file or sys.stderr).write(message)
+        except BrokenPipeError:
+            raise
+        except (AttributeError, OSError):  # no stream at all, or a full disk: as argparse does
+            pass
+
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="compostskills",
         description="Bring in agent skills, remix them, install your versions, see what changed.",
         epilog="New here? Start with the scan command. It lists your Claude Code skills, "
@@ -89,7 +105,7 @@ def _drop_unread(stream: TextIO) -> bool:
         os.dup2(nowhere, stream.fileno())
         os.close(nowhere)
         return True
-    except OSError:  # a full disk, say: left for Python to name as it exits
+    except OSError:  # a full disk, say: Python deals with it as it exits, as it did before
         pass
     return False
 

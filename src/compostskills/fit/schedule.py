@@ -36,6 +36,7 @@ class Outcome:
     stopped: str | None  # why the fit test stopped before its end, if it did
     unknown_cost: list[RunResult]  # runs with a try that reported no cost
     spent_usd: float  # what every try reported
+    unread: bool  # whether whoever read the progress left before its end
 
 
 def tally(plan: Plan, runs: list[RunResult], arm: str, pending: list[tuple[str, str]]) -> Tally:
@@ -130,7 +131,7 @@ def run_all(
     charged = 0.0  # toward the ceiling: what each try reported, or its whole budget if nothing
     guessed = False  # whether `charged` holds a budget in place of a reported cost
     stopped: str | None = None
-    unread = False  # whether whoever read the progress has left
+    unread = False
 
     def attempt(arm: Arm, task: Task, repeat: int) -> RunResult:
         nonlocal charged, guessed
@@ -179,6 +180,7 @@ def run_all(
         stopped,
         unknown_cost=[r for r in runs if (r.arm, r.task, r.repeat) in slots],
         spent_usd=sum(t.cost_usd for t in tries if t.cost_usd is not None),
+        unread=unread,
     )
 
 

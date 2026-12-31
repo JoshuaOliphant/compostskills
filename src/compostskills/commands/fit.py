@@ -92,6 +92,6 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
     if kept is None:
         return REFUSED
     print(f"The full report is kept at {kept}.", file=shown)
-    if outcome.stopped == schedule.UNREAD:
+    if outcome.unread:
         return READER_GONE
     return PARTIAL if outcome.stopped in (schedule.CEILING, schedule.CEILING_UNKNOWN) else OK

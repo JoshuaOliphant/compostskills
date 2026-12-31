@@ -397,8 +397,9 @@ def test_ac15_json_holds_every_run_and_nothing_else(
     [
         ("stdout", ["--json"], 3, []),  # all it needs to settle one task
         ("stderr", [], 1, ["nobody was reading its progress any more"]),
+        ("stderr", ["--ceiling", "0.05"], 1, ["the cost ceiling was reached"]),
     ],
-    ids=["the report", "the progress"],
+    ids=["the report", "the progress", "the progress, at the ceiling"],
 )
 def test_a_reader_who_leaves_loses_no_run_already_paid_for(
     remix_marked: Path, run: RunCli, home: Path, tmp_path: Path, fake: Fake,

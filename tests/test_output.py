@@ -293,6 +293,9 @@ LONG = "A line that upstream added.\n" * 1000  # more than Python holds back bef
         (["remix", "y", "--as", "myy"], "stdout", {}),
         (["remix", "nothing", "--as", "z"], "stderr", {}),
         (["no-such-command"], "stderr", {}),
+        ([], "stdout", {"PYTHONUNBUFFERED": "1"}),
+        (["--help"], "stdout", {"PYTHONUNBUFFERED": "1"}),
+        (["no-such-command"], "stderr", {"PYTHONUNBUFFERED": "1"}),
         (["status"], "stdout", {"PYTHONUNBUFFERED": "1"}),
         (["remix", "nothing", "--as", "z"], "stderr", {"PYTHONUNBUFFERED": "1"}),
     ],
@@ -322,13 +325,26 @@ def test_a_command_whose_reader_has_gone_stops_without_a_word(
     assert result.returncode == READER_GONE
 
 
-@pytest.mark.parametrize("full", [False, True], ids=["no stdout", "full disk"])
-def test_output_that_goes_nowhere_for_another_reason_is_not_a_closed_pipe(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, full: bool
-) -> None:
-    class FullDisk(io.StringIO):
-        def flush(self) -> None:
-            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+class FullDisk(io.StringIO):
+    """What holds text back and can't write it out."""
 
-    monkeypatch.setattr(sys, "stdout", FullDisk() if full else None)  # None is Python's `>&-`
-    assert main(["scan"], env={"HOME": str(tmp_path), "PATH": ""}) == OK
+    def flush(self) -> None:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+
+class FullDiskUnbuffered(FullDisk):
+    def write(self, text: str) -> int:
+        self.flush()
+        return len(text)
+
+
+@pytest.mark.parametrize(
+    ("argv", "stdout"),
+    [(["scan"], None), (["scan"], FullDisk()), (["--help"], FullDiskUnbuffered())],
+    ids=["no stdout", "full disk", "help on a full disk, unbuffered"],
+)
+def test_output_that_goes_nowhere_for_another_reason_is_not_a_closed_pipe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str], stdout: io.StringIO | None
+) -> None:
+    monkeypatch.setattr(sys, "stdout", stdout)  # None is Python's `>&-`
+    assert main(argv, env={"HOME": str(tmp_path), "PATH": ""}) == OK
