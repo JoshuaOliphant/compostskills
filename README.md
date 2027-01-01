@@ -135,6 +135,9 @@ checkout, run `uv run compostskills <command>`.
 
 - `compostskills` with no command shows the help page, as `--help` does, and exits with code 0. A
   command it doesn't know is an error, with exit code 1.
+- Any command piped to a program that stops reading early, such as `head`, stops without a message.
+  When some of its output went unread, its exit code is 141, as for other command-line tools. A script
+  sees that only with `pipefail`.
 - `compostskills scan [--project <folder>]... [--json]` lists the skills Claude Code can see on
   this computer and where each came from: personal skills, each project's skills, and the skills
   inside installed plugins. Plugin skills are read through the `claude` command; without it, the
@@ -303,7 +306,9 @@ checkout, run `uv run compostskills <command>`.
   call, or not enough runs when the runs that counted can't settle it (runs the ceiling stopped,
   or that ended on an error, count as neither a pass nor a fail). A run that reports no cost is
   named, never counted as zero, and counts toward the ceiling as all it was allowed to spend.
-  Spending stops at the ceiling (exit 2), and a failed sign-in stops every run (exit 1). `--json` prints the report as
+  Spending stops at the ceiling (exit 2), and a failed sign-in stops every run (exit 1). When
+  whoever read its progress has left, as in `fit ... 2>&1 | head`, the run after the last line read is
+  the last to start, and the report of the runs so far is kept. `--json` prints the report as
   one JSON document. The report also lists each of the skill's files and in how many runs the
   agent opened it, from the runs' own records. `--sections` adds one arm per top-level section of
   SKILL.md (the intro, and each heading at the shallowest level with everything under it; for a

@@ -2,8 +2,10 @@
 the check deciding each run, the verdicts, the ceiling, the early stop, and the report (OLI-533
 AC-8 to AC-15, built in OLI-536). Nothing here spends money."""
 
+import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -13,10 +15,11 @@ from typing import Any
 
 import pytest
 
-from compostskills.errors import OK, PARTIAL, REFUSED
+from compostskills.cli import main
+from compostskills.errors import OK, PARTIAL, READER_GONE, REFUSED
 from compostskills.fit import runner, schedule
 from compostskills.fit.runner import RunResult
-from tests.conftest import CliResult, RunCli, tree_state
+from tests.conftest import CliResult, RunCli, tree_state, unbuffered
 from tests.fixtures.acme import acme
 from tests.fixtures.repos import commit, git
 from tests.test_fit import make_project, task, write_tasks
@@ -387,6 +390,47 @@ def test_ac15_json_holds_every_run_and_nothing_else(
     }
     assert data["model"] == "example-model"
     assert "Fit test of myx" in result.err
+
+
+@pytest.mark.parametrize(
+    ("closed", "more", "runs", "stopped"),
+    [
+        ("stdout", ["--json"], 3, []),  # all it needs to settle one task
+        ("stderr", [], 1, ["nobody was reading its progress any more"]),
+        ("stderr", ["--ceiling", "0.05"], 1, ["the cost ceiling was reached"]),
+    ],
+    ids=["the report", "the progress", "the progress, at the ceiling"],
+)
+def test_a_reader_who_leaves_loses_no_run_already_paid_for(
+    remix_marked: Path, run: RunCli, home: Path, tmp_path: Path, fake: Fake,
+    closed_pipe: io.TextIOWrapper, closed: str, more: list[str], runs: int,
+    stopped: list[str],
+) -> None:  # fmt: skip
+    """OLI-689: after `fit | head` the report is kept, and no more runs start unseen."""
+    closed_pipe.reconfigure(line_buffering=True)  # so it breaks at once, as under a long report
+    argv = ["fit", "myx", "--project", str(one_task(tmp_path)), "--yes", *more]
+    env = {"HOME": str(tmp_path), "COMPOSTSKILLS_HOME": str(home)} | fake.env()
+    out = closed_pipe if closed == "stdout" else io.StringIO()
+    err = unbuffered(closed_pipe) if closed == "stderr" else io.StringIO()
+
+    assert main(argv, env=env, stdout=out, stderr=err) == READER_GONE
+
+    assert len(fake.calls()) == runs
+    assert json.loads(run("lineage", "myx", "--json").out)["last_fit"] is not None
+    [kept] = (home / "fits").iterdir()
+    assert re.findall(r"Stopped early: (.*)\.", kept.read_text()) == stopped
+
+
+def test_a_failed_sign_in_nobody_read_of_exits_as_unread(
+    remix_marked: Path, home: Path, tmp_path: Path, fake: Fake, closed_pipe: io.TextIOWrapper
+) -> None:
+    """OLI-689: the exit code is the same as when Python holds text back."""
+    argv = ["fit", "myx", "--project", str(one_task(tmp_path)), "--yes"]
+    env = {"HOME": str(tmp_path), "COMPOSTSKILLS_HOME": str(home)} | fake.env(none=["signed-out"])
+
+    assert main(argv, env=env, stdout=io.StringIO(), stderr=unbuffered(closed_pipe)) == READER_GONE
+
+    assert not (home / "fits").exists()
 
 
 def test_ac15_with_json_the_question_goes_to_stderr(
