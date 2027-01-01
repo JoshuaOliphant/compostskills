@@ -343,8 +343,8 @@ def test_a_window_can_change_its_width_at_any_time(visit: Open) -> None:
     page.locator("#back").click()
     seen.search("post-mortem")
     page.set_viewport_size(LAPTOP)
-    page.locator("#detail h2").wait_for()
-    assert (seen.rows(), seen.picked()) == (["diagnose"], "diagnose") and seen.wrong == []
+    page.locator("#detail h2", has_text="diagnose").wait_for()
+    assert seen.rows() == ["diagnose"] and seen.wrong == []
 
 
 @pytest.mark.parametrize(("before", "after"), [(LAPTOP, PHONE), (PHONE, LAPTOP)])
@@ -358,6 +358,65 @@ def test_a_row_keeps_the_focus_when_the_width_changes(
     seen.page.set_viewport_size(after)
     seen.page.wait_for_function("old => !old.isConnected", arg=old)
     assert seen.row("light").evaluate("e => e === document.activeElement")
+
+
+def resized(page: Page, size: ViewportSize) -> None:
+    """Gives the window a size, and the page the time to lay itself out again."""
+    page.set_viewport_size(size)
+    frames(page)
+
+
+def frames(page: Page) -> None:
+    page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+
+
+LONG_SKILL = skill(
+    "a", *(replace(part(f"Part {n}."), text="A line of it.\n\n" * 30) for n in range(12))
+)
+
+
+def test_an_open_skill_stays_where_it_was_read_when_the_width_comes_back(visit: Open) -> None:
+    seen = visit([LONG_SKILL])
+    page, read = seen.page, seen.part("Part 7.")
+    seen.button("Open all").click()
+    read.locator("summary").focus()
+    read.evaluate("e => { e.scrollIntoView(); document.getElementById('detail').scrollBy(0, 200) }")
+    frames(page)
+    was = read.bounding_box()
+    resized(page, PHONE)
+    assert not page.locator("#detail").is_visible()
+    resized(page, LAPTOP)
+    now = read.bounding_box()
+    assert was and now and abs(was["y"] - now["y"]) <= 1 and len(seen.open()) == 12
+    assert read.locator("summary").evaluate("e => e === document.activeElement")
+    assert seen.wrong == []
+
+
+def test_a_part_closed_while_the_width_changed_still_leads_to_its_change(visit: Open) -> None:
+    far = "A line of it.\n\n" * 80
+    seen = visit([skill("a", edited("Steps", far + "Then.", far + "Now."), part("Two"))])
+    summary, to = seen.part("Steps").locator("summary"), seen.button("Go to the change")
+    to.wait_for()
+    summary.click()
+    resized(seen.page, PHONE)
+    resized(seen.page, LAPTOP)
+    summary.click()
+    to.wait_for()
+
+
+def test_a_skill_read_on_a_small_screen_stays_there_when_the_list_fits_beside_it(
+    visit: Open,
+) -> None:
+    seen = visit([LONG_SKILL], PHONE)
+    page, read = seen.page, seen.part("Part 7.")
+    seen.pick("a")
+    seen.button("Open all").click()
+    read.evaluate("e => { e.scrollIntoView(); scrollBy(0, 300) }")
+    frames(page)
+    resized(page, LAPTOP)
+    pane, box = page.locator("#detail").bounding_box(), read.bounding_box()
+    assert pane and box and box["y"] < pane["y"] < box["y"] + box["height"]
+    assert len(seen.open()) == 12
 
 
 def test_a_row_gone_up_to_isnt_under_the_lists_head(visit: Open) -> None:
@@ -830,6 +889,23 @@ def test_a_phone_shows_the_original_when_only_that_holds_the_words(visit: Open) 
     assert seen.button("As it came").get_attribute("aria-pressed") == "true"
 
 
+def test_the_original_gives_way_when_only_the_persons_version_holds_the_words(
+    visit: Open,
+) -> None:
+    seen = visit([skill("a", edited("Steps", "Only then.", "Only now."), part("Two"))])
+    seen.button("As it came").click()
+    assert seen.says("Steps")[-1] == "Only then."
+    seen.search("now")
+    assert seen.says("Steps")[-1] == "Only now."
+    assert seen.button("Your version").get_attribute("aria-pressed") == "true"
+    seen.button("Next match").click()
+    assert seen.page.evaluate("[...CSS.highlights.get('here')].map(String)") == ["now"]
+    seen.button("As it came").click()
+    assert seen.says("Steps")[-1] == "Only then."
+    seen.search("")
+    assert seen.says("Steps")[-1] == "Only then."
+
+
 def test_a_search_and_a_kind_work_together(visit: Open) -> None:
     seen = visit(SOUGHT)
     seen.search("test")
@@ -851,6 +927,17 @@ def test_a_skill_found_by_its_name_counts_all_it_shows(visit: Open) -> None:
     assert seen.page.locator("#found").inner_text() == "2 parts in 1 skill for “tdd”"
     assert seen.page.locator("#kinds small").all_inner_texts() == ["2", "0", "0", "0", "2"]
     assert seen.row("tdd").locator("small").inner_text() == "2 parts"
+
+
+def test_a_skill_that_says_its_own_name_is_still_found_whole(visit: Open) -> None:
+    named = replace(part("frontmatter"), text="name: moss\n")
+    seen = visit([skill("moss", named, part("Rules", "changed"), part("Mine", "yours"))])
+    seen.search("moss")
+    counts = seen.page.locator("#kinds small").all_inner_texts()
+    assert counts == ["3", "1", "1", "0", "1"] and len(seen.parts()) == 3
+    for n, count in enumerate(counts):
+        seen.page.locator("#kinds button").nth(n).click()
+        assert str(len(seen.parts())) == count
 
 
 def test_a_search_says_when_it_had_only_the_start_of_a_part(visit: Open) -> None:

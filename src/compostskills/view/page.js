@@ -51,11 +51,8 @@ const named = (s) => Boolean(sought) && hit(s.name);
 const holds = (p) => hit(p.what) || hit(p.text) || hit(p.original);
 const ofKind = (s) => s.parts.filter((p) => !kind || p.whose === kind);
 const found = (s) => ofKind(s).filter((p) => !sought || holds(p));
-// The parts to show: a skill found by its name alone shows all of them
-function partsOf(s) {
-  const some = found(s);
-  return some.length || !named(s) ? some : ofKind(s);
-}
+// The parts to show: all of a skill whose name holds the words
+const partsOf = (s) => (named(s) ? ofKind(s) : found(s));
 // How many of its parts aren't as they came, with a skill all of the person's own as none
 const made = (s) => (s.group === "changed" ? s.parts.filter((p) => p.whose !== "upstream").length : 0);
 const shows = (s) => partsOf(s).length > 0 || (!kind && (!sought || named(s)));
@@ -193,6 +190,7 @@ function part(p) {
     if (!sought && !kind && node.isConnected) picked.open[node.open ? "add" : "delete"](p);
     nameAll();
     if (node.open) highlight();
+    settle();
   });
   return node;
 }
@@ -214,8 +212,10 @@ function fill(node) {
     says.append(...two.notes(), ...two.now());
     return;
   }
-  // The original alone holds what is searched for: show that one, until another is asked for
-  let only = sought && how === "now" && !hit(p.text) && hit(p.original) ? "before" : "";
+  // Only the version not shown holds what is searched for: show that one, until another is asked for
+  const other = { now: "before", before: "now" }[how];
+  const texts = { now: p.text, before: p.original };
+  let only = sought && other && !hit(texts[how]) && hit(texts[other]) ? other : "";
   const choice = make("div", "", "how"), shown = make("div");
   choice.setAttribute("role", "group");
   choice.setAttribute("aria-label", "Which words to show");
@@ -232,7 +232,7 @@ function fill(node) {
     if (now === "both") body.append(side(HOW.before, two.before()), side(HOW.now, two.now()));
     else body.append(...two[now]());
     shown.replaceChildren(...two.notes(now), body);
-    requestAnimationFrame(() => (to.hidden = !out(shown.querySelector("mark,del"))));
+    settle();
   };
   for (const [key, title] of Object.entries(HOW)) {
     const button = press(title, () => {
@@ -247,8 +247,20 @@ function fill(node) {
     choice.append(button);
   }
   choice.append(to);
+  says.look = () => (to.hidden = !out(shown.querySelector("mark,del")));
   says.append(choice, shown);
   says.redraw();
+}
+
+// Once the page has taken in a change of what is open or shown: which changes are out of view, and
+// where the reader is
+let settling = 0;
+function settle() {
+  settling ||= requestAnimationFrame(() => {
+    settling = 0;
+    for (const says of detail.querySelectorAll(".part[open] .says")) says.look?.();
+    keepPlace();
+  });
 }
 
 // Whether something is out of view: farther down, or along a wide table
@@ -442,11 +454,8 @@ function narrow(whose = kind) {
   kind = whose;
   const words = field.value.trim();
   sought = words ? new RegExp(words.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&").replace(/\s+/g, "\\s+"), "giu") : null;
-  // As the list would show them: of a skill found by its name alone, all
-  const every = skills.flatMap((s) => {
-    const some = s.parts.filter((p) => !sought || holds(p));
-    return some.length || !named(s) ? some : s.parts;
-  });
+  // As the list would show them
+  const every = skills.flatMap((s) => s.parts.filter((p) => !sought || named(s) || holds(p)));
   for (const button of kinds) {
     const its = button.dataset.kind;
     button.lastChild.textContent = num(every.filter((p) => !its || p.whose === its).length);
@@ -467,6 +476,7 @@ function clear() {
 // The one way to show a skill. The page's address names it, so a reload comes back to it.
 function pick(s, address = true) {
   picked = s;
+  spot = held = null;
   at = null;
   nth = -1;
   unmark();
@@ -483,11 +493,13 @@ let seeking = false; // whether the search is what the list is gone back to for
 function read(push) {
   if (!page.classList.contains("reading")) down = scrollY;
   if (push) {
+    history.scrollRestoration = "manual"; // or the browser moves the list after `arrive` has
     history.replaceState(null, "", "#all"); // so that a step back is to the list
     history.pushState(null, "", picked.address);
     came = true;
   }
   page.classList.add("reading");
+  spot = null;
   scrollTo(0, 0);
   $("back").focus({ preventScroll: true });
 }
@@ -518,7 +530,6 @@ function arrive() {
   }
   seeking = false;
 }
-history.scrollRestoration = "manual"; // or the browser moves the list after `arrive` has
 addEventListener("popstate", arrive);
 addEventListener("hashchange", arrive);
 
@@ -573,12 +584,42 @@ $("none").querySelector("button").addEventListener("click", () => {
   clear();
   field.focus();
 });
+
+// A change of width lays the same skill out again, and the reader stays where they were in it
+let laid = wide.matches; // the width it was last laid out for
+let spot = null; // the part at the top and how much of it was above, or how far down it was before the first
+let held = null; // what had the focus in it
+function keepPlace() {
+  if (laid !== wide.matches || !(laid || page.classList.contains("reading"))) return;
+  const edge = laid ? detail.getBoundingClientRect().top : $("back").getBoundingClientRect().bottom;
+  const node = [...detail.querySelectorAll(".part")].findLast((one) => one.getBoundingClientRect().top < edge);
+  const box = node?.getBoundingClientRect();
+  spot = node ? { node, above: (edge - box.top) / box.height } : { down: laid ? detail.scrollTop : scrollY };
+}
+function keepFocus() {
+  held = detail.contains(document.activeElement) ? document.activeElement : null;
+}
+detail.addEventListener("scroll", keepPlace);
+addEventListener("scroll", keepPlace);
+addEventListener("focusin", keepFocus);
+addEventListener("click", keepFocus); // one on nothing takes the focus away without a word
 wide.addEventListener("change", () => {
-  if (wide.matches) {
+  const had = held, { node, above, down: far = 0 } = spot ?? {};
+  laid = wide.matches;
+  if (laid) {
     page.classList.remove("reading");
     came = false;
   }
-  narrow();
+  const shown = drawList();
+  if (!laid) return;
+  if (!shown.includes(picked)) {
+    narrow();
+    return;
+  }
+  const top = detail.getBoundingClientRect().top, box = node?.getBoundingClientRect();
+  detail.scrollTop = node ? detail.scrollTop + box.top - top + above * box.height : far;
+  settle();
+  had?.focus({ preventScroll: true });
 });
 
 // How old this copy is. Only a file's own date says it: a page from elsewhere is as old as its visit.
