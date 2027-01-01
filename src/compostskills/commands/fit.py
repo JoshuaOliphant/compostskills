@@ -7,7 +7,7 @@ from pathlib import Path
 
 from compostskills import manifest
 from compostskills.context import Context
-from compostskills.errors import OK, PARTIAL, REFUSED
+from compostskills.errors import OK, PARTIAL, READER_GONE, REFUSED
 from compostskills.fit import preview, record, schedule, tasks
 from compostskills.fit.report import FitReport
 from compostskills.fit.runner import RunResult
@@ -84,9 +84,15 @@ def run(args: argparse.Namespace, ctx: Context) -> int:
         spent_usd=outcome.spent_usd,
         unknown_cost=outcome.unknown_cost,
     )
-    print(report.to_json() if args.json else report.to_text(), file=ctx.out)
-    if outcome.stopped == schedule.SIGNED_OUT:
+    try:
+        print(report.to_json() if args.json else report.to_text(), file=ctx.out)
+    finally:  # the runs cost money: keep what they found even when nobody reads it here
+        signed_out = outcome.stopped == schedule.SIGNED_OUT
+        kept = None if signed_out else record.save(ctx, manifest.open(ctx), report)
+    if kept is not None:
+        print(f"The full report is kept at {kept}.", file=shown)
+    if outcome.unread:
+        return READER_GONE
+    if signed_out:
         return REFUSED
-    kept = record.save(ctx, manifest.open(ctx), report)
-    print(f"The full report is kept at {kept}.", file=shown)
     return PARTIAL if outcome.stopped in (schedule.CEILING, schedule.CEILING_UNKNOWN) else OK

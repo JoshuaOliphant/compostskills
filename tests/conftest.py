@@ -3,7 +3,7 @@
 import io
 import os
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -105,6 +105,21 @@ def run(run_cli: RunCli, home: Path, upstreams: Path) -> RunCli:
         return run_cli(*argv, env=base | (env or {}), answer=answer)
 
     return run_in_home
+
+
+@pytest.fixture
+def closed_pipe() -> Iterator[io.TextIOWrapper]:
+    """A pipe to write to whose reader has gone, as `head` goes once it has its lines. Closing it
+    writes what is left, as Python does when it exits."""
+    reader, writer = os.pipe()
+    os.close(reader)
+    with os.fdopen(writer, "w") as pipe:
+        yield pipe
+
+
+def unbuffered(pipe: io.TextIOWrapper) -> io.TextIOWrapper:
+    """`pipe` as with PYTHONUNBUFFERED: it holds nothing back to show later that it broke."""
+    return io.TextIOWrapper(io.FileIO(pipe.fileno(), "w", closefd=False), write_through=True)
 
 
 @dataclass(frozen=True)

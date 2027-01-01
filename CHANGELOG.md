@@ -6,6 +6,11 @@
 with the command to start with. A script that ran it with no command and expected exit code 1 now
 gets 0.
 
+A command piped to a program that stops reading early, as in `compostskills status | head -3`, now
+stops without a message. It used to print a Python error under output that was right. `fit` keeps
+the report of the runs you paid for when that happens. When nobody reads its progress any more, it
+finishes the run it is on and starts no others.
+
 ## 0.8.0 - 2026-12-29
 
 `compostskills update` updates compostskills itself to its newest version, with the uv or pipx you

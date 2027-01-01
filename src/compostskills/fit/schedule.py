@@ -4,8 +4,9 @@ Runs go repeat by repeat, every task in each, with no skill first so each arm is
 the most it can be. Before each run the fit test asks whether that run could still change a
 verdict, and skips it when it couldn't; it stops starting runs once they have cost the ceiling,
 counting a run that reported no cost at all it was allowed to spend, and stops altogether when
-the agent can't sign in. A run that ends on a model service error is run once more in a new copy;
-a run that errs any other way (a setup that fails, an agent out of time) is not.
+the agent can't sign in or whoever read its progress has left. A run that ends on a model service
+error is run once more in a new copy; a run that errs any other way (a setup that fails, an agent
+out of time) is not.
 """
 
 from collections.abc import Callable
@@ -25,15 +26,17 @@ CEILING_UNKNOWN = (
     "the cost ceiling was reached, counting a run that reported no cost as all it was allowed"
 )
 SIGNED_OUT = "the agent couldn't sign in, so no run could work"
+UNREAD = "nobody was reading its progress any more"
 OUTCOMES = ("pass", "fail")  # what a run counts as; an error or a run not run counts as neither
 
 
 @dataclass(frozen=True)
 class Outcome:
     runs: list[RunResult]  # one per arm, task and repeat; a retried run as its last try went
-    stopped: str | None  # CEILING or SIGNED_OUT when the fit test stopped before its end
+    stopped: str | None  # why the fit test stopped before its end, if it did
     unknown_cost: list[RunResult]  # runs with a try that reported no cost
     spent_usd: float  # what every try reported
+    unread: bool  # whether whoever read the progress left before its end
 
 
 def tally(plan: Plan, runs: list[RunResult], arm: str, pending: list[tuple[str, str]]) -> Tally:
@@ -128,6 +131,7 @@ def run_all(
     charged = 0.0  # toward the ceiling: what each try reported, or its whole budget if nothing
     guessed = False  # whether `charged` holds a budget in place of a reported cost
     stopped: str | None = None
+    unread = False
 
     def attempt(arm: Arm, task: Task, repeat: int) -> RunResult:
         nonlocal charged, guessed
@@ -138,6 +142,14 @@ def run_all(
         guessed = guessed or result.cost_usd is None
         return result
 
+    def tell(result: RunResult) -> None:
+        nonlocal unread
+        runs.append(result)
+        try:
+            on_run(len(runs), len(order), result)
+        except BrokenPipeError:
+            unread = True
+
     for i, (repeat, task_name, arm) in enumerate(order):
         pending = [(a.name, t) for _, t, a in order[i:]]
         why = stopped
@@ -145,9 +157,10 @@ def run_all(
             why = SETTLED
         if why is None and charged >= plan.ceiling_usd:
             why = stopped = CEILING_UNKNOWN if guessed else CEILING
+        if why is None and unread:
+            why = stopped = UNREAD
         if why is not None:
-            runs.append(RunResult(arm.name, task_name, repeat, "not run", None, 0.0, why=why))
-            on_run(i + 1, len(order), runs[-1])
+            tell(RunResult(arm.name, task_name, repeat, "not run", None, 0.0, why=why))
             continue
         task = by_name[task_name]
         first = None
@@ -160,14 +173,14 @@ def run_all(
             result = RunResult(arm.name, task.name, repeat, "error", 0.0, 0.0, why=SIGNED_OUT)
             if first is not None:
                 result = _merged(first, result)
-        runs.append(result)
-        on_run(i + 1, len(order), result)
+        tell(result)
     slots = {(t.arm, t.task, t.repeat) for t in tries if t.cost_usd is None}
     return Outcome(
         runs,
         stopped,
         unknown_cost=[r for r in runs if (r.arm, r.task, r.repeat) in slots],
         spent_usd=sum(t.cost_usd for t in tries if t.cost_usd is not None),
+        unread=unread,
     )
 
 
