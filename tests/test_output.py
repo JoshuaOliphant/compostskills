@@ -289,7 +289,7 @@ LONG = "A line that upstream added.\n" * 1000  # more than Python holds back bef
         (["status"], "stdout", {}),
         (["status", "--json"], "stdout", {}),
         (["lineage", "myx"], "stdout", {}),
-        (["garden"], "stdout", {}),
+        (["view"], "stdout", {}),
         (["remix", "y", "--as", "myy"], "stdout", {}),
         (["remix", "nothing", "--as", "z"], "stderr", {}),
         (["no-such-command"], "stderr", {}),
