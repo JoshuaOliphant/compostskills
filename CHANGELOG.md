@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.8.1 - 2027-01-02
 
 `compostskills` with no command shows the help page. It used to print an error. The page now ends
 with the command to start with. A script that ran it with no command and expected exit code 1 now
@@ -11,6 +11,11 @@ stops without a message. It used to print a Python error under output that was r
 the report of the runs you paid for when that happens. When nobody reads its progress any more, it
 finishes the run it is on and starts no others.
 
+The repo also holds a plugin that teaches Claude to use compostskills with you. It is in the repo's
+`plugin` folder. It has one skill, `/compostskills:remix`, and no scripts. Claude shows you each
+update card, suggests a ruling and waits for your yes. You install the `compostskills` command
+yourself, as before.
+
 ## 0.8.0 - 2026-12-29
 
 `compostskills update` updates compostskills itself to its newest version, with the uv or pipx you
@@ -19,11 +24,6 @@ stay as they are.
 
 Versions before this one don't have the command, so get this one with `uv tool install
 compostskills@latest` or `pipx upgrade compostskills`.
-
-The repo also holds a plugin that teaches Claude to use compostskills with you. It is in the repo's
-`plugin` folder. It has one skill, `/compostskills:remix`, and no scripts. Claude shows you each
-update card, suggests a ruling and waits for your yes. You install the `compostskills` command
-yourself, as before.
 
 ## 0.7.2 - 2026-12-29
 
