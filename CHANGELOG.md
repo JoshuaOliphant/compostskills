@@ -8,8 +8,9 @@ gets 0.
 
 A command piped to a program that stops reading early, as in `compostskills status | head -3`, now
 stops without a message. It used to print a Python error under output that was right. A script that
-sets `pipefail` sees exit code 141 then. `fit` keeps the report of the runs you paid for when that
-happens. When nobody reads its progress any more, it finishes the run it is on and starts no others.
+sets `pipefail` sees exit code 141 when some of the output went unread. `fit` then keeps the report
+of the runs you paid for. When nobody reads its progress any more, it finishes the run it is on and
+starts no others.
 
 The repo also holds a plugin that teaches Claude to use compostskills with you. It is in the repo's
 `plugin` folder. It has one skill, `/compostskills:remix`, and no scripts. Claude shows you each
