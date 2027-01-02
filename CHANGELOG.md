@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.9.0 - 2027-01-02
 
 `compostskills view` takes the place of `garden`. It saves one plain page of your skills, with the
 ones you changed first.

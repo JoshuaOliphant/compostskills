@@ -22,7 +22,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     _marks(parser)
     parser.set_defaults(func=run)
-    # Its name until 0.8.0, for whoever still types it. With no help text, the help page leaves it
+    # Its name before 0.9.0, for whoever still types it. With no help text, the help page leaves it
     # out.
     before = subparsers.add_parser("garden")
     before.add_argument("name", nargs="?", help=argparse.SUPPRESS)
