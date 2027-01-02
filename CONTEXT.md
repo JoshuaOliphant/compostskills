@@ -13,15 +13,9 @@ People bring in agent skills from many places, make their own versions, see what
 - **Update card**: one upstream change that touches a section a remix came from.
 - **Ruling**: what the person or their agent decided about an update card: adopt, adapt or ignore. It holds until the source moves on.
 - **Pending version**: the upstream version the last status compared against; rulings and advance refer to it.
-- **Garden**: every remix as a plant, on one page.
-- **Plant**: a picture of a remix as a vegetable. SKILL.md is its tallest stem, with its sections in order from the ground up. Each top-level folder of other files is a smaller stem, and files in no folder share one.
-- **Bed**: the plants of the remixes made from one source, all the same vegetable, under a sign with the source's name and license.
-- **Leaf**: a part of a remix that holds the words it came with.
-- **Flower**: on its leaf, a part that came with the skill and that the person edited.
-- **Fruit**: a part the person wrote. In a skill the person marked as theirs, every part is one.
-- **Cut stem**: a part of the original that the remix leaves out, or several that stood side by side. Say "left out", not "deleted": the person may never have had it.
-- **Compost heap**: the list of every part left out of the garden's remixes. Picking one shows what it said.
-- **List**: the garden's skills as plain rows, one to a part, with no plants, and a search over what each part says. Not another command: the same page.
+- **Page**: every remix, part by part, in one file that `view` saves.
+- **You edited**, **You wrote**, **Came with it**: what the page says of a part of a remix: it came with the skill and the person changed it, the person wrote it, or it still holds the words it came with. In a skill the person marked as theirs, every part is one they wrote.
+- **Original only**: a part of the original that no part of the remix matches. Its content may still be in the remix, reworded under another heading, so never say it is gone, lost or deleted.
 - **As it came**: what a part the person edited said before, with the words they took out struck through. Beside it is **Your version**, with the words they put in marked. A part written nearly anew has no marks, and says so.
 - **Install**: writing a remix into a tool's skills folder, with a NOTICE and a marker file.
 - **Tool adapter**: finds installed skills and installs remixes for one agent tool (Claude Code first).
