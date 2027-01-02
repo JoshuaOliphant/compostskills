@@ -191,7 +191,7 @@ checkout, run `uv run compostskills <command>`.
   for nothing, and runs no script but its own. It holds the names of your sources and skills and what
   each part says, with the parts that only the original has and the original of the ones you edited;
   keep that in mind before you send it to somebody. Of a part over 40,000 characters it holds, and
-  searches, only the start, and says so. Up to 0.8.0 the command was `garden`, which still
+  searches, only the start, and says so. Before 0.9.0 the command was `garden`, which still
   works and says the new name.
 - `compostskills view --mine <remix>...` marks skills you wrote yourself, so every part of them reads
   "You wrote", whatever it was when you brought them in. `--not-mine` takes the mark off. It changes

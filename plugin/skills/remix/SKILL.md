@@ -92,8 +92,8 @@ anything before the first heading. It compares with the version the source is at
 edited from then on.
 `compostskills view` saves all their remixes on one page they can open in a browser: what they edited
 beside the original, what they wrote, and what only the original has. A part that only the original
-has can still be in their version in other words, so read both before you say it was dropped. In
-0.8.0 and earlier the command is `garden`.
+has can still be in their version in other words, so read both before you say it was dropped.
+Before 0.9.0 the command is `garden`.
 
 ## Check for updates
 
